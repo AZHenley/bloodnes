@@ -123,9 +123,9 @@ test "OAM evaluation can start off alignment and wrap through byte zero" {
     evaluate(mut p)
     assert p.count==1 && p.zero
     p.dot=262
-    object_cycle(mut p,mut b)
+    object_cycle(mut p,mut b,NO_LATCH)
     p.dot=264
-    object_cycle(mut p,mut b)
+    object_cycle(mut p,mut b,NO_LATCH)
     assert p.objects[15]==145
     p.pointer=5
     video_write(mut p,mut b,4,127)
@@ -306,7 +306,7 @@ test "an empty pre-render slot clocks MMC3 even with a stale out-of-range Y" {
     p.oam[0]=180
     p.control=8
     b.counter=2
-    object_cycle(mut p,mut b)
+    object_cycle(mut p,mut b,NO_LATCH)
     assert b.high && b.counter==1 && p.count==0
 }
 
@@ -436,4 +436,55 @@ test "latched attribute and pattern addresses preserve all six upper pins" {
     assert fetch_address(background_bus(p,4),0x23)==0x2f23
     assert fetch_address(background_bus(p,6),0xce)==0x1bce
     assert fetch_address(background_bus(p,8),NO_LATCH)==0x1b4d
+}
+
+test "PPUDATA refills from a concurrent name fetch four dots after the CPU read" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.video.dot=3
+    c.bus.video.mask=8
+    c.bus.video.buffer=41
+    c.bus.video.names[1]=93
+    assert rd(mut c.bus,0x2007)==41
+    assert c.bus.video.dot==6 && c.bus.video.buffer==41
+    clock_bus(mut c.bus)
+    assert c.bus.video.dot==9 && c.bus.video.buffer==41
+    let saved=freeze(c)
+    clock_bus(mut c.bus)
+    assert c.bus.video.buffer==93 && c.bus.video.tile==93 && c.bus.video.v==0x1002
+    let expected=freeze(c)
+    assert thaw(mut c,saved)
+    clock_bus(mut c.bus)
+    assert freeze(c)==expected
+}
+
+test "a simultaneous read and address latch reuses data pins for the next pattern byte" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.video.dot=14
+    c.bus.video.mask=8
+    c.bus.video.names[1]=3
+    c.bus.video.names[0x3c0]=0xab
+    c.bus.board.chr[0x30]=0x41
+    c.bus.board.chr[0xab]=0x7e
+    let _=rd(mut c.bus,0x2007)
+    clock_bus(mut c.bus)
+    clock_bus(mut c.bus)
+    assert c.bus.video.dot==23 && c.bus.video.tile==3
+    assert c.bus.video.buffer==0x7e && c.bus.video.low==0x7e
+}
+
+test "sprite fetch starts with the old horizontal address then reloads it" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.video.dot=251
+    c.bus.video.mask=8
+    c.bus.video.v=6
+    c.bus.video.t=21
+    c.bus.video.names[7]=87
+    c.bus.video.names[21]=66
+    let _=rd(mut c.bus,0x2007)
+    clock_bus(mut c.bus)
+    clock_bus(mut c.bus)
+    assert c.bus.video.buffer==87 && c.bus.video.v & 31 == 22
 }

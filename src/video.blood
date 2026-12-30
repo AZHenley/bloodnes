@@ -49,6 +49,8 @@ struct Video {
 // PPUADDR write. A normal fetch uses its own low byte unless a CPU
 // access overlaps the two halves of the fetch.
 const RELOAD_V:u8=1
+const BEGIN_READ:u8=2
+const COMPLETE_READ:u8=4
 const NO_LATCH:u16=256
 
 fn rendering(p: Video) -> bool {
@@ -83,16 +85,19 @@ fn name_read(p: Video, b: Board, a: u16) -> u8 {
     p.names[index]
 }
 
-fn bg_pattern(p: Video, mut b: Board, a: u16) -> u8 {
-    if b.id==5 {
-        if b.m5.ex_mode==1 {
-            let page=(b.m5.upper.to_u64()>>2) | (p.extended & 63).to_u64()
-            return b.chr[(page*4096+(a & 4095).to_u64()) % b.chr.len()]
-        }
-        if p.control & 32 != 0 {
-            return b.chr[b.m5.backgrounds[((a>>10) & 7).to_u64()]+(a & 1023).to_u64()]
-        }
+fn mmc5_background(p: Video, b: Board, a: u16) -> u8 {
+    if b.m5.ex_mode==1 {
+        let page=(b.m5.upper.to_u64()>>2) | (p.extended & 63).to_u64()
+        return b.chr[(page*4096+(a & 4095).to_u64()) % b.chr.len()]
     }
+    if p.control & 32 != 0 {
+        return b.chr[b.m5.backgrounds[((a>>10) & 7).to_u64()]+(a & 1023).to_u64()]
+    }
+    b.chr[pattern(b,a)]
+}
+
+fn bg_pattern(p: Video, mut b: Board, a: u16) -> u8 {
+    if b.id==5 { return mmc5_background(p,b,a) }
     fetch_pattern(mut b,a)
 }
 
@@ -241,6 +246,15 @@ fn oam_data(p: Video) -> u8 {
     p.oam[p.pointer.to_u64()]
 }
 
+fn refill(mut p: Video, mut b: Board) {
+    let a=p.v & 0x3fff
+    if a>=8192 { p.buffer=name_read(p,b,a) }
+    else if b.id==5 && b.m5.last_bg && p.control & 32 != 0 {
+        p.buffer=b.chr[b.m5.backgrounds[(a>>10).to_u64()]+(a & 1023).to_u64()]
+    } else { p.buffer=fetch_pattern(mut b,a) }
+    after_data(mut p,mut b)
+}
+
 @overflow(wrap)
 fn video_read(mut p: Video, mut b: Board, reg: u16) -> u8 {
     if p.ticks - p.refreshed > 3000000 { p.io = 0 }
@@ -264,13 +278,10 @@ fn video_read(mut p: Video, mut b: Board, reg: u16) -> u8 {
             if a>=0x3f00 {
                 result = (p.io & 192) | (p.colors[color_slot(a)] & if p.mask & 1 == 0 { 63 } else { 48 })
             }
-            if a>=8192 { p.buffer=name_read(p,b,a) }
-            else if b.id==5 && b.m5.last_bg && p.control & 32 != 0 {
-                p.buffer=b.chr[b.m5.backgrounds[(a>>10).to_u64()]+(a & 1023).to_u64()]
-            } else { p.buffer=fetch_pattern(mut b,a) }
             p.io=result
             p.refreshed=p.ticks
-            after_data(mut p,mut b)
+            if rendering(p) { p.port |= BEGIN_READ }
+            else { refill(mut p,mut b) }
         }
         _ => ()
     }
@@ -429,10 +440,22 @@ fn evaluate(mut p: Video) {
     p.scan=((p.scan & 252)+4) | column
 }
 
+@overflow(wrap)
+fn sprite_address(p: Video, y: u8, index: u16, style: u8) -> u16 {
+    let row=p.line-y.to_u16()
+    if style & 128 != 0 { row = ~row }
+    let plane=if p.control & 32 == 0 {
+        ((p.control.to_u16() & 8)<<9) | (index<<4)
+    } else {
+        ((index & 1)<<12) | ((index & 254)<<4) | ((row & 8)<<1)
+    }
+    plane | (row & 7)
+}
+
 // Resolve sprite priority once during HBlank. Bits 7 and 5 encode sprite
 // zero and background priority. Transparent pixels never reserve a slot.
 @overflow(wrap)
-fn object_cycle(mut p: Video, mut b: Board) {
+fn object_cycle(mut p: Video, mut b: Board, latch: u16) {
     let phase=p.dot & 7
     if phase==1 { address_line(mut b,0,p.ticks); return }
     if phase!=5 && phase!=6 && phase!=0 { return }
@@ -449,23 +472,17 @@ fn object_cycle(mut p: Video, mut b: Board) {
         index=fetch_byte(p,pos+1).to_u16()
         style=fetch_byte(p,pos+2)
     }
-    let row=p.line-y.to_u16()
-    if style & 128 != 0 { row = ~row }
-    let plane=if p.control & 32 == 0 {
-        ((p.control.to_u16() & 8)<<9) | (index<<4)
-    } else {
-        ((index & 1)<<12) | ((index & 254)<<4) | ((row & 8)<<1)
-    }
-    if phase==5 { address_line(mut b,plane,p.ticks); return }
+    let address=sprite_address(p,y,index,style)
+    if phase==5 { address_line(mut b,address,p.ticks); return }
     // Empty slots still drive A12 during the pattern address phase.
     if !valid { return }
     if shifted || p.line==261 {
         let line=p.line & 255
         if y>line || line-y.to_u16()>=if p.control & 32 == 0 { 8 } else { 16 } { return }
     }
-    let a=plane | (row & 7)
+    let a=fetch_address(address | (if phase==0 { 8 } else { 0 }),latch)
     if phase==6 { p.obj_low=fetch_pattern(mut b,a); return }
-    let high=fetch_pattern(mut b,a+8)
+    let high=fetch_pattern(mut b,a)
     let start=if shifted { fetch_byte(p,slot.to_u64()*4+3).to_u64() } else { p.oam[(k+3) & 255].to_u64() }
     let tag:u8=16 | (style & 32) | ((style & 3)<<2) | if slot==0 && p.zero { 128 } else { 0 }
     let meta=tag | (style & 64)
@@ -593,7 +610,7 @@ fn dot_latched(mut p: Video, mut b: Board, latch: u16) {
                 // The final sprite read releases OAMADDR before a
                 // concurrent OAMDATA write increments the address.
                 if d<320 { p.pointer=0 }
-                object_cycle(mut p,mut b)
+                object_cycle(mut p,mut b,latch)
                 if pre && d>=280 && d<=304 { p.v=(p.v & 0x41f) | (p.t & ~0x41f) }
             } else if d==337 { address_line(mut b,0,p.ticks) }
         }
@@ -705,14 +722,63 @@ fn background_bus(p: Video, d: u16) -> u16 {
     }
 }
 
-fn port_dots(mut p: Video, mut b: Board, pending: u8, mask: u16) {
-    dot(mut p,mut b)
-    if mask!=0 { apply_render_mask(mut p,mask) }
+// Dots 257-320 fetch two names and the sprite pattern. The final
+// two dummy fetches use name addresses rather than attributes.
+@overflow(wrap)
+fn rendering_bus(p: Video, d: u16) -> u16 {
+    if d==0 || d>336 { return 0x2000 | (p.v & 4095) }
+    if d<=256 || d>320 { return background_bus(p,d) }
+    let phase=d & 7
+    if phase==2 || phase==4 { return 0x2000 | (p.v & 4095) }
+    let slot=((d-257)>>3).to_u64()
+    let pos=slot*4
+    let y=fetch_byte(p,pos)
+    let index=fetch_byte(p,pos+1).to_u16()
+    let attr=fetch_byte(p,pos+2)
+    sprite_address(p,y,index,attr) | if phase==0 { 8 } else { 0 }
+}
+
+// Sample the bus without triggering the mapper a second time.
+fn rendering_byte(p: Video, b: Board, address: u16) -> u8 {
+    if address>=8192 { return name_read(p,b,address) }
+    if b.id==5 && (p.dot<=256 || p.dot>320) { return mmc5_background(p,b,address) }
+    b.chr[pattern(b,address)]
+}
+
+fn port_latch(p: Video, b: Board) -> u16 {
+    if p.port & COMPLETE_READ==0 || !rendering(p) { return NO_LATCH }
+    if p.dot & 1 != 0 { return rendering_bus(p,p.dot+1) & 255 }
+    // When the CPU read overlaps address latch enable, the previous
+    // data still drives the shared pins. Keep that value for the
+    // collision. Electrically unstable feedback can vary on hardware.
+    rendering_byte(p,b,rendering_bus(p,p.dot)).to_u16()
+}
+
+// Called after the first dot of a CPU cycle. A PPUDATA read
+// finishes four dots after the CPU released the register, on
+// the second dot of the second subsequent cycle.
+fn port_dots(mut p: Video, mut b: Board, pending: u8, mask: u16, pins: u16) {
     let latch=NO_LATCH
+    if pending & BEGIN_READ != 0 { p.port |= COMPLETE_READ }
+    if pending & COMPLETE_READ != 0 {
+        if rendering(p) {
+            let conflict=p.dot & 1 != 0
+            let d=if conflict { p.dot+1 } else { p.dot }
+            let a=fetch_address(rendering_bus(p,d),pins)
+            p.buffer=rendering_byte(p,b,a)
+            if conflict { latch=pins }
+            dot(mut p,mut b)
+            after_data(mut p,mut b)
+        } else {
+            refill(mut p,mut b)
+            dot(mut p,mut b)
+        }
+    } else { dot(mut p,mut b) }
+    if mask!=0 { apply_render_mask(mut p,mask) }
     if pending & RELOAD_V != 0 {
         // A data dot sees the old latched low byte and the new high
         // address pins. The following fetch gets a complete new address.
-        if rendering(p) && p.dot & 1 == 0 {
+        if rendering(p) && p.dot & 1 == 0 && (p.dot<=256 || p.dot>320) {
             latch=background_bus(p,p.dot) & 255
         }
         p.v=p.t

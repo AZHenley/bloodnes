@@ -29,7 +29,7 @@ fn unpack_bytes(mut r: std.bytes.Reader, mut target: Vec<u8>, start: u64) -> Opt
 }
 
 fn valid_pipeline(p: Video) -> bool {
-    p.port<=1 && p.line<=261 && p.dot<=340 && p.fine<8 && p.count<=8 && p.scan<=511 && p.oam_row<32 &&
+    p.port<=7 && p.line<=261 && p.dot<=340 && p.fine<8 && p.count<=8 && p.scan<=511 && p.oam_row<32 &&
         p.skip<=3 && p.scan>=p.skip.to_u64() && p.quad<=3 &&
         p.v<32768 && p.t<32768 && p.refreshed<=p.ticks && p.ticks<0x8000000000000000 &&
         p.frames<=p.ticks
