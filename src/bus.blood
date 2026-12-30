@@ -108,7 +108,12 @@ fn wr(mut b: Bus, a: u16, value: u8) {
     b.latch = value
     if a < 8192 { b.memory[(a & 2047).to_u64()] = value }
     else if a >= 32768 { switch_bank(mut b.board,a,value,b.cycles) }
-    else if a >= 24576 && b.board.enabled && !b.board.protected { b.board.work[(a & 8191).to_u64()] = value }
+    else if a>=0x4020 {
+        if a>=0x6000 && b.board.enabled && !b.board.protected {
+            b.board.work[(a & 8191).to_u64()]=value
+        }
+        switch_bank(mut b.board,a,value,b.cycles)
+    }
     // RDY can only halt reads. Back-to-back writes replace the page
     // and an IRQ during DMA is sampled by the following instruction.
     else if a==0x4014 { b.dma=value.to_u16() }

@@ -2,7 +2,7 @@ namespace bloodnes
 
 fn board_fixture(id: u8) -> Vec<u8> {
     let raw = zeros(16+65536)
-    raw[0]=78; raw[1]=69; raw[2]=83; raw[3]=26; raw[4]=4; raw[6]=id<<4
+    raw[0]=78; raw[1]=69; raw[2]=83; raw[3]=26; raw[4]=4; raw[6]=id<<4; raw[7]=id & 240
     for i in 0u64..8 { raw[16+i*8192] = i.to_u8() }
     raw
 }
@@ -52,4 +52,58 @@ test "old copier signatures cannot turn UxROM into GxROM" {
     raw[9]=0
     let nes2=cartridge(raw) ?? return assert false
     assert nes2.id==66
+}
+
+test "CPROM fixes the low pattern table and banks the high half" {
+    let b=cartridge(board_fixture(13)) ?? return assert false
+    switch_bank(mut b,0x8000,3,1)
+    assert pattern(b,0)==0 && pattern(b,0x1fff)==16383
+}
+
+test "mapper 31 writes independent 4K windows" {
+    let b=cartridge(board_fixture(31)) ?? return assert false
+    assert program(b,0xf000)==0 && b.code[7]==61440
+    for i in 0u16..8 {
+        switch_bank(mut b,0x5ff8+i,(i*2).to_u8(),3)
+        assert program(b,0x8000+i*4096)==i.to_u8()
+    }
+}
+
+test "BNROM and NINA-001 decode different registers" {
+    let raw=board_fixture(34)
+    let b=cartridge(raw) ?? return assert false
+    switch_bank(mut b,0x8000,1,1)
+    assert program(b,0x8000)==4
+    raw[7] |= 8
+    raw[8]=16
+    let n=cartridge(raw) ?? return assert false
+    switch_bank(mut n,0x8000,1,1)
+    assert program(n,0x8000)==0
+    switch_bank(mut n,0x7ffd,1,2)
+    switch_bank(mut n,0x7ffe,1,3)
+    switch_bank(mut n,0x7fff,0,4)
+    assert program(n,0x8000)==4
+    assert pattern(n,0)==4096 && pattern(n,4096)==0
+}
+
+test "NINA-03 and HES decode expansion writes with A8 set" {
+    for id in [79u8,113u8] {
+        let b=cartridge(board_fixture(id)) ?? return assert false
+        switch_bank(mut b,0x4200,8,1)
+        assert program(b,0x8000)==0
+        switch_bank(mut b,0x5f00,0xc9,2)
+        assert program(b,0x8000)==4
+        assert (b.mirror==1)==(id==113)
+    }
+}
+
+test "Quattro fixed page follows the outer bank" {
+    let raw=zeros(16+262144)
+    let header=board_fixture(232)
+    for j in 0u64..16 { raw[j]=header[j] }
+    raw[4]=16
+    let b=cartridge(raw) ?? return assert false
+    switch_bank(mut b,0xc000,2,1)
+    switch_bank(mut b,0x8000,16,2)
+    assert b.code[0]==20*8192 && b.code[4]==22*8192
 }

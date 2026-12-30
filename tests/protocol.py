@@ -67,7 +67,8 @@ if __name__=='__main__':
         rom=Path(td)/'probe.nes'
         rom.write_bytes(probe())
         checks(rom)
-        for mapper in [0,1,2,3,4,7,11,66,71]:
+        boards=[0,1,2,3,4,7,11,13,31,34,66,71,79,113,232]
+        for mapper in boards:
             rom.write_bytes(probe(mapper))
             with Bloodnes(rom) as nes:
                 path=[dict(frames=5,p1='Start+A')]
@@ -75,4 +76,4 @@ if __name__=='__main__':
                 assert forecast==nes.run(path,watch=[0,1])
                 assert forecast['watched']==[4,9]
         assert list(Path(td).iterdir())==[rom]
-    print('PASS native agent tests: all 256 pad masks, checkpoints, predictions, breakpoints and 9 boards')
+    print(f'PASS native agent tests: all 256 pad masks, checkpoints, predictions, breakpoints and {len(boards)} boards')

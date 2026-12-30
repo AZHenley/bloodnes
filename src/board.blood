@@ -1,6 +1,6 @@
 namespace bloodnes
 
-// Map 8K program and 1K pattern pages once at bank switch time.
+// Map 4K program and 1K pattern pages once at bank switch time.
 // Keep address translation out of the instruction decoder.
 struct Board {
     id: u8
@@ -11,7 +11,8 @@ struct Board {
     prg: Vec<u8>
     chr: Vec<u8>
     work: Vec<u8>
-    code: [u64; 4] = [0,0,0,0]
+    code: [u64; 8] = [0,0,0,0,0,0,0,0]
+    nina: bool = false
     tiles: [u64; 8] = [0,0,0,0,0,0,0,0]
     serial: u8 = 16
     last: u64 = 0
@@ -52,6 +53,22 @@ fn layout(mut b: Board) {
         b.mirror = match b.control & 3 { 0 => 2, 1 => 3, 2 => 1, _ => 0 }
     } else if b.id == 2 || b.id == 71 { first = v * 2 }
     else if b.id == 3 { pattern = v * 8 }
+    else if b.id == 34 {
+        first=v*4
+        second=first+2
+    } else if b.id==79 || b.id==113 {
+        first=((v>>3) & 7)*4
+        second=first+2
+        pattern=(v & 7)*8
+        if b.id==113 {
+            pattern |= v & 64
+            b.mirror=b.select>>7
+        }
+    } else if b.id==232 {
+        let outer=b.bank[0].to_u64()
+        first=outer+(v & 3)*2
+        second=outer+6
+    }
     else if b.id == 7 || b.id == 11 || b.id == 66 {
         first = match b.id { 7 => v & 7, 11 => v & 3, _ => (v >> 4) & 3 } * 4
         second = first + 2
@@ -59,16 +76,21 @@ fn layout(mut b: Board) {
         if b.id == 11 { pattern = (v >> 4) * 8 }
         if b.id == 66 { pattern = (v & 3) * 8 }
     }
-    b.code = [first, first+1, second, second+1]
+    let banks = [first, first+1, second, second+1]
     if b.id == 4 {
         let swap: u64 = if (b.select & 64) == 0 { 0 } else { 2 }
-        b.code[swap] = (b.bank[6] & 63).to_u64()
-        b.code[1] = (b.bank[7] & 63).to_u64()
-        b.code[2-swap] = n-2
+        banks[swap] = (b.bank[6] & 63).to_u64()
+        banks[1] = (b.bank[7] & 63).to_u64()
+        banks[2-swap] = n-2
     }
-    for i in 0u64..4 { b.code[i] = (b.code[i] % n) * 8192 }
+    for i in 0u64..8 {
+        let page=if b.id==31 { b.bank[i].to_u64() } else { banks[i/2]*2 + i%2 }
+        b.code[i]=(page % (2*n))*4096
+    }
     for i in 0u64..8 {
         let slot = pattern+i
+        if b.id==13 && i>=4 { slot=(v & 3)*4 + i%4 }
+        if b.nina { slot=b.bank[i/4].to_u64()*4+i%4 }
         if b.id == 1 {
             if (b.control & 16) != 0 {
                 slot = b.bank[1+i/4].to_u64()*4 + i%4
@@ -93,31 +115,50 @@ fn cartridge(data: [u8]) -> Option<Board> {
     // itself have been partially overwritten by a later tagging tool.
     let signed = !v2 && data[7]==68 && data[8]==105 && data[9]==115
     let id = if signed { f >> 4 } else { (f >> 4) | (data[7] & 240) }
-    match id { 0|1|2|3|4|7|11|66|71 => (), _ => return .None }
+    match id { 0|1|2|3|4|7|11|13|31|34|66|71|79|113|232 => (), _ => return .None }
     let at: u64 = if f & 4 != 0 { 528 } else { 16 }
     let end = at + data[4].to_u64()*16384
     let stop = end + data[5].to_u64()*8192
     if at == end || stop > data.len() { return .None }
+    let sub=if v2 { data[8] >> 4 } else { 0 }
     let b = Board {
-        id, sub: if v2 { data[8] >> 4 } else { 0 },
+        nina:id==34 && (sub==1 || (sub==0 && data[5]>1)),
+        id, sub,
         battery: f & 2 != 0, writable: stop == end,
         mirror: if f & 8 != 0 { 4 } else { f & 1 },
         prg: data[at..end].to_vec(), work: zeros(8192),
-        chr: if stop == end { zeros(8192) } else { data[end..stop].to_vec() },
+        chr: if stop == end { zeros(if id==13 { 16384 } else { 8192 }) } else { data[end..stop].to_vec() },
     }
     if at == 528 { for i in 0u64..512 { b.work[4096+i] = data[16+i] } }
+    if id==31 { b.bank=[0,0,0,0,0,0,0,255] }
     if id == 1 { b.bank = [0,0,0,0,0,0,0,0] }
     layout(mut b)
     .Some(b)
 }
 
 fn program(b: Board, a: u16) -> u8 {
-    b.prg[b.code[((a >> 13) & 3).to_u64()] + (a & 8191).to_u64()]
+    b.prg[b.code[((a >> 12) & 7).to_u64()] + (a & 4095).to_u64()]
 }
 
 fn switch_bank(mut b: Board, a: u16, data: u8, cycle: u64) {
-    if b.id == 0 { return }
-    if b.id == 1 {
+    if b.id==31 {
+        if a & 0xf000 != 0x5000 { return }
+        b.bank[(a & 7).to_u64()]=data
+    } else if b.id==79 || b.id==113 {
+        if a & 0xe100 != 0x4100 { return }
+        b.select=if b.id==79 { data & 15 } else { data }
+    } else if b.nina {
+        match a {
+            0x7ffd => { b.select=data & 1 }
+            0x7ffe | 0x7fff => { b.bank[(a & 1).to_u64()]=data & 15 }
+            _ => return
+        }
+    } else if b.id==0 || a<0x8000 { return }
+    else if b.id==232 {
+        if a<0xc000 {
+            b.bank[0]=if b.sub==1 { ((data & 8)<<1) | ((data & 16)>>1) } else { data & 24 }
+        } else { b.select=data & 3 }
+    } else if b.id == 1 {
         if cycle == b.last + 1 { return }
         b.last = cycle
         if data & 128 != 0 {
