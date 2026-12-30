@@ -145,6 +145,10 @@ fn cartridge(data: [u8]) -> Option<Board> {
     let signed = !v2 && ((data[7]==68 && data[8]==105 && data[9]==115)
         || (data[7]==80 && data[8]==49 && data[9]==49 && data[10]==78 && data[11]==105))
     let id = if signed { f >> 4 } else { (f >> 4) | (data[7] & 240) }
+    // NROM can address just one 8 KiB pattern bank. A copier-tagged
+    // header with an empty mapper and multiple CHR banks can describe
+    // CNROM. Limit this fallback to the standard CNROM capacities.
+    if signed && id==0 && data[4]<=2 && (data[5]==2 || data[5]==4) { id=3 }
     match id { 0|1|2|3|4|5|7|9|10|11|13|31|34|64|66|69|71|79|113|118|119|232 => (), _ => return .None }
     let at: u64 = if f & 4 != 0 { 528 } else { 16 }
     let end = at + data[4].to_u64()*16384

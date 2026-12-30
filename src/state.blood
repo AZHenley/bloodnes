@@ -4,10 +4,11 @@ namespace bloodnes
 // trainer, PRG and CHR. The host owns the audio queue and enable flag.
 fn freeze(c: Console) -> Vec<u8> {
     let w=std.bytes.Bytes.with_capacity(71000+c.bus.board.work.len()+c.bus.board.chr.len()-c.bus.board.rom_size)
-    w.push_str("BNS1")
+    w.push_str("BNS2")
     w.push_u32_le(STATE_SCHEMA)
     w.push_u32_le(c.bus.board.fingerprint)
     w.push_byte(c.cpu.lxa_mask)
+    w.push_byte(c.bus.board.id)
     pack_Console(mut w,c)
     let sum=std.hash.crc32(w.view_of())
     w.push_u32_le(sum)
@@ -55,14 +56,14 @@ fn remap_state(mut b: Board) -> bool {
 }
 
 fn thaw(mut c: Console, data: [u8]) -> bool {
-    if data.len()<17 || data.len()>230000 || le32(data,0)!=0x31534e42 ||
+    if data.len()<18 || data.len()>230000 || le32(data,0)!=0x32534e42 ||
         le32(data,4)!=STATE_SCHEMA || le32(data,8)!=c.bus.board.fingerprint ||
-        data[12]!=c.cpu.lxa_mask { return false }
+        data[12]!=c.cpu.lxa_mask || data[13]!=c.bus.board.id { return false }
     let end=data.len()-4
     if std.hash.crc32(data[0..end])!=le32(data,end) { return false }
     // Never install a partially decoded state, even on a valid checksum.
     let copy=c.clone()
-    let r=std.bytes.Reader.new(data[13..end])
+    let r=std.bytes.Reader.new(data[14..end])
     let _=unpack_Console(mut r,mut copy) ?? return false
     if r.remaining()!=0 || copy.bus.dma>256 || copy.bus.cycles>=0x4000000000000000 ||
         !valid_pipeline(copy.bus.video) || !valid_sound(copy.bus.synth) ||

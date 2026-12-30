@@ -31,7 +31,7 @@ def rejection(rom):
         expect_error(nes, 'import', state='abcd#')
         expect_error(nes, 'import', state='A'*330000)
         snap = nes.export_state()
-        assert snap.startswith(b'BNS1')
+        assert snap.startswith(b'BNS2')
         assert probe()[16:80] not in snap
         nes.request('run', moves=[[4,5,6]])
         before = nes.export_state()
@@ -40,7 +40,8 @@ def rejection(rom):
         for data in [b'', snap[:-1], snap[:-4]+bytes(4), checked(snap[:-5]),
                      checked(snap[:-4]+b'x'), checked(snap[:12]+b'Q'+snap[13:-4]),
                      checked(snap[:4]+bytes(4)+snap[8:-4]),
-                     checked(snap[:20]+b'\x02'+snap[21:-4])]:
+                     checked(snap[:13]+b'\x03'+snap[14:-4]),
+                     checked(snap[:21]+b'\x02'+snap[22:-4])]:
             try:
                 nes.import_state(data)
             except ValueError:

@@ -226,3 +226,20 @@ test "RAMBO-1 full CHR mode, RF and delayed cycle IRQ" {
     switch_bank(mut b,0xe000,0,7)
     assert !b.irq
 }
+
+test "recover CNROM only for copier tags with a missing mapper and excess CHR" {
+    let raw=board_fixture(0)
+    raw[4]=2
+    raw[5]=4
+    let plain=cartridge(raw) ?? return assert false
+    assert plain.id==0
+    for i in 0u64..9 { raw[7+i]="DiskDude!".byte(i) }
+    raw[16+32768+3*8192]=73
+    let b=cartridge(raw) ?? return assert false
+    assert b.id==3
+    switch_bank(mut b,0x8000,3,8)
+    assert fetch_pattern(mut b,0)==73
+    raw[5]=1
+    let normal=cartridge(raw) ?? return assert false
+    assert normal.id==0
+}
