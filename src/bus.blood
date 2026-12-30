@@ -62,6 +62,7 @@ fn rd(mut b: Bus, a: u16) -> u8 {
         if b.cycles & 1 != 0 { clock_bus(mut b) }
         clock_bus(mut b)
         b.synth.byte=program(b.board,b.synth.location)
+        b.latch=b.synth.byte
         b.synth.location=if b.synth.location==65535 { 32768 } else { b.synth.location+1 }
         b.synth.buffered=true
         b.synth.left-=1
