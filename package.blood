@@ -1,0 +1,6 @@
+Package {
+    name: "bloodnes"
+    src: "src"
+    version: "0.1.0"
+    entry: "bloodnes.main"
+}

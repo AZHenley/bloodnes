@@ -1,0 +1,40 @@
+namespace bloodnes
+
+fn board_fixture(id: u8) -> Vec<u8> {
+    let raw = zeros(16+65536)
+    raw[0]=78; raw[1]=69; raw[2]=83; raw[3]=26; raw[4]=4; raw[6]=id<<4
+    for i in 0u64..8 { raw[16+i*8192] = i.to_u8() }
+    raw
+}
+
+test "all short headers and truncated payloads are rejected" {
+    let bytes = board_fixture(0)
+    for n in 0u64..bytes.len() { assert cartridge(bytes[0..n]) is .None }
+    assert cartridge(bytes) is .Some(_)
+}
+
+test "UxROM pins the last bank and wraps out of range selects" {
+    let b = cartridge(board_fixture(2)) ?? return assert false
+    for i in 0u64..256 {
+        switch_bank(mut b,32768,i.to_u8(),i+2)
+        assert program(b,0x8000) == (i%4*2).to_u8()
+        assert program(b,0xC000) == 6
+    }
+}
+
+test "MMC1 commits on the fifth write and ignores the second RMW cycle" {
+    let b = cartridge(board_fixture(1)) ?? return assert false
+    for i in 0u64..5 {
+        assert program(b,32768) == 0
+        switch_bank(mut b,0xe000,if i == 1 { 1 } else { 0 },10+i*3)
+        switch_bank(mut b,0xe000,1,11+i*3)
+    }
+    assert program(b,32768) == 4
+}
+
+test "MMC3 invert puts selected PRG at C000 and fixed page at 8000" {
+    let b = cartridge(board_fixture(4)) ?? return assert false
+    switch_bank(mut b,32768,70,1)
+    switch_bank(mut b,32769,5,2)
+    assert program(b,0x8000)==6 && program(b,0xC000)==5
+}

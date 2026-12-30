@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+export PATH="$PWD/.blood/toolchain:$PATH"
+export BLOOD_TOOLCHAIN=0.0.25
+case "${1:-build}" in
+  build) mkdir -p bin; blood build bloodnes.main --release --opt 3 --lto full -o bin/bloodnes ;;
+  test) blood test --all-reaching ;;
+  *) exec blood "$@" ;;
+esac
