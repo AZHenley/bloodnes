@@ -22,6 +22,10 @@ screen to `.cache/accuracy.png` and exits nonzero on an incomplete run
 or any missed test. The [validation notes](RESUME.md) cover other suites,
 known failures, game checks and benchmark conditions.
 
+Power-on palette RAM defaults to [a measured NTSC sample](https://github.com/christopherpow/nes-test-roms/blob/95d8f621ae55cee0d09b91519a8989ae0e64753b/blargg_ppu_tests_2005.09.15b/source/power_up_palette.asm).
+Real units can differ. Use `BLOODNES_POWER_PALETTE=zero` to replay movies
+recorded with the old startup colors. Reset preserves palette RAM.
+
 ## Build and play
 
 The tested environment is Apple silicon with Blood 0.0.25 on PATH.
@@ -165,7 +169,19 @@ to disk, or shell commands. All numeric inputs are decimal.
 | `predict`, `run` | Compare input paths and commit a choice |
 | `read`, `ram_diff` | Peek CPU bytes or find changes relative to a saved slot |
 | `cpu` | Stop before a program counter or after a memory condition |
+| `dmc_trace` | Predict sample channel activity without advancing the session |
 | `sprites`, `tiles`, `palette` | Inspect OAM, physical nametable rows and palette bytes |
+
+To debug sample playback, call `dmc_trace` with `{"steps":50000,"limit":256}`.
+The native JSON protocol takes the same fields with `"op":"dmc_trace"`.
+The first event shows the current state. Following events record changes
+to the DAC output, rate register, byte count, fetch address, sample buffer
+occupancy, silence or IRQ flag. Each includes the absolute CPU cycle,
+next PC, remaining bits and timer countdown. Sampling at instruction
+boundaries can combine several changes into one event. The trace stops
+at a CPU halt, the step budget (1 to 1,000,000) or the first omitted event
+(`truncated`). The limit includes the initial event and ranges from 1 to
+1,024. It defaults to 64 over MCP and 256 over native JSON.
 
 Try saving slot 0, holding Right for 12 frames, and asking for increased
 bytes in `ram_diff`. Restore slot 0 and use those addresses in `watch`

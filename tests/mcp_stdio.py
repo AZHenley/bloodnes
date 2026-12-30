@@ -19,7 +19,7 @@ async def session(rom, button, expected):
     async with stdio_client(params) as streams, ClientSession(*streams) as client:
         await client.initialize()
         names={t.name for t in (await client.list_tools()).tools}
-        assert len(names)==15
+        assert len(names)==16
 
         async def call(tool, **args):
             out=await client.call_tool(tool,args)
@@ -29,6 +29,10 @@ async def session(rom, button, expected):
         assert (await call('cpu',steps=1,pc=32768))['stopped']
         await call('run',steps=[dict(frames=3)])
         saved=await call('save',slot=4)
+        trace=await call('dmc_trace',steps=1000)
+        assert trace['events'][0]['cycles']==saved['cycles'] and trace['steps']==1000
+        assert not trace['truncated'] and await call('status')==saved
+        assert (await client.call_tool('dmc_trace',dict(steps=5,limit=1025))).isError
         gun = [dict(frames=1, zapper=dict(x=120,y=110,trigger=True))]
         probe = (await call('predict',paths=[gun]))['outcomes'][0]
         assert await call('run',steps=gun) == probe
@@ -70,7 +74,7 @@ async def test():
         rom.write_bytes(probe())
         await asyncio.gather(session(rom,'Right+A',129),session(rom,'Left+B',66))
         assert list(Path(folder).iterdir())==[rom]
-    print('PASS 15 tools across two isolated MCP clients')
+    print('PASS 16 tools across two isolated MCP clients')
 
 
 if __name__=='__main__':

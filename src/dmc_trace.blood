@@ -1,0 +1,59 @@
+namespace bloodnes
+
+// Sample at CPU instruction boundaries on a private branch. Changes within
+// an instruction (including DMA) can coalesce. No tracing in the hot loop.
+@derive(Copy, std.Json)
+struct DmcPoint {
+    cycles: u64
+    pc: u16
+    rate: u8
+    dac: u8
+    left: u16
+    location: u16
+    irq: bool
+    buffered: bool
+    quiet: bool
+    bits: u8
+    countdown: u16
+}
+
+@derive(std.Json)
+struct DmcTrace {
+    steps: u64
+    cycles: u64
+    jammed: bool
+    truncated: bool
+    events: Vec<DmcPoint>
+}
+
+fn dmc_point(c: Console) -> DmcPoint {
+    let a=c.bus.synth
+    DmcPoint {
+        cycles:c.bus.cycles, pc:c.cpu.pc, rate:a.rate, dac:a.dac,
+        left:a.left, location:a.location, irq:a.dmc_irq, buffered:a.buffered,
+        quiet:a.quiet, bits:a.bits, countdown:a.countdown,
+    }
+}
+
+fn dmc_changed(s: Synth, prev: DmcPoint) -> bool {
+    s.dac!=prev.dac || s.left!=prev.left || s.dmc_irq!=prev.irq ||
+    s.buffered!=prev.buffered || s.quiet!=prev.quiet ||
+    s.rate!=prev.rate || s.location!=prev.location
+}
+
+fn dmc_trace(live: Console, steps: u64, limit: u64) -> DmcTrace {
+    let c=live.clone()
+    let events: Vec<DmcPoint>=[]
+    events.push(dmc_point(c))
+    let n:u64=0
+    let truncated=false
+    while n<steps && !c.cpu.halt {
+        advance(mut c)
+        n+=1
+        if dmc_changed(c.bus.synth,events[events.len()-1]) {
+            if events.len()==limit { truncated=true; break }
+            events.push(dmc_point(c))
+        }
+    }
+    DmcTrace { steps:n, cycles:c.bus.cycles, jammed:c.cpu.halt, truncated, events }
+}

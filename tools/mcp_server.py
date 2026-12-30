@@ -64,6 +64,13 @@ def server(nes):
         return nes.request('status', watch=watch or [])
 
     @mcp.tool()
+    def dmc_trace(steps: Annotated[int, Field(ge=1, le=1000000, strict=True)],
+                  limit: Annotated[int, Field(ge=1, le=1024, strict=True)] = 64) -> dict[str, Any]:
+        """Predict DMC sample fetch, IRQ and DAC changes without advancing. Events include initial
+        state and instruction boundaries, with absolute CPU cycles and next PC. Check truncated."""
+        return nes.request('dmc_trace', steps=steps, limit=limit)
+
+    @mcp.tool()
     def screen() -> Image:
         """Return the current 256 by 240 screen as PNG without advancing."""
         return Image(data=nes.image(), format='png')
@@ -157,7 +164,7 @@ def server(nes):
 
     @mcp.tool()
     def palette() -> dict[str, Any]:
-        """Inspect the 32 stored palette bytes."""
+        """Inspect all 32 palette addresses, including the four mirrors."""
         return {'colors': nes.request('palette')}
 
     return mcp

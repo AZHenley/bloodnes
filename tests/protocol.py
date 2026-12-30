@@ -50,6 +50,11 @@ def checks(rom):
         call('run',moves=[[1,5,0],[2,8,1]])
         future=nes.export_state()
         call('predict',paths=[[[10,2,1]]])
+        for args in ({},{'steps':0},{'steps':1000001},{'steps':1,'limit':None},
+                     {'steps':1,'limit':0},{'steps':1,'limit':1025}):
+            expect_error(nes,'dmc_trace',**args)
+        assert call('dmc_trace',steps=1000)['events'][0]['cycles']==call('status')['cycles']
+        assert future==nes.export_state()
         assert call('history')['available']==3
         expect_error(nes,'rewind',frames=4)
         call('rewind',frames=3)
@@ -101,6 +106,19 @@ if __name__=='__main__':
         rom=Path(td)/'probe.nes'
         rom.write_bytes(probe())
         checks(rom)
+        # Write two distinct DAC values, then halt. A trace cannot affect the live CPU.
+        data=bytearray(probe())
+        code=bytes.fromhex('a9 25 8d 11 40 a9 42 8d 11 40 02')
+        data[16:16+len(code)]=code
+        rom.write_bytes(data)
+        with Bloodnes(rom) as nes:
+            before=nes.export_state()
+            trace=nes.request('dmc_trace',steps=10,limit=3)
+            assert trace['jammed'] and not trace['truncated'] and trace['steps']==5
+            assert [(e['cycles'],e['dac']) for e in trace['events']]==[(7,0),(13,37),(19,66)]
+            short=nes.request('dmc_trace',steps=10,limit=2)
+            assert short['truncated'] and not short['jammed'] and short['events']==trace['events'][:2]
+            assert before==nes.export_state()
         for mapper in BOARDS:
             rom.write_bytes(probe(mapper))
             with Bloodnes(rom) as nes:
