@@ -191,3 +191,38 @@ test "MMC6 and NEC MMC3 disagree when the IRQ latch is zero" {
         assert b.irq==(sub==1)
     }
 }
+
+test "FME-7 expansion window selects PRG, open bus or writable RAM" {
+    let b=cartridge(board_fixture(69)) ?? return assert false
+    switch_bank(mut b,0x8000,8,1)
+    switch_bank(mut b,0xa000,3,2)
+    assert work_read(b,0x6000,42)==3
+    switch_bank(mut b,0xa000,64,3)
+    assert work_read(b,0x6000,42)==42
+    switch_bank(mut b,0xa000,192,4)
+    work_write(mut b,0x6000,75)
+    assert work_read(b,0x6000,42)==75
+    switch_bank(mut b,0x8000,13,5)
+    switch_bank(mut b,0xa000,129,6)
+    board_tick(mut b)
+    assert b.timer==65535 && b.irq
+    switch_bank(mut b,0xa000,128,7)
+    assert !b.irq && b.running
+}
+
+test "RAMBO-1 full CHR mode, RF and delayed cycle IRQ" {
+    let b=cartridge(board_fixture(64)) ?? return assert false
+    switch_bank(mut b,0x8000,0x28,1)
+    switch_bank(mut b,0x8001,5,2)
+    assert pattern(b,0x400)==5120
+    switch_bank(mut b,0x8000,0x6f,3)
+    switch_bank(mut b,0x8001,5,4)
+    assert program(b,0x8000)==5
+    switch_bank(mut b,0xc001,1,5)
+    switch_bank(mut b,0xe001,0,6)
+    for _ in 0..7 { board_tick(mut b); assert !b.irq }
+    board_tick(mut b)
+    assert b.irq
+    switch_bank(mut b,0xe000,0,7)
+    assert !b.irq
+}

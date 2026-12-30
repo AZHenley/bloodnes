@@ -27,6 +27,7 @@ fn take_edge(mut b: Bus) -> bool {
 
 fn finish(mut b: Bus) {
     b.cycles+=1
+    if b.board.running || b.board.irq_delay!=0 { board_tick(mut b.board) }
     if b.cycles & 1 == 0 {
         if b.polling && !b.strobe { b.serial = b.pads }
         b.polling = b.strobe

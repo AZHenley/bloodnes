@@ -87,6 +87,7 @@ fn address_line(mut b: Board, address: u16, stamp: u64) {
     b.high = high
     if !high { b.low_since = stamp; return }
     if stamp - b.low_since < 12 { return }
+    if b.id==64 { if !b.running { rambo_clock(mut b) }; return }
     let prior = b.counter
     if prior == 0 || b.reload { b.counter = b.latch } else { b.counter -= 1 }
     if b.counter == 0 && b.armed && (b.id!=4 || b.sub!=4 || prior!=0 || b.reload) { b.irq = true }

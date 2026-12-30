@@ -67,7 +67,7 @@ if __name__=='__main__':
         rom=Path(td)/'probe.nes'
         rom.write_bytes(probe())
         checks(rom)
-        boards=[0,1,2,3,4,7,9,10,11,13,31,34,66,71,79,113,118,119,232]
+        boards=[0,1,2,3,4,7,9,10,11,13,31,34,64,66,69,71,79,113,118,119,232]
         for mapper in boards:
             rom.write_bytes(probe(mapper))
             with Bloodnes(rom) as nes:
