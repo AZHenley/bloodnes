@@ -1,0 +1,258 @@
+namespace bloodnes
+
+// NTSC divider periods in CPU clocks, including the terminal clock.
+const DELTA: [u16;16]=[428,380,340,320,286,254,226,214,190,160,142,128,106,84,72,54]
+const NOISE: [u16;16]=[4,8,16,32,64,96,128,160,202,254,380,508,762,1016,2034,4068]
+const LENGTH: [u8;32]=[10,254,20,2,40,4,80,6,160,8,60,10,14,12,26,14,
+    12,16,24,18,48,20,96,22,192,24,72,26,16,28,32,30]
+const DUTY: [u8;4]=[2,6,30,249]
+
+@derive(Copy)
+struct Voice {
+    config: u8 = 0
+    divider: u16 = 0
+    period: u16 = 0
+    length: u8 = 0
+    phase: u8 = 0
+    start: bool = false
+    volume: u8 = 0
+    decay: u8 = 0
+    sweep: u8 = 0
+    delay: u8 = 0
+    restart: bool = false
+}
+
+struct Synth {
+    voices: [Voice;4] = [Voice {},Voice {},Voice {},Voice {}]
+    enable: u8 = 0
+    frame_irq: bool = false
+    blocked: bool = false
+    five: bool = false
+    next_five: bool = false
+    pending: u8 = 0
+    seq: u16 = 8
+    linear: u8 = 0
+    lfsr: u16 = 1
+    rate: u8 = 0
+    dmc_irq: bool = false
+    dac: u8 = 0
+    start: u16 = 49152
+    location: u16 = 49152
+    size: u16 = 1
+    left: u16 = 0
+    buffered: bool = false
+    quiet: bool = true
+    byte: u8 = 0
+    shift: u8 = 0
+    bits: u8 = 8
+    countdown: u16 = 428
+    phase: u32 = 0
+    dc: f64 = 0.0
+    audible: bool = false
+    pcm: Vec<i16>
+}
+
+fn status(mut a: Synth) -> u8 {
+    let value:u8=0
+    for i in 0u64..4 {
+        if a.voices[i].length!=0 { value |= 1u8<<i.to_u8() }
+    }
+    if a.left!=0 { value |= 16 }
+    if a.frame_irq { value |= 64 }
+    if a.dmc_irq { value |= 128 }
+    a.frame_irq=false
+    value
+}
+
+fn restart_sample(mut a: Synth) {
+    a.location=a.start
+    a.left=a.size
+}
+
+fn sound_write(mut a: Synth, addr: u16, v: u8, cycle: u64) {
+    if addr < 0x4010 {
+        let i=((addr>>2)&3).to_u64()
+        let voice=a.voices[i]
+        match addr & 3 {
+            0 => { voice.config=v }
+            1 => { voice.sweep=v; voice.restart=true }
+            2 => { voice.period=(voice.period & 1792) | v.to_u16() }
+            _ => {
+                voice.period=(voice.period & 255) | ((v.to_u16() & 7)<<8)
+                if (a.enable>>i.to_u8()) & 1 != 0 { voice.length=LENGTH[(v>>3).to_u64()] }
+                voice.start=true
+                if i<2 { voice.phase=0 }
+            }
+        }
+        a.voices[i]=voice
+        return
+    }
+    match addr {
+        0x4010 => { a.rate=v; if v & 128 == 0 { a.dmc_irq=false } }
+        0x4011 => { a.dac=v & 127 }
+        0x4012 => { a.start=49152 + (v.to_u16()<<6) }
+        0x4013 => { a.size=1 + (v.to_u16()<<4) }
+        0x4015 => {
+            a.enable=v
+            for i in 0u64..4 {
+                if (v >> i.to_u8()) & 1 == 0 { a.voices[i].length=0 }
+            }
+            if v & 16 == 0 { a.left=0 }
+            else if a.left==0 { restart_sample(mut a) }
+            a.dmc_irq=false
+        }
+        0x4017 => {
+            a.blocked=v & 64 != 0
+            if a.blocked { a.frame_irq=false }
+            a.next_five=v & 128 != 0
+            a.pending=if cycle & 1 == 0 { 3 } else { 4 }
+        }
+        _ => ()
+    }
+}
+
+@overflow(wrap)
+fn destination(v: Voice, first: bool) -> u16 {
+    let delta=v.period >> (v.sweep & 7)
+    if v.sweep & 8 == 0 { v.period+delta }
+    else { v.period-delta-if first { 1 } else { 0 } }
+}
+
+fn envelope(mut a: Synth, half: bool) {
+    for i in 0u64..4 {
+        let v=a.voices[i]
+        let hold=if i==2 { v.config & 128 != 0 } else { v.config & 32 != 0 }
+        if i==2 {
+            if v.start { a.linear=v.config & 127 }
+            else if a.linear!=0 { a.linear-=1 }
+            v.start=hold && v.start
+        } else if v.start {
+            v.volume=15
+            v.decay=v.config & 15
+            v.start=false
+        } else if v.decay==0 {
+            v.decay=v.config & 15
+            if v.volume!=0 { v.volume-=1 } else if hold { v.volume=15 }
+        } else { v.decay-=1 }
+        if half && !hold && v.length!=0 { v.length-=1 }
+        if half && i<2 {
+            if v.delay==0 && v.sweep & 128 != 0 && v.sweep & 7 != 0 && v.period>=8 {
+                let target=destination(v,i==0)
+                if target<=2047 { v.period=target }
+            }
+            if v.delay==0 || v.restart { v.delay=(v.sweep>>4)&7; v.restart=false }
+            else { v.delay-=1 }
+        }
+        a.voices[i]=v
+    }
+}
+
+fn gain(v: Voice) -> u8 {
+    if v.length==0 { 0 } else if v.config & 16 != 0 { v.config & 15 } else { v.volume }
+}
+
+fn sample_audio(mut a: Synth) {
+    let pulses:u8=0
+    for i in 0u64..2 {
+        let v=a.voices[i]
+        if v.period>=8 && (v.sweep & 8 != 0 || destination(v,i==0)<2048) &&
+            (DUTY[(v.config>>6).to_u64()]>>v.phase) & 1 != 0 { pulses+=gain(v) }
+    }
+    let pos=a.voices[2].phase
+    let tri=if pos>=16 { pos-16 } else { 15-pos }
+    let noise=if a.lfsr & 1 == 0 { gain(a.voices[3]) } else { 0 }
+    let p=pulses.to_f64()
+    let t=tri.to_f64()/8227.0+noise.to_f64()/12241.0+a.dac.to_f64()/22638.0
+    let mix=95.88*p/(8128.0+100.0*p)+159.79*t/(1.0+100.0*t)
+    a.dc += 0.012*(mix-a.dc)
+    a.pcm.push(((mix-a.dc)*30000.0).to_i16())
+}
+
+@overflow(wrap)
+fn audio_tick(mut a: Synth, cycle: u64) {
+    a.seq+=1
+    if a.pending>0 {
+        a.pending-=1
+        if a.pending==0 {
+            a.seq=0
+            a.five=a.next_five
+            if a.five { envelope(mut a,true) }
+        }
+    }
+    if a.seq==7457 || a.seq==22371 { envelope(mut a,false) }
+    else if a.seq==14913 { envelope(mut a,true) }
+    else if !a.five && a.seq>=29828 {
+        if !a.blocked { a.frame_irq=true }
+        if a.seq==29829 { envelope(mut a,true) }
+        if a.seq==29830 { a.seq=0 }
+    } else if a.five && a.seq>=37281 {
+        if a.seq==37281 { envelope(mut a,true) } else { a.seq=0 }
+    }
+    if cycle & 1 == 0 {
+        for i in 0u64..2 {
+            if a.voices[i].divider==0 {
+                a.voices[i].divider=a.voices[i].period
+                a.voices[i].phase=(a.voices[i].phase+1)&7
+            } else { a.voices[i].divider-=1 }
+        }
+    }
+    if a.voices[2].divider==0 {
+        a.voices[2].divider=a.voices[2].period
+        if a.linear!=0 && a.voices[2].length!=0 && a.voices[2].period>1 {
+            a.voices[2].phase=(a.voices[2].phase+1)&31
+        }
+    } else { a.voices[2].divider-=1 }
+    if a.voices[3].divider==0 {
+        let setting=a.voices[3].period
+        a.voices[3].divider=NOISE[(setting & 15).to_u64()]-1
+        let tap:u16=if setting & 128 != 0 { 6 } else { 1 }
+        a.lfsr=(a.lfsr>>1) | (((a.lfsr ^ (a.lfsr>>tap)) & 1)<<14)
+    } else { a.voices[3].divider-=1 }
+    a.countdown-=1
+    if a.countdown==0 {
+        a.countdown=DELTA[(a.rate & 15).to_u64()]
+        if !a.quiet {
+            if a.shift & 1 != 0 {
+                if a.dac<126 { a.dac+=2 }
+            } else if a.dac>=2 { a.dac-=2 }
+        }
+        a.shift >>= 1
+        a.bits-=1
+        if a.bits==0 {
+            a.bits=8
+            a.quiet = !a.buffered
+            a.shift=a.byte
+            a.buffered=false
+        }
+    }
+    if a.audible {
+        a.phase+=48000
+        if a.phase>=1789773 {
+            a.phase-=1789773
+            sample_audio(mut a)
+        }
+    }
+}
+
+test "length enables, status and interrupt acknowledgement" {
+    let a=Synth { pcm:[] }
+    sound_write(mut a,0x4015,15,0)
+    for i in 0u16..4 { sound_write(mut a,0x4003+i*4,0,1) }
+    assert status(mut a)==15
+    sound_write(mut a,0x4015,0,1)
+    assert status(mut a)==0
+    for i in 1u64..29831 { audio_tick(mut a,i) }
+    assert status(mut a)==64
+    assert status(mut a)==0
+}
+
+test "one NTSC second generates exactly 48000 samples" {
+    let a=Synth { pcm:[], audible:true }
+    sound_write(mut a,0x4015,1,0)
+    sound_write(mut a,0x4000,191,1)
+    sound_write(mut a,0x4002,120,2)
+    sound_write(mut a,0x4003,8,3)
+    for i in 0u64..1789773 { audio_tick(mut a,i) }
+    assert a.pcm.len()==48000
+    assert a.pcm[0]!=a.pcm[200]
+}

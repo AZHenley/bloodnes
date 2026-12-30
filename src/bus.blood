@@ -1,6 +1,8 @@
 namespace bloodnes
 
 struct Bus {
+    synth: Synth
+    sampled: bool = false
     video: Video
     board: Board
     memory: Vec<u8>
@@ -19,12 +21,18 @@ fn take_edge(mut b: Bus) -> bool {
     raised
 }
 
+fn finish(mut b: Bus) {
+    b.cycles+=1
+    audio_tick(mut b.synth,b.cycles)
+}
+
 fn clock_bus(mut b: Bus) {
     dot(mut b.video,mut b.board)
     if b.video.nmi { b.edge=true; b.video.nmi=false }
+    b.sampled=b.board.irq || b.synth.frame_irq || b.synth.dmc_irq
     dot(mut b.video,mut b.board)
     dot(mut b.video,mut b.board)
-    b.cycles += 1
+    finish(mut b)
 }
 
 fn peek(b: Bus, a: u16) -> u8 {
@@ -35,6 +43,20 @@ fn peek(b: Bus, a: u16) -> u8 {
 }
 
 fn rd(mut b: Bus, a: u16) -> u8 {
+    if b.synth.left!=0 && !b.synth.buffered {
+        clock_bus(mut b)
+        clock_bus(mut b)
+        if b.cycles & 1 != 0 { clock_bus(mut b) }
+        clock_bus(mut b)
+        b.synth.byte=program(b.board,b.synth.location)
+        b.synth.location=if b.synth.location==65535 { 32768 } else { b.synth.location+1 }
+        b.synth.buffered=true
+        b.synth.left-=1
+        if b.synth.left==0 {
+            if b.synth.rate & 64 != 0 { restart_sample(mut b.synth) }
+            else { b.synth.dmc_irq=b.synth.rate & 128 != 0 }
+        }
+    }
     clock_bus(mut b)
     if a>=8192 && a<16384 {
         b.latch=video_read(mut b.video,mut b.board,a & 7)
@@ -44,7 +66,7 @@ fn rd(mut b: Bus, a: u16) -> u8 {
         let bit = if b.polling { b.pads[port] & 1 } else { b.serial[port] & 1 }
         if !b.polling { b.serial[port] = 128 | (b.serial[port] >> 1) }
         b.latch = (b.latch & 224) | bit
-    } else if a == 0x4015 { return b.latch & 32 }
+    } else if a == 0x4015 { return (b.latch & 32) | status(mut b.synth) }
     else { b.latch = peek(b,a) }
     b.latch
 }
@@ -55,10 +77,11 @@ fn wr(mut b: Bus, a: u16, value: u8) {
     if a>=8192 && a<16384 {
         dot(mut b.video,mut b.board)
         if b.video.nmi { b.edge=true; b.video.nmi=false }
+        b.sampled=b.board.irq || b.synth.frame_irq || b.synth.dmc_irq
         video_write(mut b.video,mut b.board,a & 7,value)
         dot(mut b.video,mut b.board)
         dot(mut b.video,mut b.board)
-        b.cycles+=1
+        finish(mut b)
         b.latch=value
         return
     }
@@ -79,7 +102,7 @@ fn wr(mut b: Bus, a: u16, value: u8) {
     else if a == 0x4016 {
         if b.polling { b.serial = b.pads }
         b.polling = (value & 1) != 0
-    }
+    } else if a<=0x4017 { sound_write(mut b.synth,a,value,b.cycles) }
 }
 
 struct Console {
@@ -89,7 +112,7 @@ struct Console {
 
 fn power(move board: Board) -> Console {
     let start = word(program(board,0xfffc),program(board,0xfffd))
-    Console { cpu: Registers { pc:start },bus:Bus { board, video:display(), memory:zeros(2048) } }
+    Console { cpu: Registers { pc:start },bus:Bus { board, synth:Synth {pcm:[]}, video:display(), memory:zeros(2048) } }
 }
 
 fn advance(mut c: Console) {
@@ -103,7 +126,7 @@ fn advance(mut c: Console) {
     let mask=c.cpu.p & 4
     let op=instruction(mut c.cpu,mut c.bus)
     let sampled = if op==0x58 || op==0x78 || op==0x28 { mask } else { c.cpu.p & 4 }
-    c.bus.irq = sampled==0 && c.bus.board.irq
+    c.bus.irq = sampled==0 && c.bus.sampled
 }
 
 fn frame(mut c: Console) {
