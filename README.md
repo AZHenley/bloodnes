@@ -30,7 +30,9 @@ bin/bloodnes play /path/to/file.zip
 
 Two SDL gamepads can also be used. Space pauses, period advances one
 frame, Tab fast-forwards, M mutes, F11 toggles fullscreen, F5/F8 save
-and restore an in-memory checkpoint, and Escape quits. Desktop play
+and restore a persistent checkpoint at `<rom-path>.state`, and Escape quits.
+F5 atomically replaces the previous state. F8 checks the format, cartridge,
+CPU model and checksum before loading. Use trusted local states. Desktop play
 writes battery RAM to `<rom-path>.sav` on exit. Headless commands
 leave saves untouched.
 
@@ -79,6 +81,13 @@ Use `nes.image()` for PNG bytes, `nes.ram()` for internal RAM and
 port one for up to 60 frames or until byte 10 changes. Use 0–255 in
 place of 256 for equality. Predictions share a 3,600 frame budget across
 up to 64 paths. Checkpoint slots 0–15 last for the session.
+For cross-process replay, write `nes.export_state()` to a binary file and
+pass the bytes to `nes.import_state(data)` in another session. The JSON
+operations are `export` and `import` with a base64 `state` field on import.
+The request limit is 327,680 bytes. States contain RAM and video, including
+private gameplay data, and omit cartridge ROM. Format changes can invalidate
+old states. After editing machine structs regenerate the codec using
+`python3 tools/state_codec.py` and run `python3 tests/states.py`.
 See [the handoff](RESUME.md) for validation commands and remaining work.
 
 ## Connect an MCP client

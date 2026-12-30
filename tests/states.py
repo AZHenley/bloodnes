@@ -1,0 +1,80 @@
+"""Check exact checkpoint migration across processes, without writing any saves."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import tempfile
+import zlib
+
+from protocol import Bloodnes, probe, expect_error
+
+
+def exercise(rom):
+    with Bloodnes(rom) as a, Bloodnes(rom) as b:
+        a.request('run', moves=[[120,0,0],[2,8,0],[120,0,0]])
+        initial = a.request('cpu', steps=173)
+        snap = a.export_state()
+        assert b.import_state(snap) == initial
+        assert b.export_state() == snap
+        moves = [[13,65,129],[21,2,3],[9,0,0]]
+        assert a.request('run', moves=moves) == b.request('run', moves=moves)
+        assert a.export_state() == b.export_state()
+        return initial['mapper']
+
+
+def checked(body):
+    return body + zlib.crc32(body).to_bytes(4, 'little')
+
+
+def rejection(rom):
+    rom.write_bytes(probe())
+    with Bloodnes(rom) as nes:
+        expect_error(nes, 'import', state='abcd#')
+        expect_error(nes, 'import', state='A'*330000)
+        snap = nes.export_state()
+        assert snap.startswith(b'BNS1')
+        assert probe()[16:80] not in snap
+        nes.request('run', moves=[[4,5,6]])
+        before = nes.export_state()
+        # Invalid lengths, checksum, CPU, schema, boolean. Some corruptions
+        # have a fresh checksum so the decoder must reject the contents.
+        for data in [b'', snap[:-1], snap[:-4]+bytes(4), checked(snap[:-5]),
+                     checked(snap[:-4]+b'x'), checked(snap[:12]+b'Q'+snap[13:-4]),
+                     checked(snap[:4]+bytes(4)+snap[8:-4]),
+                     checked(snap[:20]+b'\x02'+snap[21:-4])]:
+            try:
+                nes.import_state(data)
+            except ValueError:
+                assert before == nes.export_state()
+            else:
+                raise AssertionError('Accepted an invalid state')
+    other = bytearray(probe())
+    other[300] ^= 1
+    rom.write_bytes(other)
+    with Bloodnes(rom) as nes:
+        try:
+            nes.import_state(snap)
+        except ValueError:
+            assert nes.request('status')['frame'] == 0
+        else:
+            raise AssertionError('Loaded a snapshot for a different cartridge')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('folder', type=Path, nargs='?')
+    parser.add_argument('--jobs', type=int, default=6)
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as directory:
+        rom = Path(directory) / 'fixture.nes'
+        rejection(rom)
+        for mapper in (0,1,2,3,4,5,7,9,10,11,13,31,34,64,66,69,71,79,113,118,119,232):
+            rom.write_bytes(probe(mapper))
+            assert exercise(rom) == mapper
+        assert list(Path(directory).iterdir()) == [rom]
+    print('PASS invalid state rejection, 22 mapper fixtures and cross-process replay')
+    if args.folder:
+        files = [p for p in args.folder.rglob('*') if p.suffix.lower() in ('.nes','.zip')]
+        assert files
+        with ThreadPoolExecutor(args.jobs) as pool:
+            boards = set(pool.map(exercise, files))
+        print(f'PASS exact migration and replay on {len(files)} cartridges across {len(boards)} mappers')

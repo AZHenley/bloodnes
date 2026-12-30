@@ -121,6 +121,16 @@ fn control(mut t: Timeline, bytes: [u8]) -> str {
         if !u.is_array() || u.len()!=2 || a>=65536 || v>256 { return error_reply("until requires [address, byte or 256 for change]") }
         stop=.Some(Trigger { address:a.to_u16(),value:v.to_u16(),initial:peek(t.live.bus,a.to_u16()) })
     }
+    if op=="export" {
+        return std.json.encode(std.enc.base64_str(freeze(t.live),.Standard))
+    }
+    if op=="import" {
+        let item=q.get_view("state") ?? return error_reply("state required")
+        let encoded=item.as_str() ?? return error_reply("expected base64 state")
+        let data=std.enc.base64_decode_vec(encoded,.Standard) ?? return error_reply("invalid base64")
+        if !thaw(mut t.live,data) { return error_reply("invalid or incompatible state") }
+        return std.json.encode(report(t.live,watch,false))
+    }
     if op=="image" {
         return std.json.encode(std.enc.base64_str(screenshot(t.live.bus.video),.Standard))
     }
@@ -186,11 +196,11 @@ fn serve(move c: Console) needs { std.sys.Stdio } fails { std.sys.IoError } {
         if std.sys.Stdio.read_in(mut chunk)?==0 { return }
         for byte in chunk.view_of() {
             if byte==10 {
-                let result=if line.len()>131072 { error_reply("request too large") } else { control(mut t,line.view_of()) }
+                let result=if line.len()>327680 { error_reply("request too large") } else { control(mut t,line.view_of()) }
                 std.sys.Stdio.write_out(result)?
                 std.sys.Stdio.write_out("\n")?
                 line.clear()
-            } else if line.len()<=131072 { line.push_byte(byte) }
+            } else if line.len()<=327680 { line.push_byte(byte) }
         }
     }
 }

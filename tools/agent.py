@@ -69,6 +69,14 @@ class Bloodnes:
     def predict(self, paths, **params):
         return self.request('predict',paths=[moves(path) for path in paths],**params)
 
+    def export_state(self):
+        """Return a portable binary snapshot. No cartridge image is included."""
+        return base64.b64decode(self.request('export'), validate=True)
+
+    def import_state(self, data):
+        """Restore a snapshot from the same cartridge, CPU model and schema."""
+        return self.request('import', state=base64.b64encode(data).decode('ascii'))
+
     def image(self):
         return base64.b64decode(self.request('image'),validate=True)
 

@@ -87,6 +87,10 @@ uint32_t bn_poll(void) {
     return keys;
 }
 
+void bn_flush(void) {
+    if (speaker) SDL_ClearAudioStream(speaker);
+}
+
 void bn_show(const uint8_t *pixels,const uint32_t *rgb,const int16_t *pcm,size_t samples,int fast) {
     void *raw;
     int pitch;

@@ -4,7 +4,18 @@ extern service Desktop {
     fn open() -> i32 = "bn_open"
     fn poll() -> u32 = "bn_poll"
     fn show(@ptr pix: [u8], @ptr rgb: [u32], sound: [i16], fast: i32) = "bn_show"
+    fn flush() = "bn_flush"
     fn close() = "bn_close"
+}
+
+fn save_file(c: Console, path: str) -> bool needs { std.sys.Fs } {
+    let _=std.sys.Fs.write_atomic(path,freeze(c)) ?? return false
+    true
+}
+
+fn load_file(mut c: Console, path: str) -> bool needs { std.sys.Fs } {
+    let file=std.sys.Fs.read_regular_bounded(path,230000) ?? return false
+    thaw(mut c,file.view_of())
 }
 
 fn play(move c: Console, path: str, limit: u64) needs { Desktop, std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError } {
@@ -17,7 +28,7 @@ fn play(move c: Console, path: str, limit: u64) needs { Desktop, std.sys.Fs, std
     }
     if Desktop.open()==0 { return fatal("SDL initialization failed") }
     defer Desktop.close()
-    let checkpoint: Option<Console> = .None
+    let checkpoint="${path}.state"
     let paused=false
     let shown:u64=0
     c.bus.synth.audible=true
@@ -25,12 +36,18 @@ fn play(move c: Console, path: str, limit: u64) needs { Desktop, std.sys.Fs, std
         let keys=Desktop.poll()
         if keys>>31 != 0 { break }
         if keys & 65536 != 0 { paused = !paused }
-        if keys & 262144 != 0 { checkpoint = .Some(c.clone()) }
-        if keys & 524288 != 0 {
-            if checkpoint is .Some(saved) { c=saved.clone() }
+        if limit==0 && keys & 262144 != 0 {
+            if save_file(c,checkpoint) { std.sys.Stdio.eprintln("State saved") }
+            else { std.sys.Stdio.eprintln("Could not save state") }
+        }
+        let loaded=false
+        if limit==0 && keys & 524288 != 0 {
+            loaded=load_file(mut c,checkpoint)
+            if loaded { Desktop.flush(); std.sys.Stdio.eprintln("State loaded") }
+            else { std.sys.Stdio.eprintln("Missing, invalid or incompatible state") }
         }
         let fast=keys & 1048576 != 0 && !paused
-        if !paused || keys & 131072 != 0 {
+        if !loaded && (!paused || keys & 131072 != 0) {
             c.bus.pads=[(keys & 255).to_u8(),((keys>>8)&255).to_u8()]
             frame(mut c)
         }
