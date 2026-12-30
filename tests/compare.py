@@ -1,4 +1,4 @@
-"""Compare full video and audio generation with user-selected libretro cores."""
+"""Compare full video and audio generation across Bloodnes builds and Libretro cores."""
 import argparse
 from hashlib import sha256
 import json
@@ -31,6 +31,8 @@ def run(command, cwd, env, frames):
 
 def benchmark(args, folder):
     programs = [([args.exe.resolve(), 'bench'], os.environ.copy())]
+    if args.reference:
+        programs.append(([args.reference.resolve(strict=True), 'bench'], os.environ.copy()))
     for index, core in enumerate(args.core):
         core = core.resolve(strict=True)
         exe = folder / f'host{index}'
@@ -65,6 +67,9 @@ def benchmark(args, folder):
                 if previous.setdefault(idx,(report,label)) != (report,label):
                     raise RuntimeError(f'{label} inconsistent result {previous[idx]} vs {report}')
                 rates[idx].append(fps)
+        if args.reference and previous[0][0] != previous[1][0]:
+            raise RuntimeError(f'Bloodnes benchmark reports differ for script {game}: '
+                               f'{previous[0][0]} vs {previous[1][0]}')
         # Check the script actually affects the image on each core.
         # Core palettes differ, so compare only within one executable.
         if args.frames>=600:
@@ -75,20 +80,32 @@ def benchmark(args, folder):
                     raise RuntimeError(f'{label} script has no observable effect on script {game}')
         for idx, items in enumerate(rates):
             report, label = previous[idx]
+            if args.reference and idx==1:
+                label = 'Bloodnes reference'
             print(f'Script {game} {label} {median(items):.1f} fps '
                   f'({min(items):.1f} to {max(items):.1f})',report,flush=True)
+        if args.reference:
+            ratio = median(rates[0])/median(rates[1])
+            print(f'Script {game} Bloodnes {ratio:.3f}x reference throughput, reports matched',flush=True)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('zelda', type=Path)
     parser.add_argument('mega', type=Path)
-    parser.add_argument('--include', type=Path, required=True, help='directory containing libretro.h')
-    parser.add_argument('--core', type=Path, action='append', required=True)
+    parser.add_argument('--reference', type=Path, help='previous Bloodnes build with the bench command')
+    parser.add_argument('--include', type=Path, help='directory containing libretro.h')
+    parser.add_argument('--core', type=Path, action='append', default=[])
     parser.add_argument('--exe', type=Path, default=ROOT/'bin/bloodnes')
     parser.add_argument('--frames', type=int, default=1500)
     parser.add_argument('--trials', type=int, default=4)
     args = parser.parse_args()
+    if not args.core and not args.reference:
+        parser.error('provide --reference or --core')
+    if args.core and not args.include:
+        parser.error('--core requires --include')
+    if args.reference and args.reference.resolve() == args.exe.resolve():
+        parser.error('use distinct binaries for --reference and --exe')
     if args.frames < 120 or args.trials < 1:
         parser.error('at least 120 frames and one trial required')
     with TemporaryDirectory() as td:

@@ -116,7 +116,7 @@ def explore(nes, result, rounds, frames, device, start_taps, warmup):
     return 'EXPLORED' if sensitive else 'REVIEW_NO_EFFECT'
 
 
-def replay(nes, result, movie):
+def replay(nes, result, movie, *, record=False):
     if not movie['steps']:
         return 'INCOMPLETE'
     for index, step in enumerate(movie['steps']):
@@ -131,12 +131,12 @@ def replay(nes, result, movie):
         if 'predicted' in step and actual != forecast:
             result['steps'][-1]['predicted'] = signature(forecast)
             return 'PREDICTION_MISMATCH'
-        if end != step.get('end'):
+        if not record and end != step.get('end'):
             result.update(first_difference=index, expected=step.get('end'))
             return 'DIVERGED'
         if actual['jammed']:
             return 'HALT'
-    return 'MATCH'
+    return 'RECORDED' if record else 'MATCH'
 
 
 def exercise(path, args, movies):
@@ -154,10 +154,10 @@ def exercise(path, args, movies):
             timer = Timer(args.timeout, expire)
             timer.start()
             try:
-                if not args.replay:
+                if not (args.replay or args.rerecord):
                     status = explore(nes, result, args.rounds, args.frames, args.device, args.start_taps, args.warmup)
                 else:
-                    status = replay(nes, result, movies[key])
+                    status = replay(nes, result, movies[key], record=bool(args.rerecord))
             finally:
                 timer.cancel()
                 timer.join()
@@ -173,6 +173,7 @@ def main():
     parser.add_argument('--output', required=True, type=Path)
     source = parser.add_mutually_exclusive_group()
     source.add_argument('--replay', type=Path, help='play the recorded inputs and check each boundary')
+    source.add_argument('--rerecord', type=Path, help='reuse recorded inputs, replacing expected results in a new output file')
     source.add_argument('--retry-review', type=Path, help='explore only review flags from an earlier run')
     parser.add_argument('--device', choices=('pad','two-pads','zapper','mat'), default='pad',
                         help='exploration inputs. Replay always uses the recorded devices')
@@ -194,10 +195,10 @@ def main():
     if not files:
         parser.error('empty library')
     movies = None
-    previous = args.replay or args.retry_review
+    previous = args.replay or args.rerecord or args.retry_review
     if previous:
         movies = {m['sha256']: m for m in map(json.loads, previous.read_text().splitlines())
-                  if args.replay or m['status'].startswith('REVIEW_')}
+                  if args.replay or args.rerecord or m['status'].startswith('REVIEW_')}
         if not movies:
             parser.error('no matching input movies')
     totals = Counter()
@@ -212,7 +213,7 @@ def main():
     if movies is not None and movies.keys() - found:
         totals['MISSING'] = len(movies.keys() - found)
     print(dict(totals))
-    return int(bool(set(totals) - {'MATCH','EXPLORED','REVIEW_STATIC','REVIEW_NO_EFFECT','REVIEW_SOLID'}))
+    return int(bool(set(totals) - {'RECORDED','MATCH','EXPLORED','REVIEW_STATIC','REVIEW_NO_EFFECT','REVIEW_SOLID'}))
 
 
 if __name__ == '__main__':

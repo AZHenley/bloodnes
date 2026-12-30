@@ -13,7 +13,7 @@ def run(folder, name, *options):
     command = [sys.executable, 'tests/explore.py', folder, '--rounds', '6',
                '--frames', '5', '--output', path, *options]
     returncode = subprocess.run(command, timeout=20, stderr=subprocess.PIPE).returncode
-    assert returncode == (0 if '--retry-review' in options or name.endswith('-replay.jsonl') else 1)
+    assert returncode == (0 if '--retry-review' in options or '--rerecord' in options or name.endswith('-replay.jsonl') else 1)
     return [json.loads(line) for line in path.read_text().splitlines()]
 
 
@@ -47,6 +47,10 @@ def check(folder):
     (folder/'changed.jsonl').write_text(json.dumps(first[2])+'\n')
     changed, = run(folder, 'detected.jsonl', '--replay', folder/'changed.jsonl')
     assert changed['status'] == 'DIVERGED' and changed['first_difference'] == 3
+    fresh, = run(folder, 'fresh.jsonl', '--rerecord', folder/'changed.jsonl')
+    assert fresh['status'] == 'RECORDED' and fresh['steps'] == second[1]['steps']
+    verified, = run(folder, 'fresh-replay.jsonl', '--replay', folder/'fresh.jsonl')
+    assert verified['status'] == 'MATCH' and verified['steps'] == fresh['steps']
 
 
 if __name__ == '__main__':

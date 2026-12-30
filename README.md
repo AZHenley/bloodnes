@@ -214,6 +214,16 @@ the game's goals. `EXPLORED` does not imply a level was reached.
   JSON commands. A difference needs independent verification on hardware,
   a trusted reference, or a diagnostic before labeling it a regression.
 
+If you have input movies from an earlier version, use `--rerecord` to
+measure a specific reference build with exactly those inputs. It writes
+fresh expectations to a separate file without checking the old scores.
+The second command tests the candidate against those expectations.
+
+```sh
+python3 tests/explore.py "$GAMES" --exe "$OLD_BINARY" --rerecord .cache/movies.jsonl --output .cache/reference.jsonl
+python3 tests/explore.py "$GAMES" --replay .cache/reference.jsonl --output .cache/candidate.jsonl
+```
+
 For deeper testing, use game-specific progress checks, record successful
 paths and fork new searches from checkpoints. Run fixed movies again
 after changes. Rerunning the search can choose a different path.
@@ -238,11 +248,30 @@ Add `--exact` to fail on any difference. Use that mode for performance
 work. For timing changes, review the affected games and compare against
 independent evidence before accepting a new baseline.
 
+For changes that should preserve behavior, run a deeper comparison with
+a saved executable from the same state schema.
+
+```sh
+python3 tests/states.py "$GAMES" --reference "$OLD_BINARY"
+```
+
+This compares complete serialized states after a movie from power-on,
+after CPU stepping, and after transferring a checkpoint between builds
+and replaying a second input sequence. Audio delivery buffers are excluded.
+
 ## Headless performance comparison
 
 `bin/bloodnes bench GAME.nes inputs.bin` runs one frame per pair of
 controller bytes, produces desktop RGB and 48 kHz PCM without opening a
 window, and reports a sampled video checksum and audio frame count.
+Compare two release builds with the same `bench` command. This checks
+for matching benchmark reports, including the sampled image hash and
+audio sample count. It does not compare individual PCM values.
+
+```sh
+python3 tests/compare.py "$ZELDA" "$MEGAMAN" --reference "$OLD_BINARY" --trials 6
+```
+
 Use the optional [Libretro API](https://docs.libretro.com/development/cores/developing-cores/)
 frontend to benchmark locally supplied cores. Provide the directory
 containing `libretro.h` and a trusted native library for each core.
@@ -253,6 +282,7 @@ python3 tests/compare.py "$ZELDA" "$MEGAMAN" --include "$HEADERS" \
   --core "$MESEN" --core "$NESTOPIA" --core "$FCEUMM" --trials 4
 ```
 
+You can combine `--reference` and `--core` in the same run.
 The script extracts each private cartridge into a temporary directory.
 It alternates execution order, checks frame counts and within-core
 repeatability, and compares each script to an idle run for tests of at
