@@ -161,8 +161,9 @@ and PCs on both builds. The small differences are within run-to-run noise.
 `tests/compare.py` ran four rotating trials on the same Mac, with a
 120-frame warmup followed by 1,500-frame scripts. Each process loaded
 the same unpacked cartridge and controller sequence, generated 256×240
-video and stereo PCM, and exited. Timings include process startup. The
-host discards the output after sampling video and counting audio frames.
+video and PCM, and exited. Bloodnes generates mono samples. The Libretro
+frontend counts stereo sample frames. Timings include process startup.
+The host discards the output after sampling video and counting audio frames.
 Each core gave repeatable results and a different video checksum with
 neutral input. See the README for the command.
 
