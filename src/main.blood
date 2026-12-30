@@ -12,6 +12,7 @@ pub fn main() fails { std.sys.IoError } {
         let bytes = std.sys.Fs.read(args[1])?
         let data = unpack(move bytes) ?? return fatal("invalid or unsupported ZIP")
         let board = cartridge(data) ?? return fatal("invalid header, unsupported mapper or truncated data")
+        if args[0]=="serve" { return serve(power(move board))? }
         if args[0]=="play" {
             let n=if args.len()>2 { std.num.parse_u64(args[2]) ?? return fatal("invalid playback limit") } else { 0 }
             return play(power(move board),args[1],n)?

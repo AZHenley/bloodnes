@@ -1,0 +1,81 @@
+"""Persistent Bloodnes process for scripts, agents and evaluation."""
+import base64
+import json
+from pathlib import Path
+import subprocess
+
+EXE = Path(__file__).resolve().parents[1] / 'bin' / 'bloodnes'
+BUTTONS = dict(A=1, B=2, SELECT=4, START=8, UP=16, DOWN=32, LEFT=64, RIGHT=128)
+
+
+def mask(text):
+    value = 0
+    if text:
+        for label in text.upper().split('+'):
+            if label not in BUTTONS:
+                raise ValueError(f'Unknown button {label}')
+            value |= BUTTONS[label]
+    return value
+
+
+def moves(steps):
+    if not isinstance(steps, list):
+        raise ValueError('Expected a list of steps')
+    report = []
+    for step in steps:
+        if not isinstance(step, dict) or set(step) - {'frames','p1','p2'}:
+            raise ValueError('Each step takes frames, p1 and p2')
+        report.append([step['frames'],mask(step.get('p1','')),mask(step.get('p2',''))])
+    return report
+
+
+class Bloodnes:
+    """Owns one isolated emulator. Use as a context manager."""
+
+    def __init__(self, rom):
+        self.proc = subprocess.Popen([EXE,'serve',rom], stdin=subprocess.PIPE,
+                                     stdout=subprocess.PIPE, text=True)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.proc.stdin.close()
+        try:
+            code = self.proc.wait(5)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+            self.proc.wait()
+            raise
+        finally:
+            self.proc.stdout.close()
+        if code and not exc[0]:
+            raise RuntimeError(f'Bloodnes exited with code {code}')
+
+    def request(self, op, **args):
+        self.proc.stdin.write(json.dumps(dict(op=op,**args),allow_nan=False)+'\n')
+        self.proc.stdin.flush()
+        line = self.proc.stdout.readline()
+        if not line:
+            raise RuntimeError('No reply from Bloodnes')
+        result = json.loads(line)
+        if isinstance(result,dict) and 'error' in result:
+            raise ValueError(result['error'])
+        return result
+
+    def run(self, steps, **params):
+        return self.request('run',moves=moves(steps),**params)
+
+    def predict(self, paths, **params):
+        return self.request('predict',paths=[moves(path) for path in paths],**params)
+
+    def image(self):
+        return base64.b64decode(self.request('image'),validate=True)
+
+    def ram(self):
+        return bytes(self.request('read',address=0,size=2048))
+
+    def sprites(self):
+        data = self.request('oam')
+        return [dict(slot=i//4,x=data[i+3],y=data[i]+1,tile=data[i+1],attributes=data[i+2])
+                for i in range(0,256,4) if data[i]<239]

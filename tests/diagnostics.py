@@ -53,7 +53,17 @@ def run(rom):
             opts=['.cache/accuracy.png',tmp/'inputs']
         if name.startswith(('sprite_hit','extra/sprite_overflow','extra/vbl_nmi','extra/mmc3_irq',
                             'extra/branch_timing','extra/blargg_ppu','extra/blargg_apu')):
-            limit=200
+            requests='{"op":"run","moves":[[200,0,0]]}\n{"op":"nametables"}\n'
+            raw=subprocess.check_output(['bin/bloodnes','serve',rom],input=requests,text=True,timeout=15)
+            line,tiles=raw.splitlines()
+            if json.loads(line)['jammed']:
+                return 'HALT',name,''
+            text=bytes(json.loads(tiles)[:960])
+            if b'PASSED' in text: return 'PASS',name,'screen'
+            if b'FAILED' in text: return 'FAIL',name,'screen'
+            if b'$01' in text: return 'PASS',name,'$01'
+            if b'$0' in text: return 'FAIL',name,repr(text.strip()[:16])
+            return 'UNSCORED',name,'no screen signature'
         if 'all_instrs' in name or 'official' in name or 'cpu_interrupts.nes' in name:
             limit=6000
         try:

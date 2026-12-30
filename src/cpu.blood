@@ -38,7 +38,7 @@ fn stack_out(mut r: Registers, mut bus: Bus) -> u8 {
     rd(mut bus,256+r.s.to_u16())
 }
 
-fn interrupt(mut r: Registers, mut bus: Bus, nmi: bool, software: bool) {
+priv fn interrupt(mut r: Registers, mut bus: Bus, nmi: bool, software: bool) {
     if software {
         let _ = next_byte(mut r,mut bus)
     } else {

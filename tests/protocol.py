@@ -1,0 +1,78 @@
+"""A minimal input diagnostic assembled directly from 6502 instructions."""
+from pathlib import Path
+import sys
+import tempfile
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
+from agent import Bloodnes
+
+
+def probe(mapper=0):
+    # Loop until vblank. Latch both pads, store the eight bits of each port
+    # in $01 and $02, then increment $00. No CHR or copyrighted assets.
+    page=bytearray(8192)
+    code=bytes.fromhex('2c 02 20 10 fb a9 01 8d 16 40 a9 00 8d 16 40 a2 08 '
+                       'ad 16 40 4a 66 01 ad 17 40 4a 66 02 ca d0 f1 e6 00 4c 00 80')
+    page[:len(code)]=code
+    page[-6:]=b'\x00\x80'*3
+    return b'NES\x1a'+bytes([2,0,(mapper&15)<<4,mapper&240])+bytes(8)+page*4
+
+
+def expect_error(nes,op,**arguments):
+    before=nes.request('status')
+    try:
+        nes.request(op,**arguments)
+    except ValueError:
+        assert before==nes.request('status')
+        return
+    raise AssertionError((op,arguments))
+
+
+def checks(rom):
+    with Bloodnes(rom) as nes:
+        call=nes.request
+        assert call('cpu',steps=1,pc=32768)['cycles']==7
+        assert call('cpu',steps=1)['cycles']==11
+        nes.run([dict(frames=3)])
+        assert nes.ram()[0]==2
+        saved=call('save',slot=3)
+        expect_error(nes,'run',moves=[[9,1,2],[0,0,0]])
+        expect_error(nes,'predict',paths=[[[3,1,0]],[[1,256,1]]])
+        expect_error(nes,'run',moves=[[3601,0,0]])
+        expect_error(nes,'cpu',steps=999999999)
+        expect_error(nes,'restore',slot=2)
+        expect_error(nes,'read',address=65535,size=2)
+        expect_error(nes,'run',moves=[[1,0,0]],until=[1,-1])
+        assert nes.image()[:8]==b'\x89PNG\r\n\x1a\n'
+        baseline=nes.ram()
+        for base in range(0,256,64):
+            paths=[[[1,v,255-v]] for v in range(base,base+64)]
+            result=call('predict',paths=paths,watch=[1,2])
+            assert [r['watched'] for r in result]==[p[0][1:] for p in paths]
+        assert nes.ram()==baseline and call('status')==saved
+        choices=[[dict(frames=20,p1='A+Right',p2='B')],[dict(frames=1),dict(frames=4,p1='A')]]
+        args=dict(watch=[0,1,2],until=[1,129])
+        candidates=nes.predict(choices,**args)
+        assert candidates[0]['stopped'] and candidates[0]['watched']==[3,129,2]
+        assert not candidates[1]['stopped']
+        assert candidates==nes.predict(choices[::-1],**args)[::-1]
+        for path,want in zip(choices,candidates):
+            assert call('restore',slot=3)==saved
+            assert nes.run(path,**args)==want
+        assert call('cpu',steps=50000,until=[0,256])['stopped']
+
+
+if __name__=='__main__':
+    with tempfile.TemporaryDirectory() as td:
+        rom=Path(td)/'probe.nes'
+        rom.write_bytes(probe())
+        checks(rom)
+        for mapper in [0,1,2,3,4,7,11,66,71]:
+            rom.write_bytes(probe(mapper))
+            with Bloodnes(rom) as nes:
+                path=[dict(frames=5,p1='Start+A')]
+                forecast=nes.predict([path],watch=[0,1])[0]
+                assert forecast==nes.run(path,watch=[0,1])
+                assert forecast['watched']==[4,9]
+        assert list(Path(td).iterdir())==[rom]
+    print('PASS native agent tests: all 256 pad masks, checkpoints, predictions, breakpoints and 9 boards')
