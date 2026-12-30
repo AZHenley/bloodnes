@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import zlib
 
-from protocol import Bloodnes, probe, expect_error
+from protocol import BOARDS, Bloodnes, probe, expect_error
 
 
 def exercise(rom):
@@ -68,11 +68,11 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as directory:
         rom = Path(directory) / 'fixture.nes'
         rejection(rom)
-        for mapper in (0,1,2,3,4,5,7,9,10,11,13,31,34,64,66,69,71,79,113,118,119,232):
+        for mapper in BOARDS:
             rom.write_bytes(probe(mapper))
             assert exercise(rom) == mapper
         assert list(Path(directory).iterdir()) == [rom]
-    print('PASS invalid state rejection, 22 mapper fixtures and cross-process replay')
+    print(f'PASS invalid state rejection, {len(BOARDS)} mapper fixtures and cross-process replay')
     if args.folder:
         files = [p for p in args.folder.rglob('*') if p.suffix.lower() in ('.nes','.zip')]
         assert files

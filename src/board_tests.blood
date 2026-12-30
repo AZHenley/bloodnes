@@ -243,3 +243,36 @@ test "recover CNROM only for copier tags with a missing mapper and excess CHR" {
     let normal=cartridge(raw) ?? return assert false
     assert normal.id==0
 }
+
+test "NES-QJ switches paired outer blocks only when MMC3 writes are enabled" {
+    let raw=zeros(16+524288)
+    let header=board_fixture(47)
+    for j in 0u64..16 { raw[j]=header[j] }
+    raw[4]=16
+    raw[5]=32
+    for i in 0u64..32 { raw[16+i*8192]=i.to_u8() }
+    let b=cartridge(raw) ?? return assert false
+    let c=power(move b)
+    wr(mut c.bus,0x8000,6)
+    wr(mut c.bus,0x8001,0x35)
+    wr(mut c.bus,0x8000,0)
+    wr(mut c.bus,0x8001,0x86)
+    for flags in [0u8,64,192] {
+        wr(mut c.bus,0xa001,flags)
+        wr(mut c.bus,0x6000,1)
+        assert peek(c.bus,0x8000)==5 && peek(c.bus,0xe000)==15
+        assert pattern(c.bus.board,0)==6144
+    }
+    wr(mut c.bus,0xa001,128)
+    wr(mut c.bus,0x7fff,255)
+    assert peek(c.bus,0x8000)==21 && peek(c.bus,0xe000)==31
+    assert pattern(c.bus.board,0)==131072+6144
+    assert work_read(c.bus.board,0x6100,49)==49
+    wr(mut c.bus,0x8000,0xc6)
+    assert peek(c.bus,0x8000)==30 && peek(c.bus,0xc000)==21
+    let state=freeze(c)
+    wr(mut c.bus,0x6134,2)
+    assert peek(c.bus,0x8000)==14 && peek(c.bus,0xc000)==5
+    assert thaw(mut c,state)
+    assert peek(c.bus,0xc000)==21 && pattern(c.bus.board,4096)==137216
+}
