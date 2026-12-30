@@ -370,3 +370,37 @@ test "queued pixels become visible before register, bank and DMA accesses" {
     sync_video(mut fast.bus)
     assert a==z && freeze(fast)==freeze(slow)
 }
+
+test "deferred tile fetches preserve mapper clocks before and after CPU interrupt polling" {
+    for id in [4u8,64u8,118u8,119u8] {
+        let raw=board_fixture(id)
+        if id==119 { raw[5]=1; for _ in 0..8192 { raw.push(0) } }
+        let b=cartridge(raw) ?? return assert false
+        let fast=power(move b)
+        fast.bus.board.armed=true
+        fast.bus.board.latch=3
+        fast.bus.video.mask=30
+        fast.bus.video.ticks=1000
+        fast.bus.video.dot=1
+        fast.bus.video.control=16
+        let slow=fast.clone()
+        fast.bus.batch=true
+        for i in 0u64..1900 {
+            if i%151==77 {
+                let value=if i & 1 == 0 { 8u8 } else { 16u8 }
+                wr(mut fast.bus,0x2000,value)
+                wr(mut slow.bus,0x2000,value)
+            } else {
+                clock_bus(mut fast.bus)
+                clock_bus(mut slow.bus)
+            }
+            assert fast.bus.sampled==slow.bus.sampled && fast.bus.board.irq==slow.bus.board.irq
+            assert fast.bus.board.high==slow.bus.board.high && fast.bus.board.low_since==slow.bus.board.low_since
+            assert fast.bus.board.counter==slow.bus.board.counter && fast.bus.board.irq_delay==slow.bus.board.irq_delay
+            if i%83==0 {
+                sync_video(mut fast.bus)
+                assert freeze(fast)==freeze(slow)
+            }
+        }
+    }
+}

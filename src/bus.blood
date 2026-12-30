@@ -63,6 +63,20 @@ fn sync_video(mut b: Bus) {
     }
 }
 
+// Background fetches present an address on dots 1 and 5 of a tile.
+// At most one falls in a three-dot CPU cycle. Deliver the edge on its
+// original clock even if the pixels will be computed later.
+@overflow(wrap)
+fn poll_background(mut b: Bus, d: u16) {
+    let offset=(1u16-d) & 3
+    if offset!=0 { sample_interrupts(mut b) }
+    if offset<3 {
+        let address=if (d+offset) & 4 != 0 { (b.video.control.to_u16() & 16)<<8 } else { 0 }
+        address_line(mut b.board,address,b.video.ticks+b.queued.to_u64()+offset.to_u64())
+    }
+    if offset==0 { sample_interrupts(mut b) }
+}
+
 // A normal CPU cycle contains three dots and no PPU register write.
 // Keep the interrupt poll at the end of dot one, including MMC3 edges.
 @overflow(wrap)
@@ -70,9 +84,10 @@ fn clock_bus(mut b: Bus) {
     let d=b.video.dot
     let line=b.video.line
     if b.batch && line<240 && d>=1 && d<=254 && b.video.pending_mask==0 {
+        if b.board.mmc3 && b.video.mask & 24 != 0 { poll_background(mut b,d) }
+        else { sample_interrupts(mut b) }
         b.queued+=3
         b.video.dot+=3
-        sample_interrupts(mut b)
         finish(mut b)
         return
     }
@@ -319,10 +334,10 @@ fn advance(mut c: Console) {
 
 fn frame(mut c: Console) {
     let at=c.bus.video.frames
-    // These boards have no PPU fetch callbacks or scanline IRQs.
-    // Keep instruction stepping and all other boards on the dot path.
+    // MMC5 has per-scanline fetch modes. MMC2 and MMC4 can remap
+    // patterns mid-fetch. Keep these and instruction stepping on dots.
     let id=c.bus.board.id
-    c.bus.batch=id<=3 || id==7
+    c.bus.batch=id!=5 && id!=9 && id!=10
     while at==c.bus.video.frames { advance(mut c) }
     sync_video(mut c.bus)
     c.bus.batch=false
