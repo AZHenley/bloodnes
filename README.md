@@ -148,3 +148,40 @@ without a game-specific memory map. Example `predict` arguments follow.
 Omit `until` for fixed-duration runs. Add `value` to stop on equality.
 Run `uv run tests/mcp_stdio.py` to exercise the tools with two clients
 and a generated input probe.
+
+## Explore a library with bots
+
+Use a local directory of your own cartridges and a fresh output path for
+each run. No game files or saves are written. Reports contain cartridge
+hashes, inputs, registers and checksums. Keep them private.
+
+```sh
+mkdir -p .cache
+python3 tests/explore.py "$GAMES" --output .cache/movies.jsonl
+python3 tests/explore.py "$GAMES" --retry-review .cache/movies.jsonl --rounds 30 --frames 45 --output .cache/longer.jsonl
+python3 tests/explore.py "$GAMES" --replay .cache/movies.jsonl --exe bin/bloodnes --output .cache/replayed.jsonl
+```
+
+The bot waits 150 frames, then compares four paths per round for 12
+rounds of 24 frames. It prioritizes reproducing CPU halts, periodically
+taps Start, and explores outcomes that differ from waiting. It checks
+each chosen prediction against live execution. It has no knowledge of
+the game's goals. `EXPLORED` does not imply a level was reached.
+
+* `REVIEW_STATIC` means the last six sampled images matched.
+  `REVIEW_NO_EFFECT` means no sampled choice changed the image or internal
+  RAM relative to idle. Menus and unsupported controllers can cause either.
+* `HALT` means the emulated CPU jammed. Verify the cartridge before
+  diagnosing the emulator. `PREDICTION_MISMATCH` signals a reproducibility
+  problem. Errors, timeouts, halts and divergent or missing replays return
+  a nonzero exit code. Review flags alone do not.
+* Replay sends the recorded inputs from power-on. It compares frame,
+  cycles, PC, image and RAM checksums and halt state at each segment
+  group. `first_difference` is the zero-based index of the first differing
+  group. Use the same CPU model and an executable supporting Bloodnes
+  JSON commands. A difference needs independent verification on hardware,
+  a trusted reference, or a diagnostic before labeling it a regression.
+
+For deeper testing, use game-specific progress checks, record successful
+paths and fork new searches from checkpoints. Run fixed movies again
+after changes. Rerunning the search can choose a different path.
