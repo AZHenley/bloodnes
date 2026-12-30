@@ -20,7 +20,10 @@ test "controller latches both ports and reads ones beyond bit eight" {
     for v in 0u64..256 {
         c.bus.pads=[v.to_u8(),255-v.to_u8()]
         wr(mut c.bus,0x4016,1)
+        clock_bus(mut c.bus)
         wr(mut c.bus,0x4016,0)
+        clock_bus(mut c.bus)
+        clock_bus(mut c.bus)
         c.bus.pads=[0,0]
         for j in 0u8..8 {
             let bit=(v.to_u8()>>j) & 1
@@ -29,4 +32,19 @@ test "controller latches both ports and reads ones beyond bit eight" {
         }
         assert rd(mut c.bus,0x4016) & 1 == 1
     }
+}
+
+test "single-cycle controller pulses must cross the sampling phase" {
+    let board=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move board)
+    c.bus.pads=[23,42]
+    wr(mut c.bus,0x4016,1)
+    wr(mut c.bus,0x4016,0)
+    clock_bus(mut c.bus)
+    assert c.bus.serial[0]==0
+    wr(mut c.bus,0x4016,1)
+    wr(mut c.bus,0x4016,0)
+    clock_bus(mut c.bus)
+    clock_bus(mut c.bus)
+    assert c.bus.serial[0]==23 && c.bus.serial[1]==42
 }

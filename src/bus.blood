@@ -15,6 +15,7 @@ struct Bus {
     pads: [u8;2] = [0,0]
     serial: [u8;2] = [0,0]
     polling: bool = false
+    strobe: bool = false
 }
 
 fn take_edge(mut b: Bus) -> bool {
@@ -25,6 +26,10 @@ fn take_edge(mut b: Bus) -> bool {
 
 fn finish(mut b: Bus) {
     b.cycles+=1
+    if b.cycles & 1 == 0 {
+        if b.polling && !b.strobe { b.serial = b.pads }
+        b.polling = b.strobe
+    }
     audio_tick(mut b.synth,b.cycles)
 }
 
@@ -80,7 +85,7 @@ fn rd(mut b: Bus, a: u16) -> u8 {
         let bit = if b.polling { b.pads[port] & 1 } else { b.serial[port] & 1 }
         if !b.polling { b.serial[port] = 128 | (b.serial[port] >> 1) }
         b.latch = (b.latch & 224) | bit
-    } else if a == 0x4015 { return (b.latch & 32) | status(mut b.synth) }
+    } else if a == 0x4015 { return (b.latch & 32) | status(mut b.synth,b.cycles) }
     else { b.latch = peek(b,a) }
     b.latch
 }
@@ -107,10 +112,8 @@ fn wr(mut b: Bus, a: u16, value: u8) {
     // RDY can only halt reads. Back-to-back writes replace the page
     // and an IRQ during DMA is sampled by the following instruction.
     else if a==0x4014 { b.dma=value.to_u16() }
-    else if a == 0x4016 {
-        if b.polling { b.serial = b.pads }
-        b.polling = (value & 1) != 0
-    } else if a<=0x4017 { sound_write(mut b.synth,a,value,b.cycles) }
+    else if a == 0x4016 { b.strobe = (value & 1) != 0 }
+    else if a<=0x4017 { sound_write(mut b.synth,a,value,b.cycles) }
 }
 
 struct Console {
