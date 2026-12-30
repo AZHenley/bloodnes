@@ -3,6 +3,11 @@ set -eu
 cd "$(dirname "$0")"
 export PATH="$PWD/.blood/toolchain:$PATH"
 export BLOOD_TOOLCHAIN=0.0.25
+if [ ! -f .cache/include/SDL3/SDL.h ]; then
+  inc=$(pkg-config --variable=includedir sdl3)
+  mkdir -p .cache/include
+  cp -RL "$inc/SDL3" .cache/include/
+fi
 case "${1:-build}" in
   build) mkdir -p bin; blood build bloodnes.main --release --opt 3 --lto full -o bin/bloodnes ;;
   test) blood test --all-reaching ;;

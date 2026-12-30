@@ -1,0 +1,42 @@
+namespace bloodnes
+
+extern service Desktop {
+    fn open() -> i32 = "bn_open"
+    fn poll() -> u32 = "bn_poll"
+    fn show(@ptr pix: [u8], @ptr rgb: [u32], sound: [i16], fast: i32) = "bn_show"
+    fn close() = "bn_close"
+}
+
+fn play(move c: Console, path: str, limit: u64) needs { Desktop, std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError } {
+    let sav="${path}.sav"
+    let persist=c.bus.board.battery && limit==0
+    if persist && (std.sys.Fs.exists(sav) ?? false) {
+        let stored=std.sys.Fs.read(sav)?
+        if stored.len()!=8192 { return fatal("invalid save file length") }
+        c.bus.board.work=move stored
+    }
+    if Desktop.open()==0 { return fatal("SDL initialization failed") }
+    defer Desktop.close()
+    let checkpoint: Option<Console> = .None
+    let paused=false
+    let shown:u64=0
+    c.bus.synth.audible=true
+    while limit==0 || shown<limit {
+        let keys=Desktop.poll()
+        if keys>>31 != 0 { break }
+        if keys & 65536 != 0 { paused = !paused }
+        if keys & 262144 != 0 { checkpoint = .Some(c.clone()) }
+        if keys & 524288 != 0 {
+            if checkpoint is .Some(saved) { c=saved.clone() }
+        }
+        let fast=keys & 1048576 != 0 && !paused
+        if !paused || keys & 131072 != 0 {
+            c.bus.pads=[(keys & 255).to_u8(),((keys>>8)&255).to_u8()]
+            frame(mut c)
+        }
+        Desktop.show(c.bus.video.frame,RGB,c.bus.synth.pcm,if fast { 1 } else { 0 })
+        c.bus.synth.pcm.clear()
+        shown+=1
+    }
+    if persist { std.sys.Fs.write_atomic(sav,c.bus.board.work)? }
+}

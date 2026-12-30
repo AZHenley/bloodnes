@@ -3,4 +3,9 @@ Package {
     src: "src"
     version: "0.1.0"
     entry: "bloodnes.main"
+    ffi: Ffi {
+        symbols: ["bn_*"]
+        common: Link { c_sources: ["host/desktop.c"], include_dirs: [".cache/include"], libs: ["SDL3"] }
+        macos: Link { ld_flags: ["-L/opt/homebrew/lib", "-Wl,-rpath,/opt/homebrew/lib"] }
+    }
 }
