@@ -106,6 +106,20 @@ fn clock_bus(mut b: Bus) {
             b.video.ticks+=1
             b.video.dot+=1
         }
+    } else if line<240 && d>=258 && d<=317 {
+        // Between the scroll reload at 257 and OAMADDR release at 320
+        // only sprite fetches can affect a visible scanline.
+        let on=b.video.mask & 24 != 0
+        if on { b.video.pointer=0 }
+        for i in 0u16..3 {
+            if on {
+                if b.video.dot==264 { start_patterns(mut b.video) }
+                object_cycle(mut b.video,mut b.board)
+            }
+            if i==0 { sample_interrupts(mut b) }
+            b.video.ticks+=1
+            b.video.dot+=1
+        }
     } else if line>=240 && line<261 && d<=337 && (line!=241 || d>1) {
         sample_interrupts(mut b)
         b.video.ticks+=3
@@ -155,7 +169,12 @@ fn rd(mut b: Bus, a: u16) -> u8 {
         b.resume_cycle=b.cycles+1
     }
     clock_bus(mut b)
-    read_port(mut b,a)
+    // Instruction fetches and internal RAM dominate ordinary reads.
+    // MMC5 can map RAM into PRG space and observes vector fetches.
+    if a>=32768 && b.board.id!=5 { b.latch=program(b.board,a) }
+    else if a<8192 { b.latch=b.memory[(a & 2047).to_u64()] }
+    else { return read_port(mut b,a) }
+    b.latch
 }
 
 fn complete_sample(mut s: Synth, value: u8, cycle: u64) {

@@ -491,7 +491,7 @@ fn resume_objects(mut p: Video) {
 }
 
 fn redraw_objects(mut p: Video, x: u64, short: bool) {
-    for i in 0u64..256 { p.objects[i]=0 }
+    clear_objects(mut p)
     for i in 0u64..8 {
         let data=p.patterns[i]
         if data==0 { continue }
@@ -557,9 +557,7 @@ fn dot(mut p: Video, mut b: Board) {
         // New patterns replace the previous scanline's residual bits
         // only once the first sprite fetch reaches its load cycle.
         if d==264 && on {
-            for i in 0u64..256 { p.objects[i]=0 }
-            for i in 0u64..8 { p.patterns[i]=0 }
-            p.halted=false
+            start_patterns(mut p)
         }
         if d==257 && on {
             p.v=(p.v & ~0x41f) | (p.t & 0x41f)
@@ -607,7 +605,8 @@ fn draw_span(mut p: Video, mut b: Board, length: u16) {
         let slot=if p.v & 0x3f00 == 0x3f00 { color_slot(p.v) } else { 0 }
         let color=p.colors[slot] & if p.mask & 1 == 0 { 63 } else { 48 }
         let base=(p.line.to_u64()<<8)+p.dot.to_u64()-1
-        for i in 0u64..length.to_u64() { p.frame[base+i]=color }
+        let dst=p.frame.items.slice_mut(base,base+length.to_u64())
+        for i in 0u64..length.to_u64() { dst[i]=color }
         p.dot=end
         p.ticks+=length.to_u64()
         return
@@ -634,6 +633,7 @@ fn draw_tile(mut p: Video, b: Board) {
     // already loaded tiles. The next pattern loads on the last dot.
     let x=p.dot.to_u64()-1
     let base=(p.line.to_u64()<<8)+x
+    let dst=p.frame.items.slice_mut(base,base+8)
     let bits=if p.mask & 8 != 0 { p.pixels>>(32-p.fine*4) } else { 0 }
     let mask:u8=if p.mask & 1 == 0 { 63 } else { 48 }
     for j in 0u64..8 {
@@ -643,7 +643,7 @@ fn draw_tile(mut p: Video, b: Board) {
             if index!=0 && sprite & 128 != 0 && x+j!=255 { p.flags |= 64 }
             if index==0 || sprite & 32 == 0 { index=sprite & 31 }
         }
-        p.frame[base+j]=p.colors[index.to_u64()] & mask
+        dst[j]=p.colors[index.to_u64()] & mask
     }
     let v=p.v
     p.tile=name_read(p,b,v)
@@ -660,4 +660,15 @@ fn draw_tile(mut p: Video, b: Board) {
         }
     }
     p.dot=d+8
+}
+
+fn start_patterns(mut p: Video) {
+    clear_objects(mut p)
+    for i in 0u64..8 { p.patterns[i]=0 }
+    p.halted=false
+}
+
+fn clear_objects(mut p: Video) {
+    let row=p.objects.items.slice_mut(0,256)
+    for i in 0u64..256 { row[i]=0 }
 }
