@@ -23,6 +23,14 @@ def structs():
     for file in SRC.glob('*.blood'):
         for name, body in re.findall(r'^struct (\w+) \{\n(.*?)^\}', file.read_text(), re.M | re.S):
             result[name] = body
+    # Append newer fields at the end of the wire layout. This keeps
+    # earlier BNS2 snapshots readable by zero-extending their payload.
+    for key in ('oam_row', 'frozen'):
+        lines = result['Video'].splitlines()
+        field, = (f for f in lines if f.strip().startswith(key + ':'))
+        lines.remove(field)
+        result['Video'] = '\n'.join(lines)
+        result['Bus'] += '\nvideo.' + field.strip()
     return result
 
 

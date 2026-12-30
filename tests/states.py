@@ -32,10 +32,11 @@ def rejection(rom):
         expect_error(nes, 'import', state='A'*330000)
         snap = nes.export_state()
         assert snap.startswith(b'BNS2')
-        # The pre-Power Pad BNS2 encoding had no final mat shift register.
-        old = checked(snap[:4] + bytes.fromhex('6323733f') + snap[8:-6])
-        nes.import_state(old)
-        assert nes.export_state() == snap
+        # Earlier schemas ended before the mat shift register or OAM cursor.
+        for version, n in [('6323733f',4), ('ab4a174d',2)]:
+            old = checked(snap[:4] + bytes.fromhex(version) + snap[8:-(4+n)])
+            nes.import_state(old)
+            assert nes.export_state() == snap
         assert probe()[16:80] not in snap
         nes.request('run', moves=[[4,5,6]])
         before = nes.export_state()

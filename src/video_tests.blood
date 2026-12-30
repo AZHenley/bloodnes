@@ -170,3 +170,54 @@ test "misaligned sprite evaluation compares X before advancing to the next Y" {
     evaluate(mut p)
     assert p.scan==5
 }
+
+test "pre-render collision copies only the selected primary OAM row" {
+    let p=display()
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    p.mask=24
+    p.dot=27
+    video_write(mut p,mut b,1,0)
+    p.line=241
+    video_write(mut p,mut b,3,48)
+    video_write(mut p,mut b,1,24)
+    for i in 0u64..8 { p.oam[48+i]=i.to_u8()+1 }
+    p.line=261
+    p.dot=1
+    dot(mut p,mut b)
+    for i in 0u64..8 { assert p.oam[120+i]==i.to_u8()+1 }
+    assert p.oam[119]==0 && p.oam[128]==0
+}
+
+test "rendering interruptions preserve the secondary OAM cursor through a save" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.video.mask=24
+    c.bus.video.dot=265
+    c.bus.video.count=8
+    c.bus.video.slots[6]=24
+    c.bus.video.oam[24]=6
+    video_write(mut c.bus.video,mut c.bus.board,1,0)
+    let checkpoint=freeze(c)
+    c.bus.video.oam_row=0
+    assert thaw(mut c,checkpoint)
+    c.bus.video.dot=283
+    video_write(mut c.bus.video,mut c.bus.board,1,24)
+    c.bus.video.dot=327
+    assert oam_data(c.bus.video)==6
+}
+
+test "full secondary OAM repeated reads use the same byte until the reset clock" {
+    let p=display()
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    p.mask=24
+    p.count=8
+    p.oam[0]=193
+    p.dot=239
+    video_write(mut p,mut b,1,0)
+    p.dot=253
+    video_write(mut p,mut b,1,24)
+    assert p.frozen && fetch_byte(p,3)==193
+    p.dot=339
+    dot(mut p,mut b)
+    assert !p.frozen && fetch_byte(p,3)==0
+}

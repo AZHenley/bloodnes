@@ -29,7 +29,7 @@ fn unpack_bytes(mut r: std.bytes.Reader, mut target: Vec<u8>, start: u64) -> Opt
 }
 
 fn valid_pipeline(p: Video) -> bool {
-    p.line<=261 && p.dot<=340 && p.fine<8 && p.count<=8 && p.scan<=511 &&
+    p.line<=261 && p.dot<=340 && p.fine<8 && p.count<=8 && p.scan<=511 && p.oam_row<32 &&
         p.skip<=3 && p.scan>=p.skip.to_u64() && p.quad<=3 &&
         p.v<32768 && p.t<32768 && p.refreshed<=p.ticks && p.ticks<0x8000000000000000 &&
         p.frames<=p.ticks
@@ -62,14 +62,15 @@ fn thaw(mut c: Console, data: [u8]) -> bool {
     let end=data.len()-4
     if std.hash.crc32(data[0..end])!=le32(data,end) { return false }
     if le32(data,4)==STATE_SCHEMA { return restore_payload(mut c,data[14..end]) }
-    // Earlier BNS2 states ended immediately before the new shift register.
-    if le32(data,4)==0x3f732363 && STATE_SCHEMA==0x4d174aab {
-        let payload=data[14..end].to_vec()
-        payload.push(0)
-        payload.push(0)
-        return restore_payload(mut c,payload)
+    // Previous schemas predate the Power Pad latch or the OAM cursor.
+    let missing:u64=match le32(data,4) {
+        0x3f732363 => 4,
+        0x4d174aab => 2,
+        _ => return false,
     }
-    false
+    let payload=data[14..end].to_vec()
+    for _ in 0u64..missing { payload.push(0) }
+    restore_payload(mut c,payload)
 }
 
 fn restore_payload(mut c: Console, payload: [u8]) -> bool {

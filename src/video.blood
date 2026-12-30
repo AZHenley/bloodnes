@@ -37,6 +37,8 @@ struct Video {
     slots: [u8;8] = [0,0,0,0,0,0,0,0]
     objects: Vec<u8>
     obj_low: u8 = 0
+    oam_row: u8 = 0
+    frozen: bool = false
 }
 
 fn display() -> Video {
@@ -156,9 +158,59 @@ fn secondary(p: Video, slot: u64, index: u64) -> u8 {
     255
 }
 
+// During sprite fetch the secondary pointer takes four steps per
+// eight dots. While rendering is off it retains its previous address.
+// During rendering store just the offset from the normal fetch sequence.
+fn sprite_steps(d: u16) -> u8 {
+    if d<257 || d>320 { return 0 }
+    let rest=(d-256) & 7
+    (((d-256)>>3)*4 + if rest<4 { rest } else { 4 }).to_u8() & 31
+}
+
+fn rendering_edge(mut p: Video, enabled: bool) {
+    if p.line>=240 && p.line!=261 { return }
+    // The OAM address generator responds after the mask write.
+    let d=p.dot+3
+    if !enabled {
+        if d<=64 {
+            p.oam_row=((d>>1) & 31).to_u8()
+            p.frozen=d>=64
+        } else if d<256 {
+            p.frozen=p.count==8 && (p.skip==0 || p.scan>=256)
+            p.oam_row=if p.frozen || p.count==0 { 0 } else { (p.count*4-p.skip) & 31 }
+        } else {
+            p.oam_row=(p.oam_row+sprite_steps(d)) & 31
+            p.frozen=d>=320 && d<340
+        }
+    } else if d>=256 && d<=320 {
+        if !p.frozen { p.oam_row=(p.oam_row+32-sprite_steps(d)) & 31 }
+    } else if d<256 {
+        p.frozen=false
+        p.oam_row=0
+    }
+}
+
+// At the first pre-render access the primary and secondary addresses
+// can drive different rows on the same bitlines.
+fn start_oam(mut p: Video) {
+    let source=(p.pointer & 248).to_u64()
+    let target=p.oam_row.to_u64()*8
+    if source!=target {
+        for i in 0u64..8 { p.oam[target+i]=p.oam[source+i] }
+    }
+    p.oam_row=0
+    p.frozen=false
+}
+
+fn fetch_byte(p: Video, pos: u64) -> u8 {
+    let offset=if p.frozen { 0u64 } else { pos }
+    let n=(offset+p.oam_row.to_u64()) & 31
+    secondary(p,n>>2,n & 3)
+}
+
 fn oam_data(p: Video) -> u8 {
     if p.mask & 24 != 0 && p.line<240 {
-        if p.dot==0 || p.dot>320 { return secondary(p,0,0) }
+        if p.dot==0 || p.dot>320 { return fetch_byte(p,0) }
         if p.dot<=64 { return 255 }
         if p.dot<=256 {
             if p.dot<=66 { return p.oam[p.pointer.to_u64()] }
@@ -170,7 +222,7 @@ fn oam_data(p: Video) -> u8 {
         }
         let slot=((p.dot-257)>>3).to_u64()
         let phase=(p.dot-257) & 7
-        return secondary(p,slot,if phase>3 { 3 } else { phase.to_u64() })
+        return fetch_byte(p,slot*4+if phase>3 { 3 } else { phase.to_u64() })
     }
     p.oam[p.pointer.to_u64()]
 }
@@ -223,6 +275,7 @@ fn video_write(mut p: Video, mut b: Board, reg: u16, v: u8) {
             p.t=(p.t & ~3072) | ((x & 3)<<10)
         }
         1 => {
+            if (p.mask & 24 == 0)!=(v & 24 == 0) { rendering_edge(mut p,v & 24 != 0) }
             p.mask=v
             if b.id==5 && v & 24 == 0 { b.m5.in_frame=false }
         }
@@ -344,11 +397,20 @@ fn object_cycle(mut p: Video, mut b: Board) {
     if phase==1 { address_line(mut b,0,p.ticks); return }
     if phase!=5 && phase!=6 && phase!=0 { return }
     let slot=((p.dot-257)>>3).to_u8()
-    let valid=slot<p.count
+    let shifted=p.frozen || p.oam_row!=0
+    let valid=if shifted { p.count!=0 } else { slot<p.count }
     let k=p.slots[slot.to_u64()].to_u64()
     let index: u16=if valid { p.oam[(k+1) & 255].to_u16() } else { 255 }
     let style=p.oam[(k+2) & 255]
-    let row=p.line-p.oam[k].to_u16()
+    let y=p.oam[k]
+    if shifted {
+        let pos=slot.to_u64()*4
+        y=fetch_byte(p,pos)
+        index=fetch_byte(p,pos+1).to_u16()
+        style=fetch_byte(p,pos+2)
+        if y>p.line || p.line-y.to_u16()>=if p.control & 32 == 0 { 8 } else { 16 } { return }
+    }
+    let row=p.line-y.to_u16()
     if style & 128 != 0 { row = ~row }
     let plane=if p.control & 32 == 0 {
         ((p.control.to_u16() & 8)<<9) | (index<<4)
@@ -360,7 +422,7 @@ fn object_cycle(mut p: Video, mut b: Board) {
     let a=plane | (row & 7)
     if phase==6 { p.obj_low=fetch_pattern(mut b,a); return }
     let high=fetch_pattern(mut b,a+8)
-    let start=p.oam[(k+3) & 255].to_u64()
+    let start=if shifted { fetch_byte(p,slot.to_u64()*4+3).to_u64() } else { p.oam[(k+3) & 255].to_u64() }
     let tag:u8=16 | (style & 32) | ((style & 3)<<2) | if slot==0 && p.zero { 128 } else { 0 }
     for j in 0u64..8 {
         let dest=start+j
@@ -406,9 +468,13 @@ fn dot(mut p: Video, mut b: Board) {
     let on=p.mask & 24 != 0
     if visible && d>0 && d<=256 {
         visible_dot(mut p,mut b)
-        if on && d==256 { down(mut p) }
+        if on && d==256 && !p.frozen { down(mut p) }
     } else if visible || pre {
-        if pre && d==1 { p.flags=0; p.count=0; p.nmi=false }
+        if pre && d==1 {
+            p.flags=0; p.count=0; p.nmi=false
+            if on { start_oam(mut p) }
+        }
+        if on && d==339 { p.frozen=false; p.oam_row=0 }
         if d==257 {
             for i in 0u64..256 { p.objects[i]=0 }
             if on { p.v=(p.v & ~0x41f) | (p.t & 0x41f); p.pointer=0 }
@@ -418,7 +484,9 @@ fn dot(mut p: Video, mut b: Board) {
                 tile_cycle(mut p,mut b)
                 if d==256 { down(mut p) }
             } else if d>=257 && d<=320 {
-                p.pointer=0
+                // The final sprite read releases OAMADDR before a
+                // concurrent OAMDATA write increments the address.
+                if d<320 { p.pointer=0 }
                 object_cycle(mut p,mut b)
                 if pre && d>=280 && d<=304 { p.v=(p.v & 0x41f) | (p.t & ~0x41f) }
             } else if d==337 { address_line(mut b,0,p.ticks) }
