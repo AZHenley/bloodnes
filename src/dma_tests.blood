@@ -19,7 +19,7 @@ test "DMC stalls overlap OAM and never drop an OAM byte" {
         for i in 0u64..256 { c.bus.memory[i+512]=i.to_u8() }
         c.bus.dma=2
         c.bus.synth.left=1
-        c.bus.synth.earliest=c.bus.cycles+offset
+        c.bus.synth.request_at=c.bus.cycles+offset
         let _=rd(mut c.bus,0)
         let extra:u64=if offset==510 || offset==511 { 1 } else if offset==512 { 3 } else { 2 }
         assert c.bus.cycles==7+513+extra+1
@@ -38,4 +38,46 @@ test "OAM page 40 leaves APU status alone when CPU is fetching program code" {
     c.bus.dma=64
     let _=rd(mut c.bus,32768)
     assert c.bus.synth.frame_irq
+}
+
+test "inhibited frame IRQ is visible for two clocks without asserting IRQ" {
+    let a=Synth { pcm:[], seq:29827, blocked:true }
+    assert status(mut a)==0
+    for i in 1u64..4 {
+        audio_tick(mut a,i)
+        let value=status(mut a)
+        if i<3 { assert value==64 } else { assert value==0 }
+        assert !a.frame_irq
+    }
+}
+
+test "a pending DMC enable gates reload even when a byte is buffered" {
+    let a=Synth { pcm:[], buffered:true, bits:1, countdown:1 }
+    sound_write(mut a,0x4015,16,9)
+    audio_tick(mut a,10)
+    assert !a.buffered && a.left==1 && a.request_at==12
+}
+
+test "a stopped DMC can halt only the scheduled read, never a later read" {
+    for explicit in [false,true] {
+        for write in [false,true] {
+            let b=cartridge(board_fixture(0)) ?? return assert false
+            let c=power(move b)
+            c.bus.synth.left=1
+            c.bus.synth.bits=1
+            c.bus.synth.countdown=2
+            if explicit {
+                c.bus.synth.buffered=true
+                sound_write(mut c.bus.synth,0x4015,0,7)
+            } else {
+                complete_sample(mut c.bus.synth,0xaa,7)
+            }
+            let _=rd(mut c.bus,0)
+            let _=rd(mut c.bus,0)
+            if write { wr(mut c.bus,0,1) } else { let _=rd(mut c.bus,0) }
+            let _=rd(mut c.bus,0)
+            if write { assert c.bus.cycles==11 } else { assert c.bus.cycles==12 }
+            assert c.bus.synth.left==0 && !c.bus.synth.buffered
+        }
+    }
 }

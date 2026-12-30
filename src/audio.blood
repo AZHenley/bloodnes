@@ -26,6 +26,8 @@ struct Voice {
     restart: bool = false
 }
 
+const NO_DMA:u64=0xffffffffffffffff
+
 struct Synth {
     voices: [Voice;4] = [Voice {},Voice {},Voice {},Voice {}]
     enable: u8 = 0
@@ -46,6 +48,8 @@ struct Synth {
     size: u16 = 1
     left: u16 = 0
     earliest: u64 = 0
+    aborted: bool = false
+    request_at: u64 = NO_DMA
     buffered: bool = false
     quiet: bool = true
     byte: u8 = 0
@@ -64,7 +68,9 @@ fn status(mut a: Synth) -> u8 {
         if a.voices[i].length!=0 { value |= 1u8<<i.to_u8() }
     }
     if a.left!=0 { value |= 16 }
-    if a.frame_irq { value |= 64 }
+    // Inhibit prevents the IRQ latch from setting. The two-cycle
+    // sequencer pulse is still observable through the status register.
+    if a.frame_irq || (a.blocked && !a.five && a.seq>=29828) { value |= 64 }
     if a.dmc_irq { value |= 128 }
     a.clear_irq=true
     value
@@ -111,11 +117,25 @@ fn sound_write(mut a: Synth, addr: u16, v: u8, cycle: u64) {
             for i in 0u64..4 {
                 if (v >> i.to_u8()) & 1 == 0 { a.voices[i].length=0 }
             }
-            if v & 16 == 0 { a.left=0 }
+            if v & 16 == 0 {
+                if a.left!=0 {
+                    // A write can delay a reload that has already been requested.
+                    if cycle<a.request_at { a.request_at=NO_DMA }
+                    if a.bits==1 && a.countdown<=2 {
+                        a.request_at=cycle+a.countdown.to_u64()
+                        a.aborted=true
+                    }
+                    a.left=0
+                }
+            }
             else if a.left==0 {
                 restart_sample(mut a)
+                a.aborted=false
+                a.request_at=NO_DMA
                 // Load DMA attempts to halt on the second following get.
-                if !a.buffered { a.earliest=cycle+2+(cycle & 1) }
+                // A buffered byte can run out while enable is pending.
+                a.earliest=cycle+2+(cycle & 1)
+                if !a.buffered { a.request_at=a.earliest }
             }
             a.dmc_irq=false
         }
@@ -253,6 +273,9 @@ fn audio_tick(mut a: Synth, cycle: u64) {
             a.quiet = !a.buffered
             a.shift=a.byte
             a.buffered=false
+            if a.left!=0 && a.request_at==NO_DMA {
+                a.request_at=if cycle<a.earliest { a.earliest } else { cycle }
+            }
         }
     }
     if a.audible {

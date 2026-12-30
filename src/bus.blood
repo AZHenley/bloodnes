@@ -75,11 +75,23 @@ fn peek(b: Bus, a: u16) -> u8 {
 }
 
 fn sample_due(b: Bus) -> bool {
-    b.synth.left!=0 && !b.synth.buffered && b.cycles>=b.synth.earliest
+    b.cycles>=b.synth.request_at && !b.synth.aborted
 }
 
 fn rd(mut b: Bus, a: u16) -> u8 {
-    if b.dma<256 || sample_due(b) {
+    if b.dma<256 || b.cycles>=b.synth.request_at {
+        // A cancelled reload can hold RDY only on its scheduled read.
+        // A write or an OAM transfer consumes the opportunity.
+        if b.synth.aborted && b.dma==256 {
+            if b.cycles==b.synth.request_at {
+                clock_bus(mut b)
+                let _=read_port(mut b,a)
+            }
+            b.synth.aborted=false
+            b.synth.request_at=NO_DMA
+            clock_bus(mut b)
+            return read_port(mut b,a)
+        }
         let prior=b.latch
         transfer(mut b,a)
         if a==0x4015 {
@@ -93,14 +105,19 @@ fn rd(mut b: Bus, a: u16) -> u8 {
     read_port(mut b,a)
 }
 
-fn complete_sample(mut s: Synth, value: u8) {
+fn complete_sample(mut s: Synth, value: u8, cycle: u64) {
     s.byte=value
     s.location=if s.location==65535 { 32768 } else { s.location+1 }
     s.buffered=true
+    s.request_at=NO_DMA
+    if s.left==0 { return }
     s.left-=1
     if s.left==0 {
         if s.rate & 64 != 0 { restart_sample(mut s) }
-        else { s.dmc_irq=s.rate & 128 != 0 }
+        else {
+            s.dmc_irq=s.rate & 128 != 0
+            if s.bits==1 && s.countdown==2 { s.request_at=cycle+2; s.aborted=true }
+        }
     }
 }
 
@@ -143,7 +160,7 @@ fn transfer(mut b: Bus, held: u16) {
         clock_bus(mut b)
         if fetch {
             let value=dma_read(mut b,held,b.synth.location)
-            complete_sample(mut b.synth,value)
+            complete_sample(mut b.synth,value,b.cycles)
             delay=0
         } else if get && !initial && index<256 {
             byte=dma_read(mut b,held,(page<<8) | index)
