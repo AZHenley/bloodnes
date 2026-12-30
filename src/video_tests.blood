@@ -94,3 +94,40 @@ test "three-dot scheduler agrees with individual dots through odd-frame skip" {
         assert fast.bus.board.counter==slow.bus.board.counter
     }
 }
+
+test "pre-render status keeps vblank latched while sprite flags clear" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let p=display()
+    p.flags=224
+    p.line=261
+    p.dot=0
+    assert video_read(mut p,mut b,2)==224
+    p.flags=224
+    dot(mut p,mut b)
+    assert video_read(mut p,mut b,2)==128
+    dot(mut p,mut b)
+    assert video_read(mut p,mut b,2)==0
+}
+
+test "OAM evaluation can start off alignment and wrap through byte zero" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let p=display()
+    p.mask=24
+    p.dot=66
+    p.pointer=255
+    p.oam[255]=0
+    p.oam[0]=1
+    p.oam[1]=0
+    p.oam[2]=15
+    b.chr[16]=128
+    evaluate(mut p)
+    assert p.count==1 && p.zero
+    p.dot=262
+    object_cycle(mut p,mut b)
+    p.dot=264
+    object_cycle(mut p,mut b)
+    assert p.objects[15]==145
+    p.pointer=5
+    video_write(mut p,mut b,4,127)
+    assert p.pointer==8 && p.oam[5]==0
+}
