@@ -1,17 +1,59 @@
 # Bloodnes
 
-An independent NES emulator in Blood. In development. See [the plan](PLAN.md).
+Bloodnes is an independent NTSC NES emulator written in [Blood](https://github.com/anomalyco/blood).
+It has a desktop player, a headless runner, and an agent interface for
+observing, branching and replaying deterministic sessions. SDL3 host IO
+lives in a small C shim. The CPU, PPU, APU and cartridge hardware run in Blood.
 
-Use Blood 0.0.25 on PATH, then run `./dev test`, `./dev build` and
-`bin/bloodnes info path/to/file.nes`. A ZIP with a single stored or deflated
-cartridge as the first local entry also works.
+[Development plan](PLAN.md) · [Validation results and ongoing work](RESUME.md)
 
-Install SDL3 and pkg-config before building. On Apple silicon use
-`brew install sdl3 pkg-config`. Start desktop play with `bin/bloodnes play
-path/to/file.zip`. Arrow keys move, X and Z map to A and B, right Shift
-selects and Return starts. Space pauses, period advances a frame, Tab
-fast-forwards, M mutes, F11 toggles fullscreen, F5/F8 save and restore in
-memory, and Escape quits. Battery RAM is saved to `<rom-path>.sav` at exit.
+## Build and play
+
+The tested environment is Apple silicon with Blood 0.0.25 on PATH.
+Install SDL3 and pkg-config before building. Use your own cartridges.
+A ZIP must have a stored or deflated cartridge as its first local entry,
+with its size and checksum in the local header.
+
+```sh
+brew install sdl3 pkg-config
+./dev build
+./dev test
+bin/bloodnes info /path/to/file.nes
+bin/bloodnes play /path/to/file.zip
+```
+
+| Action | Player 1 | Player 2 |
+| --- | --- | --- |
+| Move | Arrow keys | W A S D |
+| A and B | X and Z | H and G |
+| Select and Start | Right Shift and Return | Q and E |
+
+Two SDL gamepads can also be used. Space pauses, period advances one
+frame, Tab fast-forwards, M mutes, F11 toggles fullscreen, F5/F8 save
+and restore an in-memory checkpoint, and Escape quits. Desktop play
+writes battery RAM to `<rom-path>.sav` on exit. Headless commands
+leave saves untouched.
+
+## Headless commands
+
+```sh
+bin/bloodnes run /path/to/file.nes 600 frame.png
+bin/bloodnes run /path/to/file.nes 600 frame.png inputs.bin
+bin/bloodnes test /path/to/diagnostic.nes 1800
+```
+
+The optional input file holds two bytes per frame, one per controller.
+Bits 0–7 represent A, B, Select, Start, Up, Down, Left and Right.
+Missing frames have no buttons pressed. The JSON report includes the
+frame count, CPU cycles, halt state, and checksums of RAM and the image.
+`test` understands blargg's memory status convention. A result of 256
+means the signature was absent.
+
+Implemented mapper IDs are 0, 1, 2, 3, 4, 5, 7, 9, 10, 11, 13, 31,
+34, 64, 66, 69, 71, 79, 113, 118, 119 and 232. Board support varies.
+MMC5 has bank switching, ExRAM, fill mode, extended attributes, a
+multiplier and approximate scanline IRQs. Split screen, expansion audio,
+PAL timing and specialty controllers are still missing.
 
 ## Agent control
 

@@ -1,79 +1,118 @@
-# Bloodnes handoff
+# Bloodnes validation and handoff
 
-Continue the independent Blood implementation on main. Commit and push
-small, verified changes. Keep all cartridges, captures, saves and private
-game paths out of Git. The hardware core is under src. The C host handles
-SDL3. The Python client speaks to the native Blood process.
+Last verified emulator commit `bdda8c1`. Continue on main with small,
+tested commits. Keep cartridge images, private paths, saves and captures
+out of Git. Build the hardware independently from references and tests.
 
-## Restart here
+## Repeat the checks
 
-Run from the project root with Blood 0.0.25, SDL3, pkg-config and Python 3.9+.
-The dev wrapper also looks for a local compiler in .blood/toolchain.
+Use Blood 0.0.25, SDL3, pkg-config and Python 3.9+. The optional MCP
+integration test uses uv and its own pinned Python SDK environment.
+The dev wrapper also checks .blood/toolchain for a local compiler.
 
 ```sh
 git status -sb
-./dev build && ./dev check && ./dev lint && ./dev test
+./dev check && ./dev lint && ./dev build && ./dev test
 tests/cpu.sh
 python3 tests/protocol.py
+uv run tests/mcp_stdio.py
 python3 tests/diagnostics.py
 BLOODNES_LXA=FF python3 tests/diagnostics.py
-python3 tests/diagnostics.py --extended >.cache/extended.log 2>.cache/extended.err
-python3 tests/library.py --output .cache/current.json --compare .cache/baseline.json
+python3 tests/diagnostics.py --extended
+BLOODNES_LXA=FF python3 tests/diagnostics.py --extended
 ```
 
-The default and extended diagnostics commands exit nonzero on known
-failures. The library comparison uses a local, ignored baseline. Omit
-`--compare` to generate your first baseline on a new machine.
-`BLOODNES_ROMS` points at the NES library containing Diagnostics and
-CATALOG.tsv. The diagnostic runner can fetch its pinned subset on its own.
-The separate library runner uses the existing catalog. It never scans
-unrelated personal games. RAN only means the CPU ran for the allotted
-frames, REJECT covers unsupported cartridge headers, and PENDING means
-the test did not finish. Singles overlap with the aggregate AccuracyCoin
-test and the different suites should not be added together as a score.
+The default and extended runs exit nonzero for known failures. The
+diagnostic runner downloads missing pinned tests with checksum validation.
+Set `BLOODNES_ROMS` to an external NES library containing Diagnostics
+and CATALOG.tsv. Without an override, it looks for a populated
+`~/Dropbox/ROMs/NES/Diagnostics` and falls back to .cache/library.
 
-## Current work
+## Verified on a clean checkout
 
-The latest interrupt changes defer OAM DMA until a read, poll a taken
-same-page branch early and delay late NMI edges through one handler
-instruction. The first version hung at AccuracyCoin test 82. The DMC
-sample fetch must update the data bus, and a page-crossing branch must
-retain an IRQ observed at either poll. Keep both fixes when tuning DMA.
+| Test | Result |
+| --- | --- |
+| Native tests | 34 passed, zero lint findings |
+| [NES6502 vectors](https://github.com/SingleStepTests/65x02/tree/main/nes6502) | 2,560,000 passed with the default CPU model |
+| [nestest](https://github.com/christopherpow/nes-test-roms/tree/master/other) | 8,991 instruction boundaries matched |
+| Native agent | 256 pad masks, branching, restores, breakpoints, 22 mapper IDs |
+| MCP | 13 tools exercised by two concurrent isolated clients |
+| Core diagnostic ROMs | 53/54 default, 54/54 with FF |
+| Extended ROMs including core | 153 passed, 7 failed, 6 unscored with default settings |
+| Extended with FF | 158 passed, 2 failed, 6 unscored |
+| [AccuracyCoin](https://github.com/100thCoin/AccuracyCoin) | 129/147 in both modes, up from 111/147 at the prior handoff |
 
-The CPU harness substitutes a trace bus with supplied read values and
-checks register outcomes, access order, addresses and writes. The nestest
-comparison also checks PPU coordinates. Default LXA uses EE to match the
-CPU vectors. FF matches the alternative behavior expected by the blargg
-immediate instruction ROMs. Keep these results separate.
+The CPU driver supplies trace read values and checks final registers,
+access order, read/write addresses and write values. The independent
+nestest comparison includes opcode, registers, PC, cycles and PPU position.
+The extended runner reports AccuracyCoin separately and saves the result
+screen in `.cache/accuracy.png`. Suites overlap, so avoid combining counts.
+
+The unstable opcode $AB uses mask EE by default to match the individual
+CPU vectors. FF resolves five ROM failures in instruction suites. Both
+settings retain failures for power-up palette RAM and the legacy 6-MMC6
+IRQ test. Two DMA read tests show checksums without an explicit verdict
+and four older DMC probes have no automated result yet. The score runner
+now reads additional screen verdicts, which surfaced one more failing
+CPU suite. The two revision-specific MMC3 tests use temporary NES 2.0
+4.4 headers for [NEC MMC3](https://www.nesdev.org/wiki/Submapper).
+[MMC6](https://www.nesdev.org/wiki/MMC6) uses 4.1 and its own RAM rules.
+
+## External catalog and private benchmarks
+
+The local catalog has 544 distinct diagnostic cartridges. The separate
+library runner checks the 376 outside the pinned Diagnostics folder.
+It only runs listed files after verifying their checksums. Use the
+same frame budgets for comparisons. A retry starts again at power-on.
+
+```sh
+python3 tests/library.py --retry-frames 3600 --output .cache/current.json
+python3 tests/library.py --retry-frames 3600 --compare .cache/current.json --output .cache/next.json
+python3 tests/cartridges.py "$GAMES" --frames 240 --start --output .cache/games.json
+python3 tests/cartridges.py "$GAMES" --frames 240 --start --compare .cache/games.json --exact
+python3 tests/gameplay.py "$ZELDA" "$MEGAMAN" .cache/gameplay
+python3 tests/bench.py "$ZELDA" "$MEGAMAN" --reference "$OLD_BINARY"
+```
+
+Two runs of the catalog produced identical reports for all 376 inputs.
+The split AccuracyCoin build returned 129 passes and 14 failures.
+Other diagnostics returned 34 zero result codes, 1 failure, 173 run-only
+and 25 rejected headers. Audio probes still require listening checks.
+The private smoke test applies 240 neutral frames, 2 Start frames and
+240 neutral frames. 705 of 706 archives completed, one halted and none
+were rejected. This only measures execution. Both scripted gameplay checks
+also reached playable scenes, verified visually. Physical controllers and
+speaker output remain unverified. The SDL loop was tested with dummy drivers.
+
+### Release throughput
+
+Apple M5 Max, five alternating timed trials per build and script after
+warm-up. Each run includes process startup, ZIP loading, 1,500 scripted
+frames and one PNG write. Headless mode clocks the APU with no PCM output.
+
+| Script | 5f7955e median fps | bdda8c1 median fps | Change |
+| --- | ---: | ---: | ---: |
+| Zelda | 1,362.3 | 1,462.9 | +7.4% |
+| Mega Man | 1,336.7 | 1,337.8 | +0.1% |
+
+Both scripts produced identical final video and RAM checksums, CPU cycles
+and PCs on both builds. Mega Man was effectively unchanged. Earlier
+benchmarks before MMC5 integration were faster. Recheck both scripts
+before accepting any further hot-path changes. No cross-emulator speed or
+compatibility ranking has been established.
 
 ## Next experiments
 
-1. Extend the time limit for pending singles. Compare with the same limits
-   on both builds. Check the aggregate result in .cache/accuracy.png.
-2. Fix APU half-frame ordering in src/audio.blood. The 2005 length halt
-   and reload tests fail at $03 and $04. Check a reload concurrent with
-   a length tick for both empty and nonempty counters. Then investigate
-   DMC/OAM bus contention, controller strobe phase and sprite timing.
-3. Add tests for more cartridge boards. Current IDs are 0, 1, 2, 3, 4, 7,
-   11, 66 and 71. PAL, some board variants and peripheral hardware remain
-   incomplete. Desktop smoke tests used dummy SDL drivers. Check physical
-   audio and controllers.
-4. Benchmark release throughput with deterministic inputs and repeated
-   trials. No performance ranking is established. Add an MCP stdio adapter
-   over tools/agent.py with tests for isolation and invalid arguments.
-
-For private gameplay checks use
-`python3 tests/gameplay.py "$ZELDA" "$MEGAMAN" .cache/gameplay` with
-local ZIP paths. Earlier visual checks reached the overworld and a stage.
-These are smoke tests, not full playthroughs.
-
-## Last verified baseline
-
-On the release build at the preceding CPU commit, the 2,560,000 CPU
-vectors, all 8,991 nestest checkpoints and native agent tests passed.
-All five individual CPU interrupt ROMs passed. AccuracyCoin improved
-from 103/147 to 111/147. The extended suite had 143 passes, 10 failures,
-13 unscored and one separate aggregate score. At 300 frames, the external
-catalog had 108 passing singles, 32 failing and 3 pending. Other entries
-had 16 passes, 5 failures, 140 run-only and 72 rejected. See the ignored
-.cache/baseline.json, .cache/extended.log and .cache/extended.err locally.
+1. Compare the remaining video tests against hardware traces, especially
+   PPUDATA, OAM corruption, stale shift registers and split fetches. Keep
+   the three-dot scheduler differential test and pixel-plane test intact.
+2. Finish [DMC abort timing](https://www.nesdev.org/wiki/DMA), frame IRQ
+   behavior and remaining DMC probes. Preserve the separate DMA and CPU
+   bus latches and the overlapping sprite/sample transfers.
+3. Improve [MMC5](https://www.nesdev.org/wiki/MMC5) scanline detection,
+   split mode, RAM size selection and expansion audio. Check
+   [RAMBO-1](https://www.nesdev.org/wiki/RAMBO-1) IRQ latency against
+   hardware. The current timer is an approximation.
+4. Profile common PPU fetches after mapper additions. Use --exact on
+   private smoke tests for speed-only changes. Check renderer and audio
+   output on a real desktop before making broader compatibility claims.
