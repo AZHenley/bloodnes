@@ -1,0 +1,78 @@
+namespace bloodnes
+
+struct Bus {
+    board: Board
+    memory: Vec<u8>
+    cycles: u64 = 7
+    latch: u8 = 0
+    edge: bool = false
+    irq: bool = false
+    pads: [u8;2] = [0,0]
+    serial: [u8;2] = [0,0]
+    polling: bool = false
+}
+
+fn take_edge(mut b: Bus) -> bool {
+    let raised = b.edge
+    b.edge = false
+    raised
+}
+
+fn clock_bus(mut b: Bus) {
+    b.cycles += 1
+}
+
+fn peek(b: Bus, a: u16) -> u8 {
+    if a < 8192 { return b.memory[(a & 2047).to_u64()] }
+    if a >= 32768 { return program(b.board,a) }
+    if a >= 24576 && b.board.enabled { return b.board.work[(a & 8191).to_u64()] }
+    b.latch
+}
+
+fn rd(mut b: Bus, a: u16) -> u8 {
+    clock_bus(mut b)
+    if a == 0x4016 || a == 0x4017 {
+        let port = (a & 1).to_u64()
+        let bit = if b.polling { b.pads[port] & 1 } else { b.serial[port] & 1 }
+        if !b.polling { b.serial[port] = 128 | (b.serial[port] >> 1) }
+        b.latch = (b.latch & 224) | bit
+    } else if a == 0x4015 { return b.latch & 32 }
+    else { b.latch = peek(b,a) }
+    b.latch
+}
+
+fn wr(mut b: Bus, a: u16, value: u8) {
+    clock_bus(mut b)
+    b.latch = value
+    if a < 8192 { b.memory[(a & 2047).to_u64()] = value }
+    else if a >= 32768 { switch_bank(mut b.board,a,value,b.cycles) }
+    else if a >= 24576 && b.board.enabled && !b.board.protected { b.board.work[(a & 8191).to_u64()] = value }
+    else if a == 0x4016 {
+        if b.polling { b.serial = b.pads }
+        b.polling = (value & 1) != 0
+    }
+}
+
+struct Console {
+    cpu: Registers
+    bus: Bus
+}
+
+fn power(move board: Board) -> Console {
+    let start = word(program(board,0xfffc),program(board,0xfffd))
+    Console { cpu: Registers { pc:start },bus:Bus { board, memory:zeros(2048) } }
+}
+
+fn advance(mut c: Console) {
+    if c.cpu.halt { clock_bus(mut c.bus); return }
+    if c.bus.edge || c.bus.irq {
+        let nmi=take_edge(mut c.bus)
+        c.bus.irq=false
+        interrupt(mut c.cpu,mut c.bus,nmi,false)
+        return
+    }
+    let mask=c.cpu.p & 4
+    let op=instruction(mut c.cpu,mut c.bus)
+    let sampled = if op==0x58 || op==0x78 || op==0x28 { mask } else { c.cpu.p & 4 }
+    c.bus.irq = sampled==0 && c.bus.board.irq
+}

@@ -1,0 +1,57 @@
+namespace bloodnes
+
+struct Bus {
+    data: Vec<u8>
+    cursor: u64
+    stop: u64
+    bad: bool = false
+}
+
+fn take_edge(mut b: Bus) -> bool { false }
+
+fn rd(mut b: Bus, a: u16) -> u8 {
+    if b.cursor >= b.stop { b.bad = true; return 0 }
+    let i = b.cursor
+    b.cursor += 4
+    if word(b.data[i],b.data[i+1]) != a || b.data[i+3] != 0 { b.bad = true }
+    b.data[i+2]
+}
+
+fn wr(mut b: Bus, a: u16, v: u8) {
+    if b.cursor >= b.stop { b.bad = true; return }
+    let i = b.cursor
+    b.cursor += 4
+    if word(b.data[i],b.data[i+1]) != a || b.data[i+3] != 1 || b.data[i+2] != v { b.bad = true }
+}
+
+fn state(data: [u8], i: u64) -> Registers {
+    Registers { pc: word(data[i],data[i+1]), s:data[i+2], a:data[i+3], x:data[i+4], y:data[i+5], p:data[i+6] }
+}
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let total: u64=0
+        let bad: u64=0
+        for file in std.os.args() {
+            let b=Bus { data:std.sys.Fs.read(file)?,cursor:0,stop:0 }
+            let at: u64=0
+            let fails_here: u64=0
+            while at<b.data.len() {
+                let r=state(b.data,at)
+                let want=state(b.data,at+7)
+                b.cursor=at+15
+                b.stop=b.cursor+b.data[at+14].to_u64()*4
+                b.bad=false
+                let _ = instruction(mut r,mut b)
+                if b.bad || b.cursor!=b.stop || r.pc!=want.pc || r.s!=want.s || r.a!=want.a || r.x!=want.x || r.y!=want.y || r.p!=want.p {
+                    fails_here+=1
+                }
+                at=b.stop
+                total+=1
+            }
+            if fails_here>0 { std.sys.Stdio.eprintln("$file: $fails_here"); bad+=fails_here }
+        }
+        std.sys.Stdio.write_out("CPU vectors $total failed $bad\n")?
+        if bad!=0 { std.sys.Process.exit(1) }
+    }
+}

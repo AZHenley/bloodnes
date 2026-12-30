@@ -1,0 +1,286 @@
+namespace bloodnes
+
+// 2A03. Every call to rd/wr is one physical bus cycle including discarded
+// reads. The validation build substitutes a flat trace bus for the console.
+@derive(Copy)
+struct Registers {
+    pc: u16 = 0
+    s: u8 = 253
+    a: u8 = 0
+    x: u8 = 0
+    y: u8 = 0
+    p: u8 = 36
+    halt: bool = false
+}
+
+@overflow(wrap)
+fn next_byte(mut r: Registers, mut bus: Bus) -> u8 {
+    r.pc += 1
+    rd(mut bus,r.pc-1)
+}
+
+fn word(lo: u8, hi: u8) -> u16 { lo.to_u16() | (hi.to_u16()<<8) }
+
+fn operand16(mut r: Registers, mut bus: Bus) -> u16 {
+    let lo = next_byte(mut r,mut bus)
+    word(lo,next_byte(mut r,mut bus))
+}
+
+@overflow(wrap)
+fn stack_in(mut r: Registers, mut bus: Bus, byte: u8) {
+    wr(mut bus,256+r.s.to_u16(),byte)
+    r.s -= 1
+}
+
+@overflow(wrap)
+fn stack_out(mut r: Registers, mut bus: Bus) -> u8 {
+    r.s += 1
+    rd(mut bus,256+r.s.to_u16())
+}
+
+fn interrupt(mut r: Registers, mut bus: Bus, nmi: bool, software: bool) {
+    if software {
+        let _ = next_byte(mut r,mut bus)
+    } else {
+        let _ = rd(mut bus,r.pc)
+        let _ = rd(mut bus,r.pc)
+    }
+    stack_in(mut r,mut bus,(r.pc>>8).to_u8())
+    stack_in(mut r,mut bus,r.pc.to_u8())
+    let vector: u16 = if nmi || take_edge(mut bus) { 0xfffa } else { 0xfffe }
+    stack_in(mut r,mut bus,if software { r.p | 48 } else { r.p & 239 })
+    r.p |= 4
+    let low = rd(mut bus,vector)
+    r.pc = word(low,rd(mut bus,vector+1))
+}
+
+fn flag(mut r: Registers, mask: u8, on: bool) {
+    if on { r.p |= mask } else { r.p &= ~mask }
+}
+
+fn nz(mut r: Registers, v: u8) {
+    r.p = (r.p & 0x7d) | (v & 128) | if v == 0 { 2 } else { 0 }
+}
+
+@overflow(wrap)
+fn compare(mut r: Registers, left: u8, right: u8) {
+    flag(mut r,1,left>=right)
+    nz(mut r,left-right)
+}
+
+@overflow(wrap)
+fn add(mut r: Registers, v: u8) {
+    let sum = r.a.to_u16()+v.to_u16()+(r.p & 1).to_u16()
+    let low = sum.to_u8()
+    flag(mut r,64,((low ^ r.a) & (low ^ v) & 128) != 0)
+    flag(mut r,1,sum >= 256)
+    r.a = low
+    nz(mut r,low)
+}
+
+// Addressing by low nibble within each opcode row. I=implied, A=accumulator,
+// #=immediate, z/x/y=zero page, a/b/c=absolute, i/j=indirect X/Y.
+// Control flow, stack and relative instructions dispatch separately.
+const MODES: str = "IiIizzzzI#A#aaaa" // rows below are folded in mode_for
+
+fn mode_for(op: u8) -> u8 {
+    let row = match op>>4 {
+        0 | 2 | 4 | 6 => MODES,
+        1 | 3 | 5 | 7 => "IjIjxxxxIcIcbbbb",
+        8 | 10 => "#i#izzzzI#I#aaaa",
+        9 | 11 => "IjIjxxyyIcIcbbcc",
+        12 | 14 => "#i#izzzzI#I#aaaa",
+        _ => "IjIjxxxxIcIcbbbb",
+    }
+    row.byte((op & 15).to_u64())
+}
+
+@overflow(wrap)
+fn relative(mut r: Registers, mut bus: Bus, op: u8) {
+    let offset = next_byte(mut r,mut bus)
+    let mask: u8 = match op>>6 { 0 => 128, 1 => 64, 2 => 1, _ => 2 }
+    if (r.p & mask != 0) == (op & 32 != 0) {
+        let start = r.pc
+        let _ = rd(mut bus,start)
+        r.pc = start + offset.to_i8().to_i16().to_u16()
+        if (r.pc ^ start) & 0xff00 != 0 {
+            let _ = rd(mut bus,(start & 0xff00) | (r.pc & 255))
+        }
+    }
+}
+
+@overflow(wrap)
+fn shift_value(mut r: Registers, kind: u8, data: u8) -> u8 {
+    let carry = r.p & 1
+    let result = data
+    match kind {
+        0 | 1 => {
+            flag(mut r,1,data & 128 != 0)
+            result = (data<<1) | if kind == 1 { carry } else { 0 }
+        }
+        2 | 3 => {
+            flag(mut r,1,data & 1 != 0)
+            result = (data>>1) | if kind == 3 { carry<<7 } else { 0 }
+        }
+        6 => { result -= 1 }
+        _ => { result += 1 }
+    }
+    nz(mut r,result)
+    result
+}
+
+@overflow(wrap)
+fn instruction(mut r: Registers, mut bus: Bus) -> u8 {
+    let op = next_byte(mut r,mut bus)
+    if op & 31 == 16 { relative(mut r,mut bus,op); return op }
+    match op {
+        0 => { interrupt(mut r,mut bus,false,true); return op }
+        0x20 => {
+            let lo = next_byte(mut r,mut bus)
+            let _ = rd(mut bus,256+r.s.to_u16())
+            stack_in(mut r,mut bus,(r.pc>>8).to_u8())
+            stack_in(mut r,mut bus,r.pc.to_u8())
+            r.pc = word(lo,rd(mut bus,r.pc))
+            return op
+        }
+        0x4c => { r.pc = operand16(mut r,mut bus); return op }
+        0x6c => {
+            let ptr = operand16(mut r,mut bus)
+            let lo = rd(mut bus,ptr)
+            r.pc = word(lo,rd(mut bus,(ptr & 0xff00) | ((ptr+1) & 255)))
+            return op
+        }
+        0x40 | 0x60 => {
+            let _ = rd(mut bus,r.pc)
+            let _ = rd(mut bus,256+r.s.to_u16())
+            if op == 0x40 { r.p = (stack_out(mut r,mut bus) | 32) & 239 }
+            let lo = stack_out(mut r,mut bus)
+            r.pc = word(lo,stack_out(mut r,mut bus))
+            if op == 0x60 { let _ = next_byte(mut r,mut bus) }
+            return op
+        }
+        _ => ()
+    }
+    let kind = op >> 5
+    let mode = mode_for(op)
+    if mode == 'I' || mode == 'A' {
+        let _ = rd(mut bus,r.pc)
+        match op {
+            0x08 | 0x48 => { stack_in(mut r,mut bus,if op == 8 { r.p | 48 } else { r.a }) }
+            0x28 | 0x68 => {
+                let _ = rd(mut bus,256+r.s.to_u16())
+                let pulled = stack_out(mut r,mut bus)
+                if op == 0x28 { r.p = (pulled & 239) | 32 } else { r.a = pulled; nz(mut r,pulled) }
+            }
+            0x0a|0x2a|0x4a|0x6a => { r.a = shift_value(mut r,kind,r.a) }
+            0x18|0x38 => flag(mut r,1,op==0x38),
+            0x58|0x78 => flag(mut r,4,op==0x78),
+            0xd8|0xf8 => flag(mut r,8,op==0xf8),
+            0xb8 => { r.p &= 191 }
+            0x88 => { r.y -= 1; nz(mut r,r.y) }
+            0xc8 => { r.y += 1; nz(mut r,r.y) }
+            0xca => { r.x -= 1; nz(mut r,r.x) }
+            0xe8 => { r.x += 1; nz(mut r,r.x) }
+            0x8a => { r.a = r.x; nz(mut r,r.a) }
+            0x98 => { r.a = r.y; nz(mut r,r.a) }
+            0xaa => { r.x = r.a; nz(mut r,r.x) }
+            0xba => { r.x = r.s; nz(mut r,r.x) }
+            0xa8 => { r.y = r.a; nz(mut r,r.y) }
+            0x9a => { r.s = r.x }
+            0x02|0x12|0x22|0x32|0x42|0x52|0x62|0x72|0x92|0xb2|0xd2|0xf2 => {
+                r.halt = true
+                let _ = rd(mut bus,65535)
+                let _ = rd(mut bus,65534)
+                let _ = rd(mut bus,65534)
+                for _ in 0..6 { let _ = rd(mut bus,65535) }
+            }
+            _ => ()
+        }
+        return op
+    }
+    let store = kind == 4 && mode != '#'
+    let modify = kind != 4 && kind != 5 && (op & 2) != 0 && mode != '#'
+    let addr: u16 = 0
+    let base: u16 = 0
+    if mode == '#' {
+        addr = r.pc
+        r.pc += 1
+    } else if mode == 'z' || mode == 'x' || mode == 'y' {
+        let z = next_byte(mut r,mut bus)
+        addr = z.to_u16()
+        if mode != 'z' {
+            let _ = rd(mut bus,addr)
+            addr = (z + if mode == 'x' { r.x } else { r.y }).to_u16()
+        }
+    } else {
+        if mode == 'i' || mode == 'j' {
+            let index = next_byte(mut r,mut bus)
+            if mode == 'i' { let _ = rd(mut bus,index.to_u16()); index += r.x }
+            let lo = rd(mut bus,index.to_u16())
+            base = word(lo,rd(mut bus,(index+1).to_u16()))
+        } else {
+            base = operand16(mut r,mut bus)
+        }
+        addr = base
+        if mode == 'b' || mode == 'c' || mode == 'j' {
+            addr += if mode == 'b' { r.x.to_u16() } else { r.y.to_u16() }
+            if store || modify || (base ^ addr) & 0xff00 != 0 {
+                let _ = rd(mut bus,(base & 0xff00) | (addr & 255))
+            }
+        }
+    }
+    if store {
+        let value = match op & 3 { 0 => r.y, 1 => r.a, 2 => r.x, _ => r.a & r.x }
+        if op == 0x93 || op == 0x9b || op >= 0x9c && op != 0x9d {
+            if op == 0x9b { r.s = value }
+            value &= (base>>8).to_u8()+1
+            if (base ^ addr) & 0xff00 != 0 { addr = word(addr.to_u8(),value) }
+        }
+        wr(mut bus,addr,value)
+        return op
+    }
+    let v = rd(mut bus,addr)
+    if modify {
+        wr(mut bus,addr,v)
+        v = shift_value(mut r,kind,v)
+        wr(mut bus,addr,v)
+        if op & 1 == 0 { return op }
+    }
+    match op {
+        0x24|0x2c => { r.p = (r.p & 63) | (v & 192); flag(mut r,2,r.a & v == 0) }
+        0xa0|0xa4|0xac|0xb4|0xbc => { r.y=v; nz(mut r,v) }
+        0xa2|0xa6|0xae|0xb6|0xbe => { r.x=v; nz(mut r,v) }
+        0xc0|0xc4|0xcc => compare(mut r,r.y,v),
+        0xe0|0xe4|0xec => compare(mut r,r.x,v),
+        0x0b|0x2b => { r.a &= v; nz(mut r,r.a); flag(mut r,1,r.a & 128 != 0) }
+        0x4b => { r.a = shift_value(mut r,2,r.a & v) }
+        0x6b => {
+            r.a = shift_value(mut r,3,r.a & v)
+            flag(mut r,1,r.a & 64 != 0)
+            flag(mut r,64,(r.a ^ (r.a<<1)) & 64 != 0)
+        }
+        0x8b => { r.a = (r.a | 238) & r.x & v; nz(mut r,r.a) }
+        0xcb => { let t = r.a & r.x; compare(mut r,t,v); r.x=t-v }
+        0xeb => add(mut r,~v),
+        _ => {
+            if op & 1 == 0 { return op }
+            match kind {
+                0 => { r.a |= v; nz(mut r,r.a) }
+                1 => { r.a &= v; nz(mut r,r.a) }
+                2 => { r.a ^= v; nz(mut r,r.a) }
+                3 => add(mut r,v),
+                5 => {
+                    if op == 0xab { v &= r.a | 238 }
+                    if op == 0xbb { v &= r.s; r.s = v }
+                    r.a = v
+                    if op & 2 != 0 { r.x = v }
+                    nz(mut r,v)
+                }
+                6 => compare(mut r,r.a,v),
+                7 => add(mut r,~v),
+                _ => ()
+            }
+        }
+    }
+    op
+}

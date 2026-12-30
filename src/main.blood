@@ -12,6 +12,21 @@ pub fn main() fails { std.sys.IoError } {
         let bytes = std.sys.Fs.read(args[1])?
         let data = unpack(move bytes) ?? return fatal("invalid or unsupported ZIP")
         let board = cartridge(data) ?? return fatal("invalid header, unsupported mapper or truncated data")
+        if args[0] == "trace" {
+            let c = power(move board)
+            if args.len() < 4 { return fatal("trace ROM decimal_pc count") }
+            let pc = std.num.parse_u64(args[2]) ?? 65536
+            let count = std.num.parse_u64(args[3]) ?? 0
+            if pc>65535 || count==0 || count>1000000 { return fatal("invalid trace limits") }
+            c.cpu.pc = pc.to_u16()
+            for _ in 0u64..count {
+                let r=c.cpu
+                std.sys.Stdio.write_out("${r.pc} ${peek(c.bus,r.pc)} ${r.a} ${r.x} ${r.y} ${r.p} ${r.s} ${c.bus.cycles}\n")?
+                advance(mut c)
+            }
+            return
+        }
+        if args[0] != "info" { return fatal("unknown command") }
         std.sys.Stdio.write_out("{\"mapper\":${board.id},\"battery\":${board.battery},\"prg\":${board.prg.len()},\"chr\":${board.chr.len()}}\n")?
     }
 }
