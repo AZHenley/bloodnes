@@ -38,3 +38,18 @@ test "MMC3 invert puts selected PRG at C000 and fixed page at 8000" {
     switch_bank(mut b,32769,5,2)
     assert program(b,0x8000)==6 && program(b,0xC000)==5
 }
+
+test "old copier signatures cannot turn UxROM into GxROM" {
+    let raw=board_fixture(2)
+    for i in 0u64..9 { raw[7+i]="DiskDude!".byte(i) }
+    let old=cartridge(raw) ?? return assert false
+    assert old.id==2
+    raw[7]=64
+    let modern=cartridge(raw) ?? return assert false
+    assert modern.id==66
+    raw[7]=72
+    raw[8]=0
+    raw[9]=0
+    let nes2=cartridge(raw) ?? return assert false
+    assert nes2.id==66
+}
