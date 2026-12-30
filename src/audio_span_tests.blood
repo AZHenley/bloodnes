@@ -1,0 +1,66 @@
+namespace bloodnes
+
+fn audio_bytes(a: Synth) -> Vec<u8> {
+    let bytes=std.bytes.Bytes.new()
+    pack_Synth(mut bytes,a)
+    bytes.into_vec()
+}
+
+test "all span widths match single clocks across timer reloads and noise taps" {
+    for first in [1u64,2u64] {
+        for n in 1u16..428 {
+            let fast=Synth {pcm:[], seq:0, linear:1, lfsr:0x6e31}
+            fast.voices[0].period=n%9
+            fast.voices[1].period=n%127
+            fast.voices[1].divider=n%33
+            fast.voices[2].length=5
+            fast.voices[2].period=n%41
+            fast.voices[2].divider=n/3
+            fast.voices[3].period=(n & 15) | ((n & 16)<<3)
+            fast.voices[3].divider=n%13
+            let slow=fast.clone()
+            audio_span(mut fast,first,n)
+            for i in 0u64..n.to_u64() { audio_tick(mut slow,first+i) }
+            assert audio_bytes(fast)==audio_bytes(slow)
+        }
+    }
+}
+
+test "audio scheduling matches per-cycle IRQ, DMA, register reads and exact samples" {
+    for audible in [true,false] {
+        let board=cartridge(board_fixture(0)) ?? return assert false
+        let fast=power(move board)
+        fast.bus.synth.audible=audible
+        let slow=fast.clone()
+        plan_audio(mut fast.bus)
+        for i in 0u64..180000 {
+            let pos=i%60000
+            if pos<20 || pos==401 || pos==40003 {
+                let addr=if pos<20 { 0x4000u16+pos.to_u16() } else { 0x4015u16 }
+                let value=if pos==401 { 31u8 } else if pos==40003 { 15u8 } else { (i*43+77).to_u8() }
+                wr(mut fast.bus,addr,value)
+                wr(mut slow.bus,addr,value)
+            } else if pos==21 {
+                let mode=if i<60000 { 0u8 } else if i<120000 { 128u8 } else { 64u8 }
+                wr(mut fast.bus,0x4017,mode)
+                wr(mut slow.bus,0x4017,mode)
+            } else if pos==27007 {
+                wr(mut fast.bus,0x4014,2)
+                wr(mut slow.bus,0x4014,2)
+            } else {
+                let addr=if i%997==0 { 0x4015u16 } else { 0u16 }
+                let a=rd(mut fast.bus,addr)
+                let b=rd(mut slow.bus,addr)
+                assert a==b
+            }
+            assert fast.bus.cycles==slow.bus.cycles && fast.bus.sampled==slow.bus.sampled
+            assert fast.bus.synth.request_at==slow.bus.synth.request_at
+            if i%1123==0 || i==179999 {
+                sync_audio(mut fast.bus)
+                assert audio_bytes(fast.bus.synth)==audio_bytes(slow.bus.synth)
+                assert fast.bus.synth.pcm==slow.bus.synth.pcm
+            }
+        }
+        assert (fast.bus.synth.pcm.len()>0)==audible
+    }
+}

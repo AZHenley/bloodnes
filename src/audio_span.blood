@@ -1,0 +1,91 @@
+namespace bloodnes
+
+// The first cycle that can change a CPU-visible flag, request a sample,
+// clock an envelope or emit PCM. Leave that clock to audio_tick, including
+// the ordering of sequencer changes relative to divider reloads.
+fn audio_distance(a: Synth) -> u16 {
+    if a.pending!=0 || a.clear_irq { return 1 }
+    let seq=a.seq
+    let until=if seq<7457 { 7457u16-seq }
+        else if seq<14913 { 14913u16-seq }
+        else if seq<22371 { 22371u16-seq }
+        else if !a.five { if seq<29828 { 29828u16-seq } else { 1u16 } }
+        else if seq<37281 { 37281u16-seq }
+        else { 1u16 }
+    if a.countdown<until { until=a.countdown }
+    if a.audible {
+        let sample=((1789773+47999-a.phase)/48000).to_u16()
+        if sample<until { until=sample }
+    }
+    until
+}
+
+// All clocks in this interval see the same periods and gate conditions.
+// A divider at zero fires on the next clock and reloads its current period.
+@overflow(wrap)
+fn audio_span(mut a: Synth, first: u64, n: u16) {
+    a.seq+=n
+    a.countdown-=n
+    if a.audible { a.phase+=48000*n.to_u32() }
+    let pulses=(n+1-(first & 1).to_u16())>>1
+    for i in 0u64..3 {
+        let clocks=if i<2 { pulses } else { n }
+        let left=a.voices[i].divider
+        if clocks<=left { a.voices[i].divider=left-clocks }
+        else {
+            let period=a.voices[i].period
+            let after=clocks-left-1
+            let extra=after/(period+1)
+            a.voices[i].divider=period-(after-extra*(period+1))
+            if i<2 || (a.linear!=0 && a.voices[2].length!=0 && period>1) {
+                let mask=if i<2 { 7u8 } else { 31u8 }
+                a.voices[i].phase=(a.voices[i].phase+1+extra.to_u8()) & mask
+            }
+        }
+    }
+    let clocks=n
+    let left=a.voices[3].divider
+    if clocks>left {
+        let setting=a.voices[3].period
+        let period=NOISE[(setting & 15).to_u64()]
+        let tap:u16=if setting & 128 != 0 { 6 } else { 1 }
+        let shift=a.lfsr
+        while clocks>left {
+            clocks-=left+1
+            left=period-1
+            shift=(shift>>1) | (((shift ^ (shift>>tap)) & 1)<<14)
+        }
+        a.lfsr=shift
+    }
+    a.voices[3].divider=left-clocks
+}
+
+fn plan_audio(mut b: Bus) {
+    b.audio_at=b.cycles
+    b.audio_due=b.cycles+audio_distance(b.synth).to_u64()
+}
+
+// Flush an incomplete interval before interacting with the APU or
+// returning a frame to the caller. The existing deadline is still valid
+// unless a register access changes it.
+fn sync_audio(mut b: Bus) {
+    if b.audio_due!=0 && b.audio_at!=b.cycles {
+        audio_span(mut b.synth,b.audio_at+1,(b.cycles-b.audio_at).to_u16())
+        b.audio_at=b.cycles
+    }
+}
+
+fn audio_event(mut b: Bus) {
+    if b.audio_due==0 { audio_tick(mut b.synth,b.cycles); return }
+    let n=b.cycles-b.audio_at-1
+    if n!=0 { audio_span(mut b.synth,b.audio_at+1,n.to_u16()) }
+    audio_tick(mut b.synth,b.cycles)
+    plan_audio(mut b)
+}
+
+fn read_status(mut b: Bus) -> u8 {
+    sync_audio(mut b)
+    let value=status(mut b.synth)
+    if b.audio_due!=0 { plan_audio(mut b) }
+    value
+}

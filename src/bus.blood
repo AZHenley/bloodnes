@@ -23,6 +23,9 @@ struct Bus {
     // accesses to video memory or changes to cartridge mapping.
     batch: bool = false
     queued: u16 = 0
+    // Absolute audio deadlines exist only within frame().
+    audio_at: u64 = 0
+    audio_due: u64 = 0
 }
 
 fn take_edge(mut b: Bus) -> bool {
@@ -41,7 +44,7 @@ fn finish(mut b: Bus) {
         }
         b.polling = b.strobe
     }
-    audio_tick(mut b.synth,b.cycles)
+    if b.cycles>=b.audio_due { audio_event(mut b) }
 }
 
 fn sample_interrupts(mut b: Bus) {
@@ -166,7 +169,7 @@ fn rd(mut b: Bus, a: u16) -> u8 {
         if a==0x4015 {
             clock_bus(mut b)
             b.resume_cycle=b.cycles
-            return (prior & 32) | status(mut b.synth)
+            return (prior & 32) | read_status(mut b)
         }
         b.resume_cycle=b.cycles+1
     }
@@ -205,7 +208,7 @@ fn dma_read(mut b: Bus, held: u16, address: u16) -> u8 {
     if reg==0x4015 {
         // Status drives only the internal data bus. A simultaneous
         // external sample fetch cannot supply its floating fifth bit.
-        return (internal & 32) | status(mut b.synth)
+        return (internal & 32) | read_status(mut b)
     }
     if reg==0x4016 || reg==0x4017 {
         if reg==held { return data }
@@ -234,6 +237,8 @@ fn transfer(mut b: Bus, held: u16) {
         clock_bus(mut b)
         if fetch {
             let value=dma_read(mut b,held,b.synth.location)
+            // Completion checks the current DMC countdown for a cancelled reload.
+            sync_audio(mut b)
             complete_sample(mut b.synth,value,b.cycles)
             delay=0
         } else if get && !initial && index<256 {
@@ -269,7 +274,7 @@ fn read_port(mut b: Bus, a: u16) -> u8 {
         let bit = if b.polling { b.pads[port] & 1 } else { b.serial[port] & 1 }
         if !b.polling { b.serial[port] = 128 | (b.serial[port] >> 1) }
         b.latch = (b.latch & 224) | bit
-    } else if a == 0x4015 { return (b.latch & 32) | status(mut b.synth) }
+    } else if a == 0x4015 { return (b.latch & 32) | read_status(mut b) }
     else {
         b.latch = peek(b,a)
         if b.board.id==5 && (a==0x5204 || a==0xfffa || a==0xfffb) {
@@ -332,7 +337,11 @@ fn wr(mut b: Bus, a: u16, value: u8) {
     // and an IRQ during DMA is sampled by the following instruction.
     else if a==0x4014 { b.dma=value.to_u16() }
     else if a == 0x4016 { b.strobe = (value & 1) != 0 }
-    else if a<=0x4017 { sound_write(mut b.synth,a,value,b.cycles) }
+    else if a<=0x4017 {
+        sync_audio(mut b)
+        sound_write(mut b.synth,a,value,b.cycles)
+        if b.audio_due!=0 { plan_audio(mut b) }
+    }
 }
 
 struct Console {
@@ -368,8 +377,12 @@ fn frame(mut c: Console) {
     // patterns mid-fetch. Keep these and instruction stepping on dots.
     let id=c.bus.board.id
     c.bus.batch=id!=5 && id!=9 && id!=10
+    plan_audio(mut c.bus)
     while at==c.bus.video.frames { advance(mut c) }
     sync_video(mut c.bus)
+    sync_audio(mut c.bus)
+    c.bus.audio_due=0
+    c.bus.audio_at=0
     c.bus.batch=false
 }
 
