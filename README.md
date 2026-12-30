@@ -218,6 +218,26 @@ For deeper testing, use game-specific progress checks, record successful
 paths and fork new searches from checkpoints. Run fixed movies again
 after changes. Rerunning the search can choose a different path.
 
+## Check a cartridge library for changes
+
+Run a fixed input sequence before and after changing the emulator. These
+commands use two video checkpoints and record final RAM and PC. Each
+report uses SHA-256 keys so it can stay independent of local filenames.
+
+```sh
+python3 tests/cartridges.py "$GAMES" --frames 240 --start --output .cache/before.json
+python3 tests/cartridges.py "$GAMES" --frames 240 --start --compare .cache/before.json \
+  --output .cache/after.json --differences .cache/changes.json
+```
+
+The changes file contains only differing fields, each with a pair of
+old and new values. The video values are lists of image checksums in
+checkpoint order. An empty object means all reports matched. The default
+comparison fails on lost runs, missing files and execution errors.
+Add `--exact` to fail on any difference. Use that mode for performance
+work. For timing changes, review the affected games and compare against
+independent evidence before accepting a new baseline.
+
 ## Headless performance comparison
 
 `bin/bloodnes bench GAME.nes inputs.bin` runs one frame per pair of
