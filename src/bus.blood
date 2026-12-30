@@ -83,7 +83,8 @@ fn poll_background(mut b: Bus, d: u16) {
 fn clock_bus(mut b: Bus) {
     let d=b.video.dot
     let line=b.video.line
-    if b.batch && line<240 && d>=1 && d<=254 && b.video.pending_mask==0 {
+    let delayed=b.video.pending_mask!=0 || b.video.port!=0
+    if b.batch && line<240 && d>=1 && d<=254 && !delayed {
         if b.board.mmc3 && b.video.mask & 24 != 0 { poll_background(mut b,d) }
         else { sample_interrupts(mut b) }
         b.queued+=3
@@ -92,16 +93,16 @@ fn clock_bus(mut b: Bus) {
         return
     }
     sync_video(mut b)
-    if b.video.pending_mask!=0 {
+    if delayed {
         dot(mut b.video,mut b.board)
         sample_interrupts(mut b)
-        dot(mut b.video,mut b.board)
-        apply_render_mask(mut b.video,b.video.pending_mask)
+        let pending=b.video.port
+        b.video.port=0
+        port_dots(mut b.video,mut b.board,pending,b.video.pending_mask)
         b.video.pending_mask=0
-        dot(mut b.video,mut b.board)
     } else if line<240 && d>=1 && d<=253 {
         for i in 0u16..3 {
-            visible_dot(mut b.video,mut b.board)
+            visible_dot(mut b.video,mut b.board,NO_LATCH)
             if i==0 { sample_interrupts(mut b) }
             b.video.ticks+=1
             b.video.dot+=1
@@ -288,6 +289,8 @@ fn wr(mut b: Bus, a: u16, value: u8) {
         sample_interrupts(mut b)
         // Changes to rendering propagate four dots after the CPU
         // write. Preserve the previous transition across an RMW pair.
+        let port=b.video.port
+        b.video.port=0
         let mask=b.video.mask
         let pending=b.video.pending_mask
         b.video.pending_mask=0
@@ -297,9 +300,7 @@ fn wr(mut b: Bus, a: u16, value: u8) {
             b.video.pending_mask=256+value.to_u16()
             b.video.mask=mask
         }
-        dot(mut b.video,mut b.board)
-        if pending!=0 { apply_render_mask(mut b.video,pending) }
-        dot(mut b.video,mut b.board)
+        port_dots(mut b.video,mut b.board,port,pending)
         finish(mut b)
         b.latch=value
         return
@@ -373,6 +374,7 @@ fn reset_button(mut c: Console) {
         c.bus.board.latch=0
         mmc5_banks(mut c.bus.board)
     }
+    c.bus.video.port=0
     c.bus.video.pending_mask=0
     c.bus.video.mask=0
     c.bus.video.control=0

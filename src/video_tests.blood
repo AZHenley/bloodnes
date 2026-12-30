@@ -61,7 +61,7 @@ test "packed pixels match independent bitplanes for every color pair" {
                 p.pixels=0
                 p.v=0
                 p.quad=q
-                tile_cycle(mut p,mut b)
+                shift_background(mut p,mut b,true,NO_LATCH)
                 for j in 0u8..8 {
                     let ink=(((h>>j) & 1)*2 + ((a>>j) & 1)).to_u8()
                     let color=if ink==0 { 0 } else { ink | (q<<2) }
@@ -264,10 +264,10 @@ test "background serial input is replaced on tile reload" {
     let b=cartridge(board_fixture(0)) ?? return assert false
     let p=display()
     p.dot=1
-    tile_cycle(mut p,mut b)
+    shift_background(mut p,mut b,true,NO_LATCH)
     assert p.pixels==2
     p.dot=8
-    tile_cycle(mut p,mut b)
+    shift_background(mut p,mut b,true,NO_LATCH)
     assert p.pixels & 0xffffffff==0
 }
 
@@ -403,4 +403,37 @@ test "deferred tile fetches preserve mapper clocks before and after CPU interrup
             }
         }
     }
+}
+
+test "a delayed PPUADDR reload keeps the preceding name address low byte across a save" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.video.mask=8
+    c.bus.video.dot=13
+    c.bus.video.second=true
+    c.bus.video.v=0x2040
+    c.bus.video.t=0x2300
+    c.bus.video.names[0x041]=1
+    c.bus.video.names[0x312]=2
+    c.bus.video.names[0x341]=3
+    wr(mut c.bus,0x2006,0x12)
+    assert c.bus.video.dot==16 && c.bus.video.v==0x2040
+    let snap=freeze(c)
+    clock_bus(mut c.bus)
+    assert c.bus.video.dot==19 && c.bus.video.v==0x2312
+    assert c.bus.video.tile==3 && c.bus.video.port==0
+    let expected=freeze(c)
+    assert thaw(mut c,snap)
+    clock_bus(mut c.bus)
+    assert freeze(c)==expected
+}
+
+test "latched attribute and pattern addresses preserve all six upper pins" {
+    let p=display()
+    p.v=0x5c70
+    p.tile=0xb4
+    p.control=16
+    assert fetch_address(background_bus(p,4),0x23)==0x2f23
+    assert fetch_address(background_bus(p,6),0xce)==0x1bce
+    assert fetch_address(background_bus(p,8),NO_LATCH)==0x1b4d
 }

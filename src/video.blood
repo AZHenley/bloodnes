@@ -42,6 +42,17 @@ struct Video {
     patterns: [u32;8] = [0,0,0,0,0,0,0,0]
     halted: bool = false
     pending_mask: u16 = 0
+    port: u8 = 0
+}
+
+// CPU-cycle events. The video address reload follows the second
+// PPUADDR write. A normal fetch uses its own low byte unless a CPU
+// access overlaps the two halves of the fetch.
+const RELOAD_V:u8=1
+const NO_LATCH:u16=256
+
+fn rendering(p: Video) -> bool {
+    (p.line<240 || p.line==261) && p.mask & 24 != 0
 }
 
 fn display() -> Video {
@@ -299,8 +310,11 @@ fn video_write(mut p: Video, mut b: Board, reg: u16, v: u8) {
         6 => {
             if p.second {
                 p.t=(p.t & 0x7f00) | x
-                p.v=p.t
-                address_line(mut b,p.v,p.ticks)
+                if rendering(p) { p.port |= RELOAD_V }
+                else {
+                    p.v=p.t
+                    address_line(mut b,p.v,p.ticks)
+                }
             } else { p.t=(p.t & 255) | ((x & 63)<<8) }
             p.second = !p.second
         }
@@ -330,8 +344,16 @@ fn spread(bits: u8) -> u32 {
     (v | (v<<3)) & 0x11111111
 }
 
-fn attribute(p: Video, b: Board, v: u16) -> u8 {
-    let q=0x3c0 | (v & 3072) | ((v>>4) & 56) | ((v>>2) & 7)
+fn attribute_address(v: u16) -> u16 {
+    0x23c0 | (v & 3072) | ((v>>4) & 56) | ((v>>2) & 7)
+}
+
+fn fetch_address(a: u16, low: u16) -> u16 {
+    if low==NO_LATCH { a } else { (a & 0xff00) | low }
+}
+
+fn attribute(p: Video, b: Board, v: u16, low: u16) -> u8 {
+    let q=fetch_address(attribute_address(v),low)
     let shift=((v>>4) & 4) | (v & 2)
     (name_read(p,b,q)>>shift.to_u8()) & 3
 }
@@ -348,12 +370,8 @@ fn tile_bits(low: u8, high: u8, quad: u8) -> u64 {
 }
 
 // Two tile fetches stay in flight. The top eight bits are the current tile.
-fn tile_cycle(mut p: Video, mut b: Board) {
-    shift_background(mut p,mut b,true)
-}
-
 @overflow(wrap)
-fn shift_background(mut p: Video, mut b: Board, signal: bool) {
+fn shift_background(mut p: Video, mut b: Board, signal: bool, latch: u16) {
     // The two pattern registers have different serial inputs. A tile
     // load normally replaces these bits before they become visible.
     p.pixels=(p.pixels<<4) | 2
@@ -361,17 +379,17 @@ fn shift_background(mut p: Video, mut b: Board, signal: bool) {
     let v=p.v
     if phase==1 && signal { address_line(mut b,0,p.ticks) }
     else if phase==2 {
-        p.tile=name_read(p,b,v)
+        p.tile=name_read(p,b,fetch_address(v,latch))
         if b.id==5 { p.extended=p.names[2048+(v & 1023).to_u64()] }
     }
     else if phase==4 {
-        p.quad=if b.id==5 && b.m5.ex_mode==1 { p.extended>>6 } else { attribute(p,b,v) }
+        p.quad=if b.id==5 && b.m5.ex_mode==1 { p.extended>>6 } else { attribute(p,b,v,latch) }
     } else if phase==5 && signal { address_line(mut b,(p.control.to_u16() & 16)<<8,p.ticks) }
     else if phase==6 || phase==0 {
-        let a=bg_address(p)
+        let a=fetch_address(bg_address(p) | (if phase==6 { 0 } else { 8 }),latch)
         if phase==6 { p.low=bg_pattern(p,mut b,a) }
         else {
-            let high=bg_pattern(p,mut b,a+8)
+            let high=bg_pattern(p,mut b,a)
             p.pixels=(p.pixels & 0xffffffff00000000) | tile_bits(p.low,high,p.quad)
             across(mut p)
         }
@@ -520,23 +538,27 @@ fn paint(mut p: Video) {
     p.frame[(p.line.to_u64()<<8)+x.to_u64()]=color
 }
 
-fn visible_dot(mut p: Video, mut b: Board) {
+fn visible_dot(mut p: Video, mut b: Board, latch: u16) {
     if p.dot==1 && b.id==5 { mmc5_line(mut b,p) }
     paint(mut p)
     if p.mask & 24 != 0 {
-        tile_cycle(mut p,mut b)
+        shift_background(mut p,mut b,true,latch)
         if p.dot>=66 && p.dot & 1 == 0 { evaluate(mut p) }
     }
 }
 
-@overflow(wrap)
 fn dot(mut p: Video, mut b: Board) {
+    dot_latched(mut p,mut b,NO_LATCH)
+}
+
+@overflow(wrap)
+fn dot_latched(mut p: Video, mut b: Board, latch: u16) {
     let d=p.dot
     let pre=p.line==261
     let visible=p.line<240
     let on=p.mask & 24 != 0
     if visible && d>0 && d<=256 {
-        visible_dot(mut p,mut b)
+        visible_dot(mut p,mut b,latch)
         if on && d==256 && !p.frozen { down(mut p) }
     } else if visible || pre {
         if pre && d==1 {
@@ -565,7 +587,7 @@ fn dot(mut p: Video, mut b: Board) {
         }
         if on {
             if d>0 && d<=256 || d>=321 && d<=336 {
-                tile_cycle(mut p,mut b)
+                shift_background(mut p,mut b,true,latch)
                 if d==256 { down(mut p) }
             } else if d>=257 && d<=320 {
                 // The final sprite read releases OAMADDR before a
@@ -618,7 +640,7 @@ fn draw_span(mut p: Video, mut b: Board, length: u16) {
         } else {
             // The bus already delivered any A12 edge for this dot.
             paint(mut p)
-            shift_background(mut p,mut b,false)
+            shift_background(mut p,mut b,false,NO_LATCH)
             if p.dot>=66 && p.dot & 1 == 0 { evaluate(mut p) }
             p.ticks+=1
             p.dot+=1
@@ -647,7 +669,7 @@ fn draw_tile(mut p: Video, b: Board) {
     }
     let v=p.v
     p.tile=name_read(p,b,v)
-    p.quad=attribute(p,b,v)
+    p.quad=attribute(p,b,v,NO_LATCH)
     let addr=pattern(b,bg_address(p))
     p.low=b.chr[addr]
     p.pixels=(p.pixels<<32) | tile_bits(p.low,b.chr[addr+8],p.quad)
@@ -671,4 +693,29 @@ fn start_patterns(mut p: Video) {
 fn clear_objects(mut p: Video) {
     let row=p.objects.items.slice_mut(0,256)
     for i in 0u64..256 { row[i]=0 }
+}
+
+// Address driven by a two-dot background fetch, indexed by data dot.
+fn background_bus(p: Video, d: u16) -> u16 {
+    match d & 7 {
+        2 => 0x2000 | (p.v & 4095),
+        4 => attribute_address(p.v),
+        6 => bg_address(p),
+        _ => bg_address(p) | 8,
+    }
+}
+
+fn port_dots(mut p: Video, mut b: Board, pending: u8, mask: u16) {
+    dot(mut p,mut b)
+    if mask!=0 { apply_render_mask(mut p,mask) }
+    let latch=NO_LATCH
+    if pending & RELOAD_V != 0 {
+        // A data dot sees the old latched low byte and the new high
+        // address pins. The following fetch gets a complete new address.
+        if rendering(p) && p.dot & 1 == 0 {
+            latch=background_bus(p,p.dot) & 255
+        }
+        p.v=p.t
+    }
+    dot_latched(mut p,mut b,latch)
 }

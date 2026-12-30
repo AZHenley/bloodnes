@@ -42,7 +42,7 @@ def rejection(rom):
         snap = nes.export_state()
         assert snap.startswith(b'BNS2')
         # Earlier schemas ended before the mat shift register or OAM cursor.
-        for version, n in [('6323733f',39), ('ab4a174d',37), ('13a87339',35)]:
+        for version, n in [('6323733f',40), ('ab4a174d',38), ('13a87339',36), ('5dc4142b',1)]:
             old = checked(snap[:4] + bytes.fromhex(version) + snap[8:-(4+n)])
             nes.import_state(old)
             assert nes.export_state() == snap
