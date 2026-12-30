@@ -14,7 +14,7 @@ import subprocess
 from diagnostics import library
 
 
-def check(row):
+def check(row,frames):
     rom = args.root / row['path']
     if not rom.resolve().is_relative_to(args.root.resolve()):
         raise ValueError('catalog path escapes root')
@@ -22,11 +22,11 @@ def check(row):
         raise ValueError('checksum mismatch')
     address = row['result_address']
     if address:
-        query = dict(op='run', moves=[[args.frames,0,0]], watch=[int(address)])
+        query = dict(op='run', moves=[[frames,0,0]], watch=[int(address)])
         command = ['bin/bloodnes','serve',rom]
         stdin = json.dumps(query)+'\n'
     else:
-        command = ['bin/bloodnes','test',rom,str(args.frames)]
+        command = ['bin/bloodnes','test',rom,str(frames)]
         stdin = None
     proc = subprocess.run(command,input=stdin,capture_output=True,text=True,timeout=30)
     if proc.returncode:
@@ -46,7 +46,9 @@ def check(row):
 
 def evaluate(row):
     try:
-        result,value = check(row)
+        result,value = check(row,args.frames)
+        if result=='PENDING' and args.retry_frames>args.frames:
+            result,value = check(row,args.retry_frames)
     except (OSError,ValueError,KeyError,RuntimeError,subprocess.SubprocessError) as exc:
         result,value = 'ERROR',str(exc)
     return row['path'],dict(status=result,value=value,sha256=row['sha256'])
@@ -57,10 +59,14 @@ if __name__=='__main__':
     parser.add_argument('--root',type=Path,default=library())
     parser.add_argument('--jobs',type=int,default=6)
     parser.add_argument('--frames',type=int,default=300)
+    parser.add_argument('--retry-frames',type=int,default=0,
+                        help='rerun only unfinished singles from power-on with this larger frame budget')
     parser.add_argument('--singles',action='store_true')
     parser.add_argument('--output',type=Path)
     parser.add_argument('--compare',type=Path)
     args=parser.parse_args()
+    if not 1<=args.frames<=3600 or not 0<=args.retry_frames<=3600:
+        parser.error('frame budgets must be 1 to 3600 (0 disables retries)')
     old=json.loads(args.compare.read_text()) if args.compare else {}
     with (args.root/'CATALOG.tsv').open() as stream:
         rows=[r for r in csv.DictReader(stream,delimiter='\t')

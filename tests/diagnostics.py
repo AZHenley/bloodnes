@@ -43,6 +43,13 @@ def fetch(entry):
 
 
 def run(rom):
+    try:
+        return evaluate(rom)
+    except (subprocess.SubprocessError,OSError,ValueError,KeyError) as exc:
+        return 'ERROR',str(rom.relative_to(ROOT)),str(exc)
+
+
+def evaluate(rom):
     name=str(rom.relative_to(ROOT))
     with tempfile.TemporaryDirectory() as td:
         tmp=Path(td)
@@ -71,25 +78,29 @@ def run(rom):
             if not match:
                 return 'UNSCORED',name,label
             return 'SCORE',name,match[1]+'/147'
-        if name.startswith(('sprite_hit','extra/sprite_overflow','extra/vbl_nmi','extra/mmc3_irq',
+        text_only=name.startswith(('extra/cpu_dummy_reads/', 'extra/cpu_timing_test6/',
+                                   'extra/dmc_dma_during_read4/', 'extra/blargg_nes_cpu_test5/'))
+        if text_only or name.startswith(('sprite_hit','extra/sprite_overflow','extra/vbl_nmi','extra/mmc3_irq',
                             'extra/branch_timing','extra/blargg_ppu','extra/blargg_apu')):
-            requests='{"op":"run","moves":[[200,0,0]]}\n{"op":"nametables"}\n'
-            raw=subprocess.check_output(['bin/bloodnes','serve',rom],input=requests,text=True,timeout=15)
+            frames=3200 if text_only else 200
+            requests=json.dumps(dict(op='run',moves=[[frames,0,0]]))+'\n{"op":"nametables"}\n'
+            raw=subprocess.check_output(['bin/bloodnes','serve',rom],input=requests,text=True,timeout=45)
             line,tiles=raw.splitlines()
             if json.loads(line)['jammed']:
                 return 'HALT',name,''
-            text=bytes(json.loads(tiles)[:960])
-            if b'PASSED' in text: return 'PASS',name,'screen'
+            text=bytes(json.loads(tiles)[:960]).upper()
             if b'FAILED' in text: return 'FAIL',name,'screen'
+            if b'PASSED' in text: return 'PASS',name,'screen'
+            if text_only:
+                if name.startswith('extra/blargg_nes_cpu_test5/') and b'ALL TESTS COMPLETE' in text and b'ERRORS' not in text:
+                    return 'PASS',name,'screen'
+                return 'UNSCORED',name,'no explicit verdict'
             code=re.search(rb'\$[0-9A-F]{2}',text)
             if code: return ('PASS' if code[0]==b'$01' else 'FAIL'),name,code[0].decode()
             return 'UNSCORED',name,'no screen signature'
         if 'all_instrs' in name or 'official' in name or 'cpu_interrupts.nes' in name:
             limit=6000
-        try:
-            data=json.loads(subprocess.check_output(['bin/bloodnes','test',rom,str(limit)],timeout=60))
-        except (subprocess.SubprocessError,ValueError) as exc:
-            return 'ERROR',name,str(exc)
+        data=json.loads(subprocess.check_output(['bin/bloodnes','test',rom,str(limit)],timeout=60))
         code=data['result']
         if data['halt']:
             return 'HALT',name,str(data['pc'])
