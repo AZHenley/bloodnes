@@ -1,0 +1,46 @@
+namespace bloodnes
+
+// Approximation of the composite colors as sRGB. Pixel values remain palette
+// indices internally so hardware tests can compare them independently.
+const RGB: [u32;64] = [
+    0x626262,0x001e98,0x220cae,0x480096,0x670063,0x710024,0x661000,0x492500,
+    0x263700,0x044500,0x004a00,0x004826,0x003c68,0,0,0,
+    0xababab,0x0955ec,0x473aff,0x7727e6,0xa21cab,0xb81a5b,0xb4320d,0x934b00,
+    0x656700,0x358100,0x098e00,0x00883e,0x007796,0,0,0,
+    0xffffff,0x53a2ff,0x8980ff,0xbe69ff,0xef5eff,0xff60b5,0xff775c,0xf99615,
+    0xc0b800,0x88d308,0x58e943,0x3ae18f,0x38cfe7,0x474747,0,0,
+    0xffffff,0xb3dbff,0xd1ceff,0xe8c1ff,0xffbaff,0xffbbdc,0xffc7b4,0xffd699,
+    0xede991,0xd6f39b,0xc1f9b1,0xacf7d5,0xadf0fa,0xbababd,0,0,
+]
+
+fn section(mut file: std.bytes.Bytes, tag: str, data: [u8]) {
+    file.push_u32_be(data.len().to_u32())
+    let at=file.len()
+    file.push_str(tag)
+    file.push_bytes(data)
+    let sum=std.hash.crc32(file.view_of()[at..])
+    file.push_u32_be(sum)
+}
+
+fn screenshot(p: Video) -> Vec<u8> {
+    let file=std.bytes.Bytes.new()
+    file.push_u32_be(0x89504e47)
+    file.push_u32_be(0x0d0a1a0a)
+    let header:[u8;13]=[0,0,1,0,0,0,0,240,8,3,0,0,0]
+    section(mut file,"IHDR",header)
+    let colors=std.bytes.Bytes.new()
+    for rgb in RGB {
+        colors.push_byte((rgb>>16).to_u8())
+        colors.push_byte(((rgb>>8)&255).to_u8())
+        colors.push_byte((rgb&255).to_u8())
+    }
+    section(mut file,"PLTE",colors.view_of())
+    let rows=std.bytes.Bytes.with_capacity(61680)
+    for y in 0u64..240 {
+        rows.push_byte(0)
+        rows.push_bytes(p.frame[y*256..y*256+256])
+    }
+    section(mut file,"IDAT",std.compress.deflate.deflate_zlib_level(rows.view_of(),1))
+    section(mut file,"IEND","")
+    file.into_vec()
+}

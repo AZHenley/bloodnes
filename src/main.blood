@@ -21,9 +21,26 @@ pub fn main() fails { std.sys.IoError } {
             c.cpu.pc = pc.to_u16()
             for _ in 0u64..count {
                 let r=c.cpu
-                std.sys.Stdio.write_out("${r.pc} ${peek(c.bus,r.pc)} ${r.a} ${r.x} ${r.y} ${r.p} ${r.s} ${c.bus.cycles}\n")?
+                std.sys.Stdio.write_out("${r.pc} ${peek(c.bus,r.pc)} ${r.a} ${r.x} ${r.y} ${r.p} ${r.s} ${c.bus.cycles} ${c.bus.video.line} ${c.bus.video.dot}\n")?
                 advance(mut c)
             }
+            return
+        }
+        if args[0]=="run" || args[0]=="test" {
+            if args.len()<3 { return fatal("run ROM frames [pixels] [inputs]") }
+            let n=std.num.parse_u64(args[2]) ?? 0
+            if n==0 || n>10000000 { return fatal("invalid frame count") }
+            let c=power(move board)
+            let pads=if args.len()>=5 { std.sys.Fs.read(args[4])? } else { zeros(0) }
+            for i in 0u64..n {
+                if i*2+1<pads.len() { c.bus.pads=[pads[i*2],pads[i*2+1]] } else { c.bus.pads=[0,0] }
+                frame(mut c)
+                if args[0]=="test" && c.bus.board.work[1]==222 && c.bus.board.work[2]==176 && c.bus.board.work[3]==97 && c.bus.board.work[0]<128 { break }
+            }
+            if args.len()>=4 { std.sys.Fs.write(args[3],screenshot(c.bus.video))? }
+            let status=c.bus.board.work
+            let result=if status[1]==222 && status[2]==176 && status[3]==97 { status[0].to_u16() } else { 256u16 }
+            std.sys.Stdio.write_out("{\"frames\":${c.bus.video.frames},\"cycles\":${c.bus.cycles},\"pc\":${c.cpu.pc},\"halt\":${c.cpu.halt},\"video\":${std.hash.crc32(c.bus.video.frame)},\"ram\":${std.hash.crc32(c.bus.memory)},\"result\":$result}\n")?
             return
         }
         if args[0] != "info" { return fatal("unknown command") }

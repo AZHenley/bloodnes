@@ -1,0 +1,32 @@
+namespace bloodnes
+
+test "attribute quadrants, palette aliases and scrolling wrap" {
+    let p=display()
+    for i in 0u16..32 {
+        let expected = if i & 3 == 0 { i & 15 } else { i }
+        assert color_slot(0x3f00+i)==expected.to_u64()
+    }
+    p.v=31
+    across(mut p)
+    assert p.v==1024
+    p.v=0x73a0
+    down(mut p)
+    assert p.v==2048
+}
+
+test "controller latches both ports and reads ones beyond bit eight" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    for v in 0u64..256 {
+        c.bus.pads=[v.to_u8(),255-v.to_u8()]
+        wr(mut c.bus,0x4016,1)
+        wr(mut c.bus,0x4016,0)
+        c.bus.pads=[0,0]
+        for j in 0u8..8 {
+            let bit=(v.to_u8()>>j) & 1
+            assert rd(mut c.bus,0x4016) & 1 == bit
+            assert rd(mut c.bus,0x4017) & 1 == 1-bit
+        }
+        assert rd(mut c.bus,0x4016) & 1 == 1
+    }
+}

@@ -1,6 +1,7 @@
 namespace bloodnes
 
 struct Bus {
+    video: Video
     board: Board
     memory: Vec<u8>
     cycles: u64 = 7
@@ -19,6 +20,10 @@ fn take_edge(mut b: Bus) -> bool {
 }
 
 fn clock_bus(mut b: Bus) {
+    dot(mut b.video,mut b.board)
+    if b.video.nmi { b.edge=true; b.video.nmi=false }
+    dot(mut b.video,mut b.board)
+    dot(mut b.video,mut b.board)
     b.cycles += 1
 }
 
@@ -31,7 +36,10 @@ fn peek(b: Bus, a: u16) -> u8 {
 
 fn rd(mut b: Bus, a: u16) -> u8 {
     clock_bus(mut b)
-    if a == 0x4016 || a == 0x4017 {
+    if a>=8192 && a<16384 {
+        b.latch=video_read(mut b.video,mut b.board,a & 7)
+        if a & 7 == 2 && b.video.line==241 && b.video.dot<=3 { b.video.nmi=false; b.edge=false }
+    } else if a == 0x4016 || a == 0x4017 {
         let port = (a & 1).to_u64()
         let bit = if b.polling { b.pads[port] & 1 } else { b.serial[port] & 1 }
         if !b.polling { b.serial[port] = 128 | (b.serial[port] >> 1) }
@@ -42,11 +50,32 @@ fn rd(mut b: Bus, a: u16) -> u8 {
 }
 
 fn wr(mut b: Bus, a: u16, value: u8) {
+    // PPU register writes reach the video bus on the first dot. CPU
+    // interrupt polling precedes the register change on this cycle.
+    if a>=8192 && a<16384 {
+        dot(mut b.video,mut b.board)
+        if b.video.nmi { b.edge=true; b.video.nmi=false }
+        video_write(mut b.video,mut b.board,a & 7,value)
+        dot(mut b.video,mut b.board)
+        dot(mut b.video,mut b.board)
+        b.cycles+=1
+        b.latch=value
+        return
+    }
     clock_bus(mut b)
     b.latch = value
     if a < 8192 { b.memory[(a & 2047).to_u64()] = value }
     else if a >= 32768 { switch_bank(mut b.board,a,value,b.cycles) }
     else if a >= 24576 && b.board.enabled && !b.board.protected { b.board.work[(a & 8191).to_u64()] = value }
+    else if a==0x4014 {
+        clock_bus(mut b)
+        if b.cycles & 1 != 0 { clock_bus(mut b) }
+        for i in 0u16..256 {
+            let byte=rd(mut b,(value.to_u16()<<8) | i)
+            clock_bus(mut b)
+            video_write(mut b.video,mut b.board,4,byte)
+        }
+    }
     else if a == 0x4016 {
         if b.polling { b.serial = b.pads }
         b.polling = (value & 1) != 0
@@ -60,7 +89,7 @@ struct Console {
 
 fn power(move board: Board) -> Console {
     let start = word(program(board,0xfffc),program(board,0xfffd))
-    Console { cpu: Registers { pc:start },bus:Bus { board, memory:zeros(2048) } }
+    Console { cpu: Registers { pc:start },bus:Bus { board, video:display(), memory:zeros(2048) } }
 }
 
 fn advance(mut c: Console) {
@@ -75,4 +104,9 @@ fn advance(mut c: Console) {
     let op=instruction(mut c.cpu,mut c.bus)
     let sampled = if op==0x58 || op==0x78 || op==0x28 { mask } else { c.cpu.p & 4 }
     c.bus.irq = sampled==0 && c.bus.board.irq
+}
+
+fn frame(mut c: Console) {
+    let at=c.bus.video.frames
+    while at==c.bus.video.frames { advance(mut c) }
 }
