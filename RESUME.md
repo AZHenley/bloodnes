@@ -30,35 +30,57 @@ and CATALOG.tsv. Without an override, it looks for a populated
 
 ## Latest validation scope
 
-The full library run preceded the final CNROM header recovery and BNS2
-mapper check. The final build passed the native, protocol, MCP and synthetic
-state suites. Run `python3 tools/state_codec.py --check`,
-`python3 tests/states.py "$GAMES"` and `python3 tests/explore_checks.py`.
-The prior state format replayed byte-for-byte across processes on all 706
-cartridges. Earlier BNS1 files must be recreated.
+Release build `ff2ae96` passed the following replay and device tests.
+Run them with local copies of the named standalone games.
+
+```sh
+python3 tools/state_codec.py --check
+python3 tests/states.py "$GAMES"
+python3 tests/explore_checks.py
+python3 tests/lightgun.py "$DUCK_HUNT"
+python3 tests/power_pad.py "$ATHLETIC_WORLD" "$DANCE_AEROBICS" "$TRACK_MEET"
+```
+
+All 706 cartridges matched after migration to a second process and replay,
+including the halted cartridge. The Power Pad build reads earlier BNS2
+states. BNS1 files must be recreated. A Zapper agent completed Game A
+round one with 10 hits, testing each aimed shot against an off-screen
+control. Three Power Pad games responded to sensor sequences, confirmed
+by comparing against idle branches and inspecting the resulting screens.
+Native tests exhaust the 4,096 sensor combinations. Mapper 47 currently
+has synthetic coverage only. The available two-game archive contains
+half the payload size of the [documented board](https://nesdir.github.io/407D6FFD_USA.html)
+and declares mapper 4. Do not override it without a verified dump.
 
 The first bot pass explored 618 games, flagged 87 and found one CPU halt.
 The longer review pass cleared 76 flags. One of the 11 remaining cases had
 scrambled graphics. Both chip checksums matched [a CNROM cartridge](https://nesdir.github.io/02CC3973_USA.html).
 Replaying the same 1500 frames after correcting copier header detection
-reached a clear gameplay screen. Recheck the other flags with suitable
-peripherals and verified cartridge dumps. See README for bot commands.
-These are short exploration runs, not automated game completions.
+reached a clear gameplay screen. Replaying all 706 initial movies on
+`46181a8` produced 704 matches, the same halt and just this expected
+change. The short exploration runs cannot establish game completion.
 
-The starting build matched 703 recorded movies, reproduced the halt and
-diverged on two. Isolating the changes implicated cancelled DMC reads
-and delayed reloads. Verify against hardware. The new build measured
-1443.7 and 1320.7 fps on the two scripts before the final header change,
-within 1.3% of the starting build in five alternating trials.
+Use the agent's `--device`, `--start-taps` and `--warmup` options to investigate
+flagged movies. The last 11 flagged games were retested with extra inputs.
+All five light gun and mat games produced responsive, changing screens.
+Longer warmup helped a two-pad bot reach the basketball court. One sports
+game still needed manual menu choices and a two-game archive halted on
+frame 170 when both players pressed Start. The same input also halted
+on the previous build. This is a different case from the single halt
+in the fixed 482-frame smoke test. Preserve the two failures separately.
+
+Replaying on the older `98a2b16` build produced two timing differences
+associated with cancelled DMC reads and delayed reloads. Verify against
+hardware before drawing conclusions about those games.
 
 ## Test results
 
 | Test | Result |
 | --- | --- |
-| Native tests | 39 passed, zero lint findings |
+| Native tests | 44 passed, zero lint findings |
 | [NES6502 vectors](https://github.com/SingleStepTests/65x02/tree/main/nes6502) | 2,560,000 passed with the default CPU model |
 | [nestest](https://github.com/christopherpow/nes-test-roms/tree/master/other) | 8,991 instruction boundaries matched |
-| Native agent | 256 pad masks, branching, restores, breakpoints, 22 mapper IDs |
+| Native agent | 256 pad masks, branching, restores, breakpoints, 23 mapper IDs |
 | MCP | 15 tools exercised by two concurrent isolated clients |
 | Core diagnostic ROMs | 53/54 default, 54/54 with FF |
 | Extended ROMs including core | 153 passed, 7 failed, 6 unscored with default settings |
@@ -113,13 +135,13 @@ Apple M5 Max, five alternating timed trials per build and script after
 warm-up. Each run includes process startup, ZIP loading, 1,500 scripted
 frames and one PNG write. Headless mode clocks the APU with no PCM output.
 
-| Script | 5f7955e median fps | bdda8c1 median fps | Change |
+| Script | 798f505 median fps | ff2ae96 median fps | Change |
 | --- | ---: | ---: | ---: |
-| Zelda | 1,362.3 | 1,462.9 | +7.4% |
-| Mega Man | 1,336.7 | 1,337.8 | +0.1% |
+| Zelda | 1,448.0 | 1,448.6 | +0.04% |
+| Mega Man | 1,340.8 | 1,352.1 | +0.8% |
 
 Both scripts produced identical final video and RAM checksums, CPU cycles
-and PCs on both builds. Mega Man was effectively unchanged. Earlier
+and PCs on both builds. Treat the small changes as timing noise. Earlier
 benchmarks before MMC5 integration were faster. Recheck both scripts
 before accepting any further hot-path changes. No cross-emulator speed or
 compatibility ranking has been established.
