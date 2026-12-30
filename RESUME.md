@@ -16,6 +16,8 @@ git status -sb
 tests/cpu.sh
 python3 tests/protocol.py
 uv run tests/mcp_stdio.py
+python3 tests/diagnostics.py --accuracycoin
+BLOODNES_LXA=FF python3 tests/diagnostics.py --accuracycoin
 python3 tests/diagnostics.py
 BLOODNES_LXA=FF python3 tests/diagnostics.py
 python3 tests/diagnostics.py --extended
@@ -30,7 +32,7 @@ and CATALOG.tsv. Without an override, it looks for a populated
 
 ## Latest validation scope
 
-Release build `f27691d` passed the following replay and device tests.
+Release build `de19a9d` passed the following replay and device tests.
 Run them with local copies of the named standalone games.
 
 ```sh
@@ -42,8 +44,8 @@ python3 tests/power_pad.py "$ATHLETIC_WORLD" "$DANCE_AEROBICS" "$TRACK_MEET"
 ```
 
 All 706 cartridges matched after migration to a second process and replay,
-including the halted cartridge. State tests cover three previous BNS2 layouts,
-including the one before the sprite shifts and mask latch were saved.
+including the halted cartridge. State tests cover four previous BNS2 layouts,
+including the one before the delayed PPU operations were saved.
 New trailing fields start at zero on import. BNS1 files must be recreated.
 A Zapper agent completed Game A round one with 10 hits, testing each aimed shot against an off-screen
 control. Three Power Pad games responded to sensor sequences, confirmed
@@ -78,7 +80,7 @@ hardware before drawing conclusions about those games.
 
 | Test | Result |
 | --- | --- |
-| Native tests | 59 passed, zero lint findings |
+| Native tests | 64 passed, zero lint findings |
 | [NES6502 vectors](https://github.com/SingleStepTests/65x02/tree/main/nes6502) | 2,560,000 passed with the default CPU model |
 | [nestest](https://github.com/christopherpow/nes-test-roms/tree/master/other) | 8,991 instruction boundaries matched |
 | Native agent | 256 pad masks, branching, restores, breakpoints, 23 mapper IDs |
@@ -86,13 +88,16 @@ hardware before drawing conclusions about those games.
 | Core diagnostic ROMs | 53/54 default, 54/54 with FF |
 | Extended ROMs including core | 153 passed, 7 failed, 6 unscored with default settings |
 | Extended with FF | 158 passed, 2 failed, 6 unscored |
-| [AccuracyCoin](https://github.com/100thCoin/AccuracyCoin) | 144/147 in both modes, up from 133/147 at the prior handoff |
+| [AccuracyCoin](https://github.com/100thCoin/AccuracyCoin) | 147/147 in both modes, up from 144/147 at the prior handoff |
 
 The CPU driver supplies trace read values and checks final registers,
 access order, read/write addresses and write values. The independent
 nestest comparison includes opcode, registers, PC, cycles and PPU position.
 The extended runner reports AccuracyCoin separately and saves the result
-screen in `.cache/accuracy.png`. Suites overlap, so avoid combining counts.
+screen in `.cache/accuracy.png`. The standalone check requires the score
+and individual result codes to agree. On the earlier build it correctly
+returned a failure with results at $048E, $0491 and $0492. Suites overlap,
+so avoid combining counts.
 
 The unstable opcode $AB uses mask EE by default to match the individual
 CPU vectors. FF resolves five ROM failures in instruction suites. Both
@@ -120,11 +125,14 @@ python3 tests/gameplay.py "$ZELDA" "$MEGAMAN" .cache/gameplay
 python3 tests/bench.py "$ZELDA" "$MEGAMAN" --reference "$OLD_BINARY"
 ```
 
-The split AccuracyCoin build returned 140 passes and 3 failures,
-gaining seven passes with none lost. Both versions of the suite still
-fail the $2007 stress test, ALE + Read, and Hybrid Addresses. These
-exercise PPU address and data bus timing during rendering. The separate
-aggregate ROM has a different test count.
+The split AccuracyCoin build returned 143 passes, up from 140. The
+combined ROM has four more tests. Both versions now pass the $2007
+stress test, ALE + Read and Hybrid Addresses. The read buffer samples
+rendering fetches four dots after a CPU read. A delayed PPUADDR reload
+preserves the low byte already on the address latch. For a simultaneous
+read and latch enable the emulator uses the preceding data byte. This
+deterministic choice cannot reproduce all analog feedback outcomes.
+Three unscored raster and color demos also changed their image hashes.
 Other diagnostics returned 34 zero result codes, 1 failure, 173 run-only
 and 25 rejected headers. Audio probes still require listening checks.
 The private smoke test applies 240 neutral frames, 2 Start frames and
@@ -142,7 +150,31 @@ Three other titles changed by a single row at one checkpoint. A fourth
 showed a vertical shift in the copyright text. Use `--differences` with
 `tests/cartridges.py --compare` to isolate the affected hashes and fields.
 
-### Batch rendering validation
+### Video timing checks
+
+The 482-frame comparison of `de19a9d` with `3dc4fc1` preserved execution
+status and final PC for all 706 cartridges. Eight had changed video
+checksums, seven confined to a single row at the sampled checkpoint.
+Kick Master changed across part of its title logo and matched later.
+Mendel Palace had a RAM difference with matching video. Comparing
+the intermediate address reload build with the final build yielded
+identical smoke reports, isolating these changes to the address reload.
+
+Replaying all 706 initial and 87 longer input movies produced 101 changed
+image checksums and six changed RAM checksums across 11,863 checkpoints.
+All PCs, cycle counts and halt flags matched. Sixteen initial and two
+longer movies had differences during replay. Eleven initial movies still
+had a different image at the last checkpoint. The largest sampled image
+change was in Klax, where the edge of the playfield moved horizontally.
+These are comparison results pending hardware checks.
+
+The strict video benchmark flagged a Zelda difference. Checking each
+of the 1,500 frames isolated it to row 64 in 37 frames during scrolling
+between frames 1,142 and 1,190. Mega Man video matched on all 1,500 frames.
+CPU cycles, PC, RAM checksums and halt state matched for every frame of
+both scripts. Confirm the Zelda split against hardware.
+
+### Earlier batch rendering validation
 
 The frame runner postpones visible pixels until a CPU access or a scanline
 boundary requires them. Whole tiles with stable mapping use one fetch
@@ -151,14 +183,13 @@ dots. MMC3 A12 transitions still run at their original interrupt polling
 phase. Instruction stepping and MMC2, MMC4 and MMC5 use the original
 visible-dot path. No pending pixels survive a frame call.
 
-Against `a305b63`, all 706 cartridge reports matched exactly at 240 and
+On `f27691d` against `a305b63`, all 706 cartridge reports matched exactly at 240 and
 482 frames, including the existing halt. All 706 also matched serialized
 states after 242 requested frames, 173 CPU steps and a checkpoint
 transfer with a second input sequence. The catalog of 376 additional
-diagnostics produced identical JSON. The image differences described
-above predate these changes.
+diagnostics produced identical JSON in that comparison.
 
-Using `--rerecord` on the reference build and `--replay` on this build
+Using `--rerecord` on `a305b63` and `--replay` on `f27691d`
 preserved all 11,863 input checkpoints in 706 initial and 87 longer
 movies. The two runs covered the same 439,295 emulated frames each.
 One initial movie still halted. The bot checks compare CPU position,
@@ -176,17 +207,17 @@ Apple M5 Max, five alternating timed trials per build and script after
 warm-up. Each run includes process startup, ZIP loading, 1,500 scripted
 frames and one PNG write. Headless mode clocks the APU with no PCM output.
 
-| Script | a305b63 median fps | f27691d median fps | Change |
+| Script | 3dc4fc1 median fps | de19a9d median fps | Change |
 | --- | ---: | ---: | ---: |
-| Zelda | 1,463.3 | 2,556.1 | +74.7% |
-| Mega Man | 1,358.0 | 2,372.5 | +74.7% |
+| Zelda | 2,539.9 | 2,552.5 | +0.5% |
+| Mega Man | 2,384.4 | 2,395.0 | +0.4% |
 
 Both scripts produced identical final video and RAM checksums, CPU cycles
-and PCs on both builds.
+and PCs on both builds. The small speed changes fall within run-to-run variation.
 
 ### Headless video and audio benchmark
 
-`tests/compare.py` ran five rotating trials on the same Mac, with a
+`tests/compare.py` ran four rotating trials on the same Mac, with a
 120-frame warmup followed by 1,500-frame scripts. Each process loaded
 the same unpacked cartridge and controller sequence, generated 256×240
 video and PCM, and exited. Bloodnes generates mono samples. The Libretro
@@ -197,15 +228,10 @@ neutral input. See the README for the command.
 
 | Build | Zelda median fps | Mega Man median fps |
 | --- | ---: | ---: |
-| Bloodnes a305b63 | 1,410.6 | 1,307.9 |
-| Bloodnes f27691d | 2,356.3 | 2,244.4 |
-| Mesen 0.9.9 Libretro | 1,307.7 | 1,081.1 |
-| Nestopia 2.0.0 f7f5868 Libretro | 5,009.0 | 4,595.5 |
-| FCEUmm SVN dac51b8 Libretro | 17,283.4 | 20,354.7 |
-
-Bloodnes improved 67.0% and 71.6% respectively. The sampled video
-hash and the number of audio samples matched between builds on each
-script. These checks do not establish audio waveform equality.
+| Bloodnes de19a9d | 2,408.9 | 2,263.2 |
+| Mesen 0.9.9 Libretro | 1,336.5 | 1,076.9 |
+| Nestopia 2.0.0 f7f5868 Libretro | 5,017.3 | 4,585.8 |
+| FCEUmm SVN dac51b8 Libretro | 17,301.5 | 20,378.4 |
 
 The comparison used native arm64 cores from the
 [Libretro build server](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/).
@@ -216,8 +242,8 @@ establish an overall speed or accuracy ranking.
 
 ## Next experiments
 
-1. Trace PPU address latching across PPUDATA reads during rendering.
-   Check Rolling Thunder against hardware before changing OAM behavior. Keep
+1. Compare mid-frame scroll changes with hardware, especially the
+   Zelda split, Klax and the earlier Rolling Thunder issue. Keep
    the three-dot scheduler differential test and pixel-plane test intact.
 2. Verify [DMC abort timing](https://www.nesdev.org/wiki/DMA) against
    CPU revisions and score remaining DMC probes. Preserve the separate DMA and CPU

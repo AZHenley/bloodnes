@@ -7,6 +7,21 @@ lives in a small C shim. The CPU, PPU, APU and cartridge hardware run in Blood.
 
 [Development plan](PLAN.md) · [Validation results and ongoing work](RESUME.md)
 
+## Accuracy checks
+
+Bloodnes passed all 147 tests in the pinned [AccuracyCoin](https://github.com/100thCoin/AccuracyCoin)
+suite in both CPU modes. Run the standalone check after building.
+
+```sh
+python3 tests/diagnostics.py --accuracycoin
+```
+
+The runner verifies the ROM checksum and checks the displayed score
+against the individual results in emulated RAM. It saves the result
+screen to `.cache/accuracy.png` and exits nonzero on an incomplete run
+or any missed test. The [validation notes](RESUME.md) cover other suites,
+known failures, game checks and benchmark conditions.
+
 ## Build and play
 
 The tested environment is Apple silicon with Blood 0.0.25 on PATH.
