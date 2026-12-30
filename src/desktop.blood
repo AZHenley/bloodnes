@@ -3,6 +3,7 @@ namespace bloodnes
 extern service Desktop {
     fn open() -> i32 = "bn_open"
     fn poll() -> u32 = "bn_poll"
+    fn measure(@ptr pix: [u8], @ptr rgb: [u32], hash: u32) -> u32 = "bn_measure"
     fn show(@ptr pix: [u8], @ptr rgb: [u32], sound: [i16], fast: i32) = "bn_show"
     fn accessory() -> u32 = "bn_accessory"
     fn flush() = "bn_flush"

@@ -125,14 +125,26 @@ void bn_flush(void) {
     if (speaker) SDL_ClearAudioStream(speaker);
 }
 
+static void raster(void *raw,int pitch,const uint8_t *pixels,const uint32_t *rgb) {
+    for (int y=0;y<240;y++) {
+        uint32_t *row=(uint32_t*)((uint8_t*)raw+pitch*y);
+        for (int x=0;x<256;x++) row[x]=rgb[*pixels++ & 63];
+    }
+}
+
+uint32_t bn_measure(const uint8_t *pixels,const uint32_t *rgb,uint32_t hash) {
+    static uint32_t picture[240][256];
+    raster(picture,256*sizeof(uint32_t),pixels,rgb);
+    for (int y=0;y<240;y+=16) for (int x=0;x<256;x+=16)
+        hash=hash*33u+picture[y][x];
+    return hash;
+}
+
 void bn_show(const uint8_t *pixels,const uint32_t *rgb,const int16_t *pcm,size_t samples,int fast) {
     void *raw;
     int pitch;
     if (SDL_LockTexture(texture,NULL,&raw,&pitch)) {
-        for (int y=0;y<240;y++) {
-            uint32_t *row=(uint32_t*)((uint8_t*)raw+pitch*y);
-            for (int x=0;x<256;x++) row[x]=rgb[*pixels++ & 63];
-        }
+        raster(raw,pitch,pixels,rgb);
         SDL_UnlockTexture(texture);
     }
     SDL_RenderClear(renderer);

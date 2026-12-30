@@ -217,3 +217,25 @@ the game's goals. `EXPLORED` does not imply a level was reached.
 For deeper testing, use game-specific progress checks, record successful
 paths and fork new searches from checkpoints. Run fixed movies again
 after changes. Rerunning the search can choose a different path.
+
+## Headless performance comparison
+
+`bin/bloodnes bench GAME.nes inputs.bin` runs one frame per pair of
+controller bytes, produces desktop RGB and 48 kHz PCM without opening a
+window, and reports a sampled video checksum and audio frame count.
+Use the optional [Libretro API](https://docs.libretro.com/development/cores/developing-cores/)
+frontend to benchmark locally supplied cores. Provide the directory
+containing `libretro.h` and a trusted native library for each core.
+The harness links and runs native code. Use only libraries you trust.
+
+```sh
+python3 tests/compare.py "$ZELDA" "$MEGAMAN" --include "$HEADERS" \
+  --core "$MESEN" --core "$NESTOPIA" --core "$FCEUMM" --trials 4
+```
+
+The script extracts each private cartridge into a temporary directory.
+It alternates execution order, checks frame counts and within-core
+repeatability, and compares each script to an idle run for tests of at
+least 600 frames. Process startup and teardown are timed. Different
+renderers, sound mixers, power-on states and default options affect the
+measurements. The script checks throughput, not identical game progress.

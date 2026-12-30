@@ -20,6 +20,25 @@ pub fn main() fails { std.sys.IoError } {
         let model=std.os.env("BLOODNES_LXA") ?? "EE"
         if model=="FF" { machine.cpu.lxa_mask=255 }
         else if model!="EE" { return fatal("BLOODNES_LXA must be EE or FF") }
+        if args[0]=="bench" {
+            if args.len()!=3 { return fatal("bench ROM inputs.bin") }
+            let pads=std.sys.Fs.read(args[2])?
+            if pads.len()==0 || pads.len()%2!=0 { return fatal("expected two pad bytes per frame") }
+            let c=move machine
+            c.bus.synth.audible=true
+            let samples:u64=0
+            let hash:u32=0
+            for i in 0u64..pads.len()/2 {
+                c.bus.pads=[pads[i*2],pads[i*2+1]]
+                frame(mut c)
+                if c.cpu.halt { return fatal("CPU halted during benchmark") }
+                hash=Desktop.measure(c.bus.video.frame,RGB,hash)
+                samples+=c.bus.synth.pcm.len()
+                c.bus.synth.pcm.clear()
+            }
+            std.sys.Stdio.write_out("{\"frames\":${c.bus.video.frames},\"samples\":$samples,\"width\":256,\"height\":240,\"video\":$hash}\n")?
+            return
+        }
         if args[0]=="serve" { return serve(move machine)? }
         if args[0]=="play" {
             let n=if args.len()>2 { std.num.parse_u64(args[2]) ?? return fatal("invalid playback limit") } else { 0 }
