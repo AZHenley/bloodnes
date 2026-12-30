@@ -1,0 +1,90 @@
+"""Score split AccuracyCoin tests and smoke-test other catalogued diagnostics.
+
+The pinned Diagnostics directory has a separate runner (diagnostics.py).
+Compare two runs with --compare PATH to fail on lost passes or new errors.
+"""
+import argparse
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+import csv
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+from diagnostics import library
+
+
+def check(row):
+    rom = args.root / row['path']
+    if not rom.resolve().is_relative_to(args.root.resolve()):
+        raise ValueError('catalog path escapes root')
+    if hashlib.sha256(rom.read_bytes()).hexdigest() != row['sha256']:
+        raise ValueError('checksum mismatch')
+    address = row['result_address']
+    if address:
+        query = dict(op='run', moves=[[args.frames,0,0]], watch=[int(address)])
+        command = ['bin/bloodnes','serve',rom]
+        stdin = json.dumps(query)+'\n'
+    else:
+        command = ['bin/bloodnes','test',rom,str(args.frames)]
+        stdin = None
+    proc = subprocess.run(command,input=stdin,capture_output=True,text=True,timeout=30)
+    if proc.returncode:
+        if proc.stderr.strip()=='invalid header, unsupported mapper or truncated data':
+            return 'REJECT',row['mapper']
+        raise RuntimeError((proc.returncode,proc.stderr[:120]))
+    data = json.loads(proc.stdout)
+    if data.get('jammed',data.get('halt')):
+        return 'HALT',data['pc']
+    if address:
+        code = data['watched'][0]
+        return ['PENDING','PASS','FAIL','PENDING'][code&3],code
+    if data['result'] < 128:
+        return ('PASS' if data['result']==0 else 'FAIL'),data['result']
+    return 'RAN',data['video']
+
+
+def evaluate(row):
+    try:
+        result,value = check(row)
+    except (OSError,ValueError,KeyError,RuntimeError,subprocess.SubprocessError) as exc:
+        result,value = 'ERROR',str(exc)
+    return row['path'],dict(status=result,value=value,sha256=row['sha256'])
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--root',type=Path,default=library())
+    parser.add_argument('--jobs',type=int,default=6)
+    parser.add_argument('--frames',type=int,default=300)
+    parser.add_argument('--singles',action='store_true')
+    parser.add_argument('--output',type=Path)
+    parser.add_argument('--compare',type=Path)
+    args=parser.parse_args()
+    old=json.loads(args.compare.read_text()) if args.compare else {}
+    with (args.root/'CATALOG.tsv').open() as stream:
+        rows=[r for r in csv.DictReader(stream,delimiter='\t')
+              if not r['path'].startswith('Diagnostics/') and (r['result_address'] or not args.singles)]
+    if not rows or len(set(r['sha256'] for r in rows))!=len(rows):
+        parser.error('empty or duplicate catalog entries')
+    with ThreadPoolExecutor(args.jobs) as pool:
+        results=dict(pool.map(evaluate,rows))
+    bad=False
+    for name in sorted(results.keys()|old.keys()):
+        entry=results.get(name,{})
+        status=entry.get('status','MISSING')
+        previous=old.get(name,{})
+        before=previous.get('status')
+        if before and previous['sha256']!=entry.get('sha256'):
+            bad=True
+            print('CHANGED INPUT',name)
+        if not old or status!=before:
+            print(before+' ->' if before else '',status,name,entry.get('value',''))
+        if status in ('ERROR','HALT') or (before=='PASS' and status!='PASS') or (before=='RAN' and status=='REJECT'):
+            bad=True
+    if args.output:
+        args.output.write_text(json.dumps(results,indent=2,sort_keys=True)+'\n')
+    for split in (True,False):
+        counts=Counter(results[r['path']]['status'] for r in rows if bool(r['result_address'])==split)
+        if counts: print('AccuracyCoin singles' if split else 'Other diagnostics',dict(counts))
+    raise SystemExit(int(bad))

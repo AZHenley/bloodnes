@@ -1,13 +1,25 @@
 """Pinned external ROM tests. Keep unscored ROMs and failures visible."""
 import argparse
+import base64
+import re
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
 
-ROOT=Path('.cache/roms')
+def library():
+    if 'BLOODNES_ROMS' in os.environ:
+        return Path(os.environ['BLOODNES_ROMS']).expanduser()
+    root = Path.home() / 'Dropbox' / 'ROMs' / 'NES'
+    if (root / 'Diagnostics' / 'nestest.nes').is_file():
+        return root
+    return Path('.cache/library')
+
+
+ROOT=library()/'Diagnostics'
 SOURCE='https://raw.githubusercontent.com/christopherpow/nes-test-roms/95d8f621ae55cee0d09b91519a8989ae0e64753b/'
 COIN='https://raw.githubusercontent.com/100thCoin/AccuracyCoin/725a87f04f9162a46c665d032056f3b1858281cb/AccuracyCoin.nes'
 
@@ -34,8 +46,6 @@ def run(rom):
     name=str(rom.relative_to(ROOT))
     with tempfile.TemporaryDirectory() as td:
         tmp=Path(td)
-        opts=[]
-        mode='test'
         limit=1800
         if rom.name in ('5.MMC3_rev_A.nes','6-MMC3_alt.nes'):
             data=bytearray(rom.read_bytes())
@@ -45,12 +55,22 @@ def run(rom):
             rom.write_bytes(data)
             name+=' (MMC3A)'
         if rom.name=='AccuracyCoin.nes':
-            mode='run'
-            limit=5400
-            pads=bytearray(200)
-            pads[178]=8
-            (tmp/'inputs').write_bytes(pads)
-            opts=['.cache/accuracy.png',tmp/'inputs']
+            requests=[dict(op='run',moves=[[89,0,0],[1,8,0],[3510,0,0]]),
+                      dict(op='run',moves=[[1800,0,0]]),dict(op='nametables'),dict(op='image')]
+            raw=subprocess.check_output(['bin/bloodnes','serve',rom],text=True,timeout=60,
+                                        input=''.join(json.dumps(r)+'\n' for r in requests))
+            first,last,tiles,png=map(json.loads,raw.splitlines())
+            Path('.cache').mkdir(exist_ok=True)
+            Path('.cache/accuracy.png').write_bytes(base64.b64decode(png))
+            if first['jammed'] or last['jammed']:
+                return 'HALT',name,''
+            row=tiles[640:672]
+            label=''.join('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ '[t] if t<=36
+                          else {40:':',51:'/'}.get(t,'?') for t in row)
+            match=re.search(r'TESTS PASSED: *(\d+) */ *147',label)
+            if not match:
+                return 'UNSCORED',name,label
+            return 'SCORE',name,match[1]+'/147'
         if name.startswith(('sprite_hit','extra/sprite_overflow','extra/vbl_nmi','extra/mmc3_irq',
                             'extra/branch_timing','extra/blargg_ppu','extra/blargg_apu')):
             requests='{"op":"run","moves":[[200,0,0]]}\n{"op":"nametables"}\n'
@@ -61,13 +81,13 @@ def run(rom):
             text=bytes(json.loads(tiles)[:960])
             if b'PASSED' in text: return 'PASS',name,'screen'
             if b'FAILED' in text: return 'FAIL',name,'screen'
-            if b'$01' in text: return 'PASS',name,'$01'
-            if b'$0' in text: return 'FAIL',name,repr(text.strip()[:16])
+            code=re.search(rb'\$[0-9A-F]{2}',text)
+            if code: return ('PASS' if code[0]==b'$01' else 'FAIL'),name,code[0].decode()
             return 'UNSCORED',name,'no screen signature'
         if 'all_instrs' in name or 'official' in name or 'cpu_interrupts.nes' in name:
             limit=6000
         try:
-            data=json.loads(subprocess.check_output(['bin/bloodnes',mode,rom,str(limit),*opts],timeout=60))
+            data=json.loads(subprocess.check_output(['bin/bloodnes','test',rom,str(limit)],timeout=60))
         except (subprocess.SubprocessError,ValueError) as exc:
             return 'ERROR',name,str(exc)
         code=data['result']
