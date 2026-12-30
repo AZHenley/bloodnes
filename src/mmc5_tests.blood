@@ -1,0 +1,66 @@
+namespace bloodnes
+
+test "MMC5 maps ROM groups, protects RAM and keeps the last window in ROM" {
+    let b=cartridge(board_fixture(5)) ?? return assert false
+    let c=power(move b)
+    assert peek(c.bus,0xe000)==7
+    wr(mut c.bus,0x5100,0)
+    for i in 0u16..4 { assert peek(c.bus,0x8000+i*8192)==(4+i).to_u8() }
+    wr(mut c.bus,0x5100,1)
+    wr(mut c.bus,0x5115,131)
+    assert peek(c.bus,0x8000)==2 && peek(c.bus,0xa000)==3
+    wr(mut c.bus,0x5100,2)
+    wr(mut c.bus,0x5116,129)
+    assert peek(c.bus,0xc000)==1
+    wr(mut c.bus,0x5100,3)
+    wr(mut c.bus,0x5114,1)
+    wr(mut c.bus,0x8000,23)
+    assert peek(c.bus,0x8000)==0
+    wr(mut c.bus,0x5102,2)
+    wr(mut c.bus,0x5103,1)
+    wr(mut c.bus,0x8000,42)
+    assert peek(c.bus,0x6000)==0
+    wr(mut c.bus,0x5113,1)
+    assert peek(c.bus,0x6000)==42
+    wr(mut c.bus,0x5117,2)
+    wr(mut c.bus,0xe000,77)
+    assert peek(c.bus,0xe000)==2
+}
+
+test "MMC5 multiplication, fill nametables and extended attributes" {
+    let b=cartridge(board_fixture(5)) ?? return assert false
+    let c=power(move b)
+    wr(mut c.bus,0x5205,255)
+    wr(mut c.bus,0x5206,255)
+    assert peek(c.bus,0x5205)==1 && peek(c.bus,0x5206)==254
+    wr(mut c.bus,0x5105,0xe4)
+    wr(mut c.bus,0x5106,45)
+    wr(mut c.bus,0x5107,2)
+    assert name_read(c.bus.video,c.bus.board,0x2c00)==45
+    assert name_read(c.bus.video,c.bus.board,0x2fc0)==170
+    wr(mut c.bus,0x5104,2)
+    wr(mut c.bus,0x5c00,193)
+    assert peek(c.bus,0x5c00)==193
+    assert name_read(c.bus.video,c.bus.board,0x2800)==0
+    wr(mut c.bus,0x5104,1)
+    assert name_read(c.bus.video,c.bus.board,0x2800)==193
+    c.bus.video.extended=193
+    c.bus.board.chr[4096]=67
+    assert bg_pattern(c.bus.video,mut c.bus.board,0)==67
+}
+
+test "MMC5 IRQ peek preserves pending latch while CPU read acknowledges it" {
+    let b=cartridge(board_fixture(5)) ?? return assert false
+    let c=power(move b)
+    wr(mut c.bus,0x5203,1)
+    wr(mut c.bus,0x5204,128)
+    c.bus.video.mask=24
+    c.bus.video.line=0
+    mmc5_line(mut c.bus.board,c.bus.video)
+    assert peek(c.bus,0x5204)==64
+    c.bus.video.line=1
+    mmc5_line(mut c.bus.board,c.bus.video)
+    assert peek(c.bus,0x5204)==192 && c.bus.board.irq
+    assert rd(mut c.bus,0x5204)==192
+    assert peek(c.bus,0x5204)==64 && !c.bus.board.irq
+}

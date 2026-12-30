@@ -68,6 +68,7 @@ fn clock_bus(mut b: Bus) {
 
 fn peek(b: Bus, a: u16) -> u8 {
     if a < 8192 { return b.memory[(a & 2047).to_u64()] }
+    if b.board.id==5 && a>=0x5000 { return mmc5_peek(b.board,b.video,a,b.latch) }
     if a >= 32768 { return program(b.board,a) }
     if a >= 24576 { return work_read(b.board,a,b.latch) }
     b.latch
@@ -169,7 +170,14 @@ fn read_port(mut b: Bus, a: u16) -> u8 {
         if !b.polling { b.serial[port] = 128 | (b.serial[port] >> 1) }
         b.latch = (b.latch & 224) | bit
     } else if a == 0x4015 { return (b.latch & 32) | status(mut b.synth) }
-    else { b.latch = peek(b,a) }
+    else {
+        b.latch = peek(b,a)
+        if b.board.id==5 && (a==0x5204 || a==0xfffa || a==0xfffb) {
+            b.board.m5.pending=false
+            b.board.irq=false
+            if a!=0x5204 { b.board.m5.in_frame=false }
+        }
+    }
     b.latch
 }
 
@@ -189,6 +197,7 @@ fn wr(mut b: Bus, a: u16, value: u8) {
     clock_bus(mut b)
     b.latch = value
     if a < 8192 { b.memory[(a & 2047).to_u64()] = value }
+    else if b.board.id==5 && a>=0x5000 { mmc5_write(mut b.board,mut b.video,a,value) }
     else if a >= 32768 { switch_bank(mut b.board,a,value,b.cycles) }
     else if a>=0x4020 {
         if a>=0x6000 { work_write(mut b.board,a,value) }
@@ -237,6 +246,13 @@ fn frame(mut c: Console) {
 // During the interrupt-like stack accesses writes are inhibited.
 @overflow(wrap)
 fn reset_button(mut c: Console) {
+    if c.bus.board.id==5 {
+        c.bus.board.m5=Mmc5 { ram_bytes:c.bus.board.m5.ram_bytes }
+        c.bus.board.irq=false
+        c.bus.board.armed=false
+        c.bus.board.latch=0
+        mmc5_banks(mut c.bus.board)
+    }
     c.bus.video.mask=0
     c.bus.video.control=0
     c.bus.video.second=false

@@ -12,7 +12,7 @@ fn play(move c: Console, path: str, limit: u64) needs { Desktop, std.sys.Fs, std
     let persist=c.bus.board.battery && limit==0
     if persist && (std.sys.Fs.exists(sav) ?? false) {
         let stored=std.sys.Fs.read(sav)?
-        if stored.len()!=8192 { return fatal("invalid save file length") }
+        if stored.len()!=c.bus.board.work.len() { return fatal("invalid save file length") }
         c.bus.board.work=move stored
     }
     if Desktop.open()==0 { return fatal("SDL initialization failed") }
