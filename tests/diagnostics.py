@@ -3,6 +3,7 @@ import argparse
 import base64
 import re
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from hashlib import sha256
 import json
 import os
@@ -23,6 +24,27 @@ ROOT=library()/'Diagnostics'
 SOURCE='https://raw.githubusercontent.com/christopherpow/nes-test-roms/95d8f621ae55cee0d09b91519a8989ae0e64753b/'
 COIN='https://raw.githubusercontent.com/100thCoin/AccuracyCoin/725a87f04f9162a46c665d032056f3b1858281cb/AccuracyCoin.nes'
 
+# The older 6-MMC6 test checks the same IRQ behavior as its successor
+# 6-MMC3_alt. The iNES headers cannot identify which counter to use.
+ALT_IRQ={'extra/mmc3_irq_tests/5.MMC3_rev_A.nes','extra/mmc3_test/6-MMC6.nes',
+         'mmc3_test_2/rom_singles/6-MMC3_alt.nes'}
+
+# Accepted hardware results from dmc_dma_during_read4/source/*.s at SOURCE.
+READ_CRCS={
+    'extra/dmc_dma_during_read4/dma_2007_read.nes':{b'159A7A8F',b'5E3DF9C4'},
+    'extra/dmc_dma_during_read4/double_2007_read.nes':{
+        b'85CFD627',b'F018C287',b'440EF923',b'E52F41A5'},
+}
+
+
+def read_crc(text, expected):
+    rows=(text[i:i+32].strip(b' \0') for i in range(0,len(text),32))
+    results=[row for row in rows if re.fullmatch(rb'[0-9A-F]{8}',row)]
+    if len(results)!=1:
+        return 'ERROR','expected one checksum on screen'
+    crc=results[0]
+    return ('PASS' if crc in expected else 'FAIL'),'CRC '+crc.decode()
+
 
 def fetch(entry):
     digest,name=entry.split()
@@ -42,9 +64,9 @@ def fetch(entry):
     return dst
 
 
-def run(rom):
+def run(rom, *, as_dumped=False):
     try:
-        return evaluate(rom)
+        return evaluate(rom,as_dumped=as_dumped)
     except (subprocess.SubprocessError,OSError,ValueError,KeyError) as exc:
         return 'ERROR',str(rom.relative_to(ROOT)),str(exc)
 
@@ -65,12 +87,12 @@ def coin_result(tiles, slots):
     return 'SCORE',f'{passed}/147'+(' '+', '.join(failed) if failed else '')
 
 
-def evaluate(rom):
+def evaluate(rom, *, as_dumped=False):
     name=str(rom.relative_to(ROOT))
     with tempfile.TemporaryDirectory() as td:
         tmp=Path(td)
         limit=1800
-        if rom.name in ('5.MMC3_rev_A.nes','6-MMC3_alt.nes'):
+        if not as_dumped and name in ALT_IRQ:
             data=bytearray(rom.read_bytes())
             data[7]|=8
             data[8]=4<<4  # NES 2.0 mapper 4.4, NEC MMC3
@@ -102,6 +124,9 @@ def evaluate(rom):
                 return 'HALT',name,''
             text=bytes(json.loads(tiles)[:960]).upper()
             if b'FAILED' in text: return 'FAIL',name,'screen'
+            if name in READ_CRCS:
+                verdict,info=read_crc(text,READ_CRCS[name])
+                return verdict,name,info
             if b'PASSED' in text: return 'PASS',name,'screen'
             if text_only:
                 if name.startswith('extra/blargg_nes_cpu_test5/') and b'ALL TESTS COMPLETE' in text and b'ERRORS' not in text:
@@ -129,6 +154,8 @@ if __name__=='__main__':
     suite.add_argument('--extended',action='store_true')
     suite.add_argument('--accuracycoin',action='store_true',help='run only AccuracyCoin and require 147/147')
     parser.add_argument('--jobs',type=int,default=4)
+    parser.add_argument('--as-dumped',action='store_true',
+                        help='score all MMC3 tests with their original iNES headers')
     args=parser.parse_args()
     entries=Path('tests/diagnostics.sha256').read_text().splitlines()
     if args.accuracycoin:
@@ -143,9 +170,16 @@ if __name__=='__main__':
         subprocess.run(['python3','tests/trace.py',ROOT],check=True)
         cases=[p for p in files if not p.name.startswith('nestest.')]
         totals={}
-        for verdict,name,info in pool.map(run,cases):
+        coin_failed=False
+        if not args.as_dumped:
+            for rom in cases:
+                if str(rom.relative_to(ROOT)) in ALT_IRQ:
+                    print('ORIGINAL HEADER (comparison only)',*run(rom,as_dumped=True),flush=True)
+        for verdict,name,info in pool.map(partial(run,as_dumped=args.as_dumped),cases):
+            if name=='extra/AccuracyCoin.nes':
+                coin_failed=verdict!='SCORE' or info!='147/147'
             print(verdict,name,info,flush=True)
             totals[verdict]=totals.get(verdict,0)+1
     print(totals)
-    if any(k in totals for k in ('FAIL','HALT','ERROR')):
+    if any(k in totals for k in ('FAIL','HALT','ERROR')) or coin_failed:
         raise SystemExit(1)
