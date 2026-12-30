@@ -182,16 +182,25 @@ hashes, inputs, registers and checksums. Keep them private.
 mkdir -p .cache
 python3 tests/explore.py "$GAMES" --output .cache/movies.jsonl
 python3 tests/explore.py "$GAMES" --retry-review .cache/movies.jsonl --rounds 30 --frames 45 --output .cache/longer.jsonl
+python3 tests/explore.py "$LIGHT_GUN_GAME" --device zapper --start-taps 2 --rounds 40 --frames 45 --output .cache/gun.jsonl
 python3 tests/explore.py "$GAMES" --replay .cache/movies.jsonl --exe bin/bloodnes --output .cache/replayed.jsonl
 ```
 
-The bot waits 150 frames, then compares four paths per round for 12
+Pass one ZIP, one NES file or a directory. Choose `--device pad` (default),
+`two-pads`, `zapper` or `mat` during exploration. The Zapper policy samples
+a sprite, center screen and random aim. The mat policy tries holds and
+alternating footsteps. Use `--start-taps 2` to stop sending Start after
+two attempts, which helps avoid pausing a game in progress. Try
+`--warmup 510` to wait out a longer opening animation. Replays use the recorded controller data.
+
+By default the bot waits 150 frames, then compares four paths per round for 12
 rounds of 24 frames. It prioritizes reproducing CPU halts, periodically
 taps Start, and explores outcomes that differ from waiting. It checks
 each chosen prediction against live execution. It has no knowledge of
 the game's goals. `EXPLORED` does not imply a level was reached.
 
-* `REVIEW_STATIC` means the last six sampled images matched.
+* `REVIEW_SOLID` flags three consecutive single-color screens.
+  `REVIEW_STATIC` means the last six sampled images matched.
   `REVIEW_NO_EFFECT` means no sampled choice changed the image or internal
   RAM relative to idle. Menus and unsupported controllers can cause either.
 * `HALT` means the emulated CPU jammed. Verify the cartridge before

@@ -13,7 +13,7 @@ def run(folder, name, *options):
     command = [sys.executable, 'tests/explore.py', folder, '--rounds', '6',
                '--frames', '5', '--output', path, *options]
     returncode = subprocess.run(command, timeout=20, stderr=subprocess.PIPE).returncode
-    assert returncode == (0 if '--retry-review' in options else 1)
+    assert returncode == (0 if '--retry-review' in options or name.endswith('-replay.jsonl') else 1)
     return [json.loads(line) for line in path.read_text().splitlines()]
 
 
@@ -26,11 +26,20 @@ def check(folder):
     (folder/'spin.nes').write_bytes(rom)
     (folder/'bad.nes').write_bytes(b'invalid')
     first = run(folder, 'first.jsonl')
-    assert [r['status'] for r in first] == ['ERROR', 'HALT', 'REVIEW_STATIC', 'REVIEW_STATIC']
+    assert [r['status'] for r in first] == ['ERROR', 'HALT', 'REVIEW_SOLID', 'REVIEW_SOLID']
     assert first[2]['responsive_rounds'] == 6 and first[3]['responsive_rounds'] == 0
     assert first == run(folder, 'second.jsonl')
     retry = run(folder, 'more.jsonl', '--retry-review', folder/'first.jsonl')
     assert retry == first[2:]
+    for device, width in [('zapper',6), ('mat',4), ('two-pads',3)]:
+        movies = run(folder, device+'.jsonl', '--retry-review', folder/'first.jsonl', '--device', device, '--start-taps', '1', '--warmup', '37')
+        assert len(movies)==2
+        for movie in movies:
+            assert movie['steps'][0]['end']['frame'] == 37
+            assert sum(bool(move[1] & 8) for step in movie['steps'] for move in step['moves']) == 1
+            assert all(len(move)==width for step in movie['steps'] for move in step['moves'])
+        replay = run(folder, device+'-replay.jsonl', '--replay', folder/(device+'.jsonl'))
+        assert all(m['status']=='MATCH' for m in replay)
     (folder/'bad.nes').unlink()
     second = run(folder, 'replayed.jsonl', '--replay', folder/'first.jsonl')
     assert [r['status'] for r in second] == ['HALT','MATCH','MATCH']
