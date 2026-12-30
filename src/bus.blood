@@ -133,3 +133,30 @@ fn frame(mut c: Console) {
     let at=c.bus.video.frames
     while at==c.bus.video.frames { advance(mut c) }
 }
+
+// The reset button does not clear internal memory or general registers.
+// During the interrupt-like stack accesses writes are inhibited.
+@overflow(wrap)
+fn reset_button(mut c: Console) {
+    c.bus.video.mask=0
+    c.bus.video.control=0
+    c.bus.video.second=false
+    c.bus.video.nmi=false
+    c.bus.synth.frame_irq=false
+    sound_write(mut c.bus.synth,0x4015,0,c.bus.cycles)
+    c.bus.synth.pending=0
+    c.bus.synth.five=c.bus.synth.next_five
+    c.bus.synth.seq=0
+    let _=rd(mut c.bus,c.cpu.pc)
+    let _=rd(mut c.bus,c.cpu.pc)
+    for _ in 0..3 {
+        let _=rd(mut c.bus,0x100 | c.cpu.s.to_u16())
+        c.cpu.s-=1
+    }
+    let lo=rd(mut c.bus,0xfffc)
+    c.cpu.pc=word(lo,rd(mut c.bus,0xfffd))
+    c.cpu.halt=false
+    c.cpu.p |= 4
+    c.bus.edge=false
+    c.bus.irq=false
+}

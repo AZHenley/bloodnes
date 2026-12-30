@@ -11,6 +11,7 @@ struct Registers {
     y: u8 = 0
     p: u8 = 36
     halt: bool = false
+    lxa_mask: u8 = 0xee
 }
 
 @overflow(wrap)
@@ -270,7 +271,7 @@ fn instruction(mut r: Registers, mut bus: Bus) -> u8 {
                 2 => { r.a ^= v; nz(mut r,r.a) }
                 3 => add(mut r,v),
                 5 => {
-                    if op == 0xab { v &= r.a | 238 }
+                    if op == 0xab { v &= r.a | r.lxa_mask }
                     if op == 0xbb { v &= r.s; r.s = v }
                     r.a = v
                     if op & 2 != 0 { r.x = v }

@@ -135,7 +135,8 @@ fn control(mut t: Timeline, bytes: [u8]) -> str {
         for i in a..a+n { result.push(peek(t.live.bus,i.to_u16())) }
         return std.json.encode(result)
     }
-    if op=="save" || op=="restore" {
+    if op=="reset" { reset_button(mut t.live) }
+    else if op=="save" || op=="restore" {
         let k=number(q,"slot") ?? 16
         if k>=16 { return error_reply("slot must be 0 to 15") }
         if op=="save" { t.slots[k]=.Some(t.live.clone()) }
