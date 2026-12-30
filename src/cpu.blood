@@ -241,7 +241,8 @@ fn instruction(mut r: Registers, mut bus: Bus) -> u8 {
         let value = match op & 3 { 0 => r.y, 1 => r.a, 2 => r.x, _ => r.a & r.x }
         if op == 0x93 || op == 0x9b || op >= 0x9c && op != 0x9d {
             if op == 0x9b { r.s = value }
-            value &= (base>>8).to_u8()+1
+            // A stalled dummy read breaks the unstable high-byte mask.
+            if bus.resume_cycle!=bus.cycles { value &= (base>>8).to_u8()+1 }
             if (base ^ addr) & 0xff00 != 0 { addr = word(addr.to_u8(),value) }
         }
         wr(mut bus,addr,value)

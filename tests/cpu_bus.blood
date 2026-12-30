@@ -1,6 +1,8 @@
 namespace bloodnes
 
 struct Bus {
+    cycles: u64 = 0
+    resume_cycle: u64 = 1
     sampled: bool = false
     edge: bool = false
     defer_nmi: bool = false

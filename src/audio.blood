@@ -45,6 +45,7 @@ struct Synth {
     location: u16 = 49152
     size: u16 = 1
     left: u16 = 0
+    earliest: u64 = 0
     buffered: bool = false
     quiet: bool = true
     byte: u8 = 0
@@ -57,7 +58,7 @@ struct Synth {
     pcm: Vec<i16>
 }
 
-fn status(mut a: Synth, cycle: u64) -> u8 {
+fn status(mut a: Synth) -> u8 {
     let value:u8=0
     for i in 0u64..4 {
         if a.voices[i].length!=0 { value |= 1u8<<i.to_u8() }
@@ -65,8 +66,7 @@ fn status(mut a: Synth, cycle: u64) -> u8 {
     if a.left!=0 { value |= 16 }
     if a.frame_irq { value |= 64 }
     if a.dmc_irq { value |= 128 }
-    if cycle & 1 == 1 { a.frame_irq=false; a.clear_irq=false }
-    else { a.clear_irq=true }
+    a.clear_irq=true
     value
 }
 
@@ -112,7 +112,11 @@ fn sound_write(mut a: Synth, addr: u16, v: u8, cycle: u64) {
                 if (v >> i.to_u8()) & 1 == 0 { a.voices[i].length=0 }
             }
             if v & 16 == 0 { a.left=0 }
-            else if a.left==0 { restart_sample(mut a) }
+            else if a.left==0 {
+                restart_sample(mut a)
+                // Load DMA attempts to halt on the second following get.
+                if !a.buffered { a.earliest=cycle+2+(cycle & 1) }
+            }
             a.dmc_irq=false
         }
         0x4017 => {
@@ -264,13 +268,14 @@ test "length enables, status and interrupt acknowledgement" {
     let a=Synth { pcm:[] }
     sound_write(mut a,0x4015,15,0)
     for i in 0u16..4 { sound_write(mut a,0x4003+i*4,0,1) }
-    assert status(mut a,0)==15
+    assert status(mut a)==15
     sound_write(mut a,0x4015,0,1)
-    assert status(mut a,0)==0
+    assert status(mut a)==0
     for i in 1u64..29831 { audio_tick(mut a,i) }
-    assert status(mut a,29831)==64
+    assert status(mut a)==64
     audio_tick(mut a,29832)
-    assert status(mut a,29832)==0
+    audio_tick(mut a,29833)
+    assert status(mut a)==0
 }
 
 test "one NTSC second generates exactly 48000 samples" {
@@ -309,11 +314,14 @@ test "half-frame ordering on all four length channels" {
 
 test "frame interrupt clear waits for the next get phase" {
     let a=Synth { pcm:[], frame_irq:true }
-    assert status(mut a,10)==64
+    assert status(mut a)==64
     assert a.frame_irq
     audio_tick(mut a,11)
     assert !a.frame_irq
     a.frame_irq=true
-    assert status(mut a,13)==64
+    assert status(mut a)==64
+    audio_tick(mut a,14)
+    assert status(mut a)==64
+    audio_tick(mut a,15)
     assert !a.frame_irq
 }
