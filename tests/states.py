@@ -1,18 +1,27 @@
 """Check exact checkpoint migration across processes, without writing any saves."""
 import argparse
+from functools import partial
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import tempfile
 import zlib
 
 from protocol import BOARDS, Bloodnes, probe, expect_error
+from agent import EXE
 
 
-def exercise(rom):
-    with Bloodnes(rom) as a, Bloodnes(rom) as b:
-        a.request('run', moves=[[120,0,0],[2,8,0],[120,0,0]])
+def exercise(rom, reference=None):
+    with Bloodnes(rom) as a, Bloodnes(rom, executable=reference or EXE) as b:
+        inputs = [[120,0,0],[2,8,0],[120,0,0]]
+        report = a.request('run', moves=inputs)
+        if reference:
+            assert b.request('run', moves=inputs) == report
+            assert b.export_state() == a.export_state()
         initial = a.request('cpu', steps=173)
         snap = a.export_state()
+        if reference:
+            assert b.request('cpu', steps=173) == initial
+            assert b.export_state() == snap
         assert b.import_state(snap) == initial
         assert b.export_state() == snap
         moves = [[13,65,129],[21,2,3],[9,0,0]]
@@ -69,18 +78,20 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('folder', type=Path, nargs='?')
     parser.add_argument('--jobs', type=int, default=6)
+    parser.add_argument('--reference', type=Path, help='also compare power-on runs with a second build using the same state schema')
     args = parser.parse_args()
+    check = partial(exercise, reference=args.reference.resolve() if args.reference else None)
     with tempfile.TemporaryDirectory() as directory:
         rom = Path(directory) / 'fixture.nes'
         rejection(rom)
         for mapper in BOARDS:
             rom.write_bytes(probe(mapper))
-            assert exercise(rom) == mapper
+            assert check(rom) == mapper
         assert list(Path(directory).iterdir()) == [rom]
     print(f'PASS invalid state rejection, {len(BOARDS)} mapper fixtures and cross-process replay')
     if args.folder:
         files = [p for p in args.folder.rglob('*') if p.suffix.lower() in ('.nes','.zip')]
         assert files
         with ThreadPoolExecutor(args.jobs) as pool:
-            boards = set(pool.map(exercise, files))
+            boards = set(pool.map(check, files))
         print(f'PASS exact migration and replay on {len(files)} cartridges across {len(boards)} mappers')
