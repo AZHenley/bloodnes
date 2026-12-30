@@ -270,3 +270,42 @@ test "background serial input is replaced on tile reload" {
     tile_cycle(mut p,mut b)
     assert p.pixels & 0xffffffff==0
 }
+
+test "scanline zero fetch uses retained sprites only after a missed clear" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    b.chr[5]=160
+    for mode in 0u64..3 {
+        let p=display()
+        p.dot=1
+        p.line=261
+        p.frames=mode
+        p.count=1
+        p.zero=true
+        p.oam[3]=32
+        if mode==2 { p.mask=24 }
+        while p.line==261 {
+            if p.dot==112 { p.mask=24 }
+            dot(mut p,mut b)
+        }
+        if mode==0 {
+            assert p.objects[0]==0 && p.objects[32]==145 && p.objects[34]==145
+        } else if mode==1 {
+            assert p.objects[0]==145 && p.objects[32]==0 && p.objects[33]==145
+        } else {
+            assert p.count==0 && p.objects[32]==0
+        }
+    }
+}
+
+test "an empty pre-render slot clocks MMC3 even with a stale out-of-range Y" {
+    let b=cartridge(board_fixture(4)) ?? return assert false
+    let p=display()
+    p.line=261
+    p.dot=261
+    p.ticks=261
+    p.oam[0]=180
+    p.control=8
+    b.counter=2
+    object_cycle(mut p,mut b)
+    assert b.high && b.counter==1 && p.count==0
+}

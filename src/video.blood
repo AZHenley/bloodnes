@@ -413,7 +413,6 @@ fn object_cycle(mut p: Video, mut b: Board) {
         y=fetch_byte(p,pos)
         index=fetch_byte(p,pos+1).to_u16()
         style=fetch_byte(p,pos+2)
-        if y>p.line || p.line-y.to_u16()>=if p.control & 32 == 0 { 8 } else { 16 } { return }
     }
     let row=p.line-y.to_u16()
     if style & 128 != 0 { row = ~row }
@@ -423,7 +422,12 @@ fn object_cycle(mut p: Video, mut b: Board) {
         ((index & 1)<<12) | ((index & 254)<<4) | ((row & 8)<<1)
     }
     if phase==5 { address_line(mut b,plane,p.ticks); return }
+    // Empty slots still drive A12 during the pattern address phase.
     if !valid { return }
+    if shifted || p.line==261 {
+        let line=p.line & 255
+        if y>line || line-y.to_u16()>=if p.control & 32 == 0 { 8 } else { 16 } { return }
+    }
     let a=plane | (row & 7)
     if phase==6 { p.obj_low=fetch_pattern(mut b,a); return }
     let high=fetch_pattern(mut b,a+8)
@@ -431,12 +435,12 @@ fn object_cycle(mut p: Video, mut b: Board) {
     let tag:u8=16 | (style & 32) | ((style & 3)<<2) | if slot==0 && p.zero { 128 } else { 0 }
     let meta=tag | (style & 64)
     p.patterns[slot.to_u64()]=p.obj_low.to_u32() | (high.to_u32()<<8) | (start.to_u32()<<16) | (meta.to_u32()<<24)
-    sprite_pixels(mut p,p.obj_low,high,start,meta)
+    sprite_pixels(mut p,p.obj_low,high,start,meta,false)
 }
 
-fn sprite_pixels(mut p: Video, low: u8, high: u8, start: u64, meta: u8) {
+fn sprite_pixels(mut p: Video, low: u8, high: u8, start: u64, meta: u8, short: bool) {
     for j in 0u64..8 {
-        let dest=start+j
+        let dest=if !short { start+j } else if j==0 { 0 } else { start+j-1 }
         if dest>=256 { break }
         if p.objects[dest]!=0 { continue }
         let bit=if meta & 64 != 0 { j } else { 7-j }
@@ -466,6 +470,10 @@ fn pause_objects(mut p: Video) {
 fn resume_objects(mut p: Video) {
     if p.line>=240 || (p.dot>256 && !p.halted) { return }
     let x=if p.dot==0 || p.dot>256 { 0u64 } else { p.dot.to_u64()-1 }
+    redraw_objects(mut p,x,false)
+}
+
+fn redraw_objects(mut p: Video, x: u64, short: bool) {
     for i in 0u64..256 { p.objects[i]=0 }
     for i in 0u64..8 {
         let data=p.patterns[i]
@@ -473,7 +481,7 @@ fn resume_objects(mut p: Video) {
         let start=((data>>16) & 255).to_u64()
         if p.halted || start<x { start=x }
         p.patterns[i]=(data & 0xff00ffff) | (start.to_u32()<<16)
-        sprite_pixels(mut p,(data & 255).to_u8(),((data>>8)&255).to_u8(),start,(data>>24).to_u8())
+        sprite_pixels(mut p,(data & 255).to_u8(),((data>>8)&255).to_u8(),start,(data>>24).to_u8(),short)
     }
     p.halted=false
 }
@@ -515,10 +523,17 @@ fn dot(mut p: Video, mut b: Board) {
         if on && d==256 && !p.frozen { down(mut p) }
     } else if visible || pre {
         if pre && d==1 {
-            p.flags=0; p.count=0; p.nmi=false
+            p.flags=0; p.nmi=false
             if on { start_oam(mut p) }
         }
+        // Forced blanking can suppress the pre-render clear. Retained
+        // secondary OAM is then fetched with the low eight line bits.
+        if pre && on && d>=1 && d<=64 { p.count=0 }
         if d==339 {
+            if pre && p.odd_skip && on && p.count!=0 {
+                // Without the last dot the first shift precedes the X delay.
+                redraw_objects(mut p,0,true)
+            }
             if on { p.frozen=false; p.oam_row=0 }
             else { p.halted=true }
         }
