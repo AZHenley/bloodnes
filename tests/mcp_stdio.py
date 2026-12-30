@@ -29,6 +29,10 @@ async def session(rom, button, expected):
         assert (await call('cpu',steps=1,pc=32768))['stopped']
         await call('run',steps=[dict(frames=3)])
         saved=await call('save',slot=4)
+        gun = [dict(frames=1, zapper=dict(x=120,y=110,trigger=True))]
+        probe = (await call('predict',paths=[gun]))['outcomes'][0]
+        assert await call('run',steps=gun) == probe
+        assert await call('restore',slot=4)==saved
         assert (await call('history',frames=4))['capacity']==4
         await call('run',steps=[dict(frames=3,p1=button)])
         assert (await call('history'))['available']==3

@@ -17,6 +17,7 @@ struct Bus {
     serial: [u8;2] = [0,0]
     polling: bool = false
     strobe: bool = false
+    gun: u32 = 0
 }
 
 fn take_edge(mut b: Bus) -> bool {
@@ -182,6 +183,10 @@ fn read_port(mut b: Bus, a: u16) -> u8 {
         b.latch=video_read(mut b.video,mut b.board,a & 7)
         if a & 7 == 2 && b.video.line==241 && b.video.dot<=3 { b.video.nmi=false; b.edge=false }
     } else if a == 0x4016 || a == 0x4017 {
+        if a==0x4017 && b.gun!=0 {
+            b.latch=(b.latch & 224) | zapper_read(b.video,b.gun)
+            return b.latch
+        }
         let port = (a & 1).to_u64()
         let bit = if b.polling { b.pads[port] & 1 } else { b.serial[port] & 1 }
         if !b.polling { b.serial[port] = 128 | (b.serial[port] >> 1) }

@@ -23,9 +23,18 @@ def moves(steps):
         raise ValueError('Expected a list of steps')
     report = []
     for step in steps:
-        if not isinstance(step, dict) or set(step) - {'frames','p1','p2'}:
-            raise ValueError('Each step takes frames, p1 and p2')
-        report.append([step['frames'],mask(step.get('p1','')),mask(step.get('p2',''))])
+        if not isinstance(step, dict) or set(step) - {'frames','p1','p2','zapper'}:
+            raise ValueError('Each step takes frames, p1, p2 and optional zapper')
+        row = [step['frames'],mask(step.get('p1','')),mask(step.get('p2',''))]
+        gun = step.get('zapper')
+        if gun is not None:
+            if not isinstance(gun, dict) or set(gun) - {'x','y','trigger'}:
+                raise ValueError('Zapper takes x, y and optional trigger')
+            trigger = gun.get('trigger', False)
+            if type(trigger) is not bool or row[2] or 'x' not in gun or 'y' not in gun:
+                raise ValueError('Specify x, y and a boolean trigger with no player-two buttons')
+            row.extend([gun['x'], gun['y'], int(trigger)])
+        report.append(row)
     return report
 
 

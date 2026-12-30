@@ -9,7 +9,7 @@ static SDL_Texture *texture;
 static SDL_AudioStream *speaker;
 static SDL_Gamepad *pad[2];
 static Uint64 deadline;
-static bool muted;
+static bool muted, zapper;
 
 void bn_close(void) {
     for (int i=0;i<2;i++) if (pad[i]) SDL_CloseGamepad(pad[i]);
@@ -65,6 +65,10 @@ uint32_t bn_poll(void) {
         case SDL_SCANCODE_SPACE: keys |= 1u<<16; break;
         case SDL_SCANCODE_PERIOD: keys |= 1u<<17; break;
         case SDL_SCANCODE_F5: keys |= 1u<<18; break;
+        case SDL_SCANCODE_F6:
+            zapper=!zapper;
+            SDL_SetWindowTitle(window,zapper ? "Bloodnes - Zapper" : "Bloodnes");
+            break;
         case SDL_SCANCODE_F8: keys |= 1u<<19; break;
         case SDL_SCANCODE_M: muted=!muted; break;
         case SDL_SCANCODE_F11: SDL_SetWindowFullscreen(window,!(SDL_GetWindowFlags(window)&SDL_WINDOW_FULLSCREEN)); break;
@@ -86,6 +90,18 @@ uint32_t bn_poll(void) {
     if (down[SDL_SCANCODE_TAB]) keys|=1u<<20;
     if (down[SDL_SCANCODE_BACKSPACE]) keys|=1u<<21;
     return keys;
+}
+
+uint32_t bn_pointer(void) {
+    if (!zapper) return 0;
+    float x,y,px,py;
+    SDL_MouseButtonFlags held=SDL_GetMouseState(&x,&y);
+    uint32_t gun=(1u<<16) | ((held & SDL_BUTTON_LMASK) ? 1u<<17 : 0);
+    if (SDL_GetMouseFocus()!=window ||
+        !SDL_RenderCoordinatesFromWindow(renderer,x,y,&px,&py) ||
+        px<0 || px>=256 || py<0 || py>=240)
+        return gun | (240u<<8);
+    return gun | ((uint32_t)py<<8) | (uint32_t)px;
 }
 
 void bn_flush(void) {

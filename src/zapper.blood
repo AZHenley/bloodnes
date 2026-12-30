@@ -1,0 +1,43 @@
+namespace bloodnes
+
+// Host input for one frame. Bit 16 connects a port-two Zapper, bit 17
+// is the trigger contact, and Y=240 places the sensor off the screen.
+fn aim(x: u64, y: u64, trigger: u64) -> u32 {
+    (65536 | (trigger<<17) | (y<<8) | x).to_u32()
+}
+
+// Consult only pixels the CRT beam has already visited. The framebuffer
+// still holds the preceding field below the current scanline. Approximate
+// phosphor and sensor decay in three brightness bands, over a 9x9 region.
+fn illuminated(p: Video, gun: u32) -> bool {
+    let x=(gun & 255).to_u64()
+    let y=((gun>>8) & 255).to_u64()
+    if y>=240 { return false }
+    let now=p.line.to_u64()*341+p.dot.to_u64()
+    let row=if y<4 { 0u64 } else { y-4 }
+    let col=if x<4 { 0u64 } else { x-4 }
+    let hits:u8=0
+    for j in row..y+5 {
+        if j>=240 { break }
+        let scan=j*341
+        let lag=if now<=scan { now+89342-scan } else { now-scan }
+        if lag>27*341 { continue }
+        for i in col..x+5 {
+            if i>=256 || i+1>=lag { break }
+            let rgb=RGB[(p.frame[j*256+i] & 63).to_u64()]
+            let luma=(((rgb>>16)*77+((rgb>>8)&255)*150+(rgb&255)*29)>>8)
+            if luma<88 { continue }
+            let duration:u64=if luma>=232 { 26 } else if luma>=155 { 24 } else { 19 }
+            if lag-i-1<=duration*341 {
+                hits+=1
+                if hits>=4 { return true }
+            }
+        }
+    }
+    false
+}
+
+fn zapper_read(p: Video, gun: u32) -> u8 {
+    let trigger:u8=if gun & 131072 != 0 { 16 } else { 0 }
+    trigger | if illuminated(p,gun) { 0 } else { 8 }
+}

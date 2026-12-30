@@ -70,6 +70,9 @@ def checks(rom):
         expect_error(nes,'run',moves=[[9,1,2],[0,0,0]])
         expect_error(nes,'predict',paths=[[[3,1,0]],[[1,256,1]]])
         expect_error(nes,'run',moves=[[3601,0,0]])
+        for invalid in ([1,0,1,0,0,1],[1,0,0,256,0,1],[1,0,0,0,241,1],
+                        [1,0,0,0,0,2],[1,0,0,0,0]):
+            expect_error(nes,'run',moves=[invalid])
         expect_error(nes,'cpu',steps=999999999)
         expect_error(nes,'restore',slot=2)
         expect_error(nes,'read',address=65535,size=2)

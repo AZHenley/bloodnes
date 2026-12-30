@@ -32,6 +32,9 @@ Two SDL gamepads can also be used. Space pauses, period advances one
 frame, Tab fast-forwards, M mutes, F11 toggles fullscreen, F5/F8 save
 and restore a persistent checkpoint at `<rom-path>.state`, and Escape quits.
 Hold Backspace to rewind up to 600 frames (about 10 seconds).
+F6 toggles a port-two Zapper. Aim with the mouse and left-click to fire.
+Letterbox bars are off-screen. The [light sensor](https://www.nesdev.org/wiki/Zapper)
+uses an approximate brightness and decay model tied to the CRT beam.
 F5 atomically replaces the previous state. F8 checks the format, cartridge,
 CPU model and checksum before loading. Use trusted local states. Desktop play
 writes battery RAM to `<rom-path>.sav` on exit. Headless commands
@@ -58,7 +61,7 @@ Implemented mapper IDs are 0, 1, 2, 3, 4, 5, 7, 9, 10, 11, 13, 31,
 outer bank and MMC3 write protection. It has synthetic test coverage.
 MMC5 has bank switching, ExRAM, fill mode, extended attributes, a
 multiplier and approximate scanline IRQs. Split screen, expansion audio,
-PAL timing and specialty controllers are still missing.
+PAL timing and most specialty controllers are still missing.
 
 ## Agent control
 
@@ -84,6 +87,15 @@ Use `nes.image()` for PNG bytes, `nes.ram()` for internal RAM and
 port one for up to 60 frames or until byte 10 changes. Use 0–255 in
 place of 256 for equality. Predictions share a 3,600 frame budget across
 up to 64 paths. Checkpoint slots 0–15 last for the session.
+For a light gun, set `zapper` on each step in Python or MCP. For example,
+`{"frames": 5, "zapper": {"x": 138, "y": 52, "trigger": true}}`.
+Use x=0–255, y=0–239, or y=240 for off-screen. Keep the aim on the
+target during the game's flash after releasing the trigger. The native
+form is `[frames, pad1, 0, x, y, trigger]` with trigger 0 or 1.
+Steps without this field use the ordinary second controller.
+Run `python3 tests/lightgun.py "$DUCK_HUNT"` with a standalone US
+cartridge to exercise Game A using sprite positions and off-screen controls.
+
 For cross-process replay, write `nes.export_state()` to a binary file and
 pass the bytes to `nes.import_state(data)` in another session. The JSON
 operations are `export` and `import` with a base64 `state` field on import.

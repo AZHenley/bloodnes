@@ -4,6 +4,7 @@ extern service Desktop {
     fn open() -> i32 = "bn_open"
     fn poll() -> u32 = "bn_poll"
     fn show(@ptr pix: [u8], @ptr rgb: [u32], sound: [i16], fast: i32) = "bn_show"
+    fn pointer() -> u32 = "bn_pointer"
     fn flush() = "bn_flush"
     fn close() = "bn_close"
 }
@@ -54,7 +55,9 @@ fn play(move c: Console, path: str, limit: u64) needs { Desktop, std.sys.Fs, std
         } else if !loaded && (!paused || keys & 131072 != 0) {
             remember(mut past,c)
             c.bus.pads=[(keys & 255).to_u8(),((keys>>8)&255).to_u8()]
+            c.bus.gun=Desktop.pointer()
             frame(mut c)
+            c.bus.gun=0
         }
         Desktop.show(c.bus.video.frame,RGB,c.bus.synth.pcm,if fast { 1 } else { 0 })
         c.bus.synth.pcm.clear()

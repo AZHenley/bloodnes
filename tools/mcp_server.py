@@ -18,11 +18,19 @@ Slot = Annotated[int, Field(ge=0, le=15, strict=True)]
 Watch = Annotated[list[Address], Field(max_length=128)]
 
 
+class Zapper(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    x: int = Field(ge=0, le=255)
+    y: int = Field(ge=0, le=240, description='Screen row or 240 for off-screen')
+    trigger: bool = False
+
+
 class Segment(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     frames: int = Field(ge=1, le=3600)
     p1: str = Field(default='', description='Join A B Select Start Up Down Left Right with +. Empty releases all.')
     p2: str = Field(default='', description='Same syntax as p1.')
+    zapper: Zapper | None = Field(default=None, description='Replace pad 2 with a light gun for this step.')
 
 
 class Until(BaseModel):
