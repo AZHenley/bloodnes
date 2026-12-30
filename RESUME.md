@@ -1,6 +1,6 @@
 # Bloodnes validation and handoff
 
-Last verified emulator commit `bdda8c1`. Continue on main with small,
+See the latest validation scope below. Continue on main with small,
 tested commits. Keep cartridge images, private paths, saves and captures
 out of Git. Build the hardware independently from references and tests.
 
@@ -28,19 +28,42 @@ Set `BLOODNES_ROMS` to an external NES library containing Diagnostics
 and CATALOG.tsv. Without an override, it looks for a populated
 `~/Dropbox/ROMs/NES/Diagnostics` and falls back to .cache/library.
 
-## Verified on a clean checkout
+## Latest validation scope
+
+The full library run preceded the final CNROM header recovery and BNS2
+mapper check. The final build passed the native, protocol, MCP and synthetic
+state suites. Run `python3 tools/state_codec.py --check`,
+`python3 tests/states.py "$GAMES"` and `python3 tests/explore_checks.py`.
+The prior state format replayed byte-for-byte across processes on all 706
+cartridges. Earlier BNS1 files must be recreated.
+
+The first bot pass explored 618 games, flagged 87 and found one CPU halt.
+The longer review pass cleared 76 flags. One of the 11 remaining cases had
+scrambled graphics. Both chip checksums matched [a CNROM cartridge](https://nesdir.github.io/02CC3973_USA.html).
+Replaying the same 1500 frames after correcting copier header detection
+reached a clear gameplay screen. Recheck the other flags with suitable
+peripherals and verified cartridge dumps. See README for bot commands.
+These are short exploration runs, not automated game completions.
+
+The starting build matched 703 recorded movies, reproduced the halt and
+diverged on two. Isolating the changes implicated cancelled DMC reads
+and delayed reloads. Verify against hardware. The new build measured
+1443.7 and 1320.7 fps on the two scripts before the final header change,
+within 1.3% of the starting build in five alternating trials.
+
+## Test results
 
 | Test | Result |
 | --- | --- |
-| Native tests | 34 passed, zero lint findings |
+| Native tests | 39 passed, zero lint findings |
 | [NES6502 vectors](https://github.com/SingleStepTests/65x02/tree/main/nes6502) | 2,560,000 passed with the default CPU model |
 | [nestest](https://github.com/christopherpow/nes-test-roms/tree/master/other) | 8,991 instruction boundaries matched |
 | Native agent | 256 pad masks, branching, restores, breakpoints, 22 mapper IDs |
-| MCP | 13 tools exercised by two concurrent isolated clients |
+| MCP | 15 tools exercised by two concurrent isolated clients |
 | Core diagnostic ROMs | 53/54 default, 54/54 with FF |
 | Extended ROMs including core | 153 passed, 7 failed, 6 unscored with default settings |
 | Extended with FF | 158 passed, 2 failed, 6 unscored |
-| [AccuracyCoin](https://github.com/100thCoin/AccuracyCoin) | 129/147 in both modes, up from 111/147 at the prior handoff |
+| [AccuracyCoin](https://github.com/100thCoin/AccuracyCoin) | 133/147 in both modes, up from 129/147 at the prior handoff |
 
 The CPU driver supplies trace read values and checks final registers,
 access order, read/write addresses and write values. The independent
@@ -75,7 +98,7 @@ python3 tests/bench.py "$ZELDA" "$MEGAMAN" --reference "$OLD_BINARY"
 ```
 
 Two runs of the catalog produced identical reports for all 376 inputs.
-The split AccuracyCoin build returned 129 passes and 14 failures.
+The split AccuracyCoin build returned 133 passes and 10 failures.
 Other diagnostics returned 34 zero result codes, 1 failure, 173 run-only
 and 25 rejected headers. Audio probes still require listening checks.
 The private smoke test applies 240 neutral frames, 2 Start frames and
@@ -106,8 +129,8 @@ compatibility ranking has been established.
 1. Compare the remaining video tests against hardware traces, especially
    PPUDATA, OAM corruption, stale shift registers and split fetches. Keep
    the three-dot scheduler differential test and pixel-plane test intact.
-2. Finish [DMC abort timing](https://www.nesdev.org/wiki/DMA), frame IRQ
-   behavior and remaining DMC probes. Preserve the separate DMA and CPU
+2. Verify [DMC abort timing](https://www.nesdev.org/wiki/DMA) against
+   CPU revisions and score remaining DMC probes. Preserve the separate DMA and CPU
    bus latches and the overlapping sprite/sample transfers.
 3. Improve [MMC5](https://www.nesdev.org/wiki/MMC5) scanline detection,
    split mode, RAM size selection and expansion audio. Check
