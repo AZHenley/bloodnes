@@ -57,8 +57,24 @@ fn rendering(p: Video) -> bool {
     (p.line<240 || p.line==261) && p.mask & 24 != 0
 }
 
+// One repeatable cold-start sample measured on an NTSC NES by blargg.
+// Palette SRAM varies between consoles. Reset leaves the contents alone.
+// Only 28 cells are independent. Read the other four through color_slot.
+const POWER_COLORS: [u8;32] = [
+    0x09,0x01,0x00,0x01,0x00,0x02,0x02,0x0d,
+    0x08,0x10,0x08,0x24,0x00,0x00,0x04,0x2c,
+    0x00,0x01,0x34,0x03,0x00,0x04,0x00,0x14,
+    0x00,0x3a,0x00,0x02,0x00,0x20,0x2c,0x08,
+]
+
+fn palette_values(p: Video) -> Vec<u8> {
+    let values=p.colors.clone()
+    for i in 0u64..4 { values[16+4*i]=values[4*i] }
+    values
+}
+
 fn display() -> Video {
-    Video { names:zeros(4096), colors:zeros(32), frame:zeros(61440), oam:zeros(256), objects:zeros(256) }
+    Video { names:zeros(4096), colors:POWER_COLORS[0..].to_vec(), frame:zeros(61440), oam:zeros(256), objects:zeros(256) }
 }
 
 fn nametable(b: Board, a: u16) -> u64 {

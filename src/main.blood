@@ -17,6 +17,9 @@ pub fn main() fails { std.sys.IoError } {
             return
         }
         let machine=power(move board)
+        let palette=std.os.env("BLOODNES_POWER_PALETTE") ?? "measured"
+        if palette=="zero" { machine.bus.video.colors=zeros(32) }
+        else if palette!="measured" { return fatal("BLOODNES_POWER_PALETTE must be measured or zero") }
         let model=std.os.env("BLOODNES_LXA") ?? "EE"
         if model=="FF" { machine.cpu.lxa_mask=255 }
         else if model!="EE" { return fatal("BLOODNES_LXA must be EE or FF") }

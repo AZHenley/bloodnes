@@ -166,7 +166,7 @@ fn control(mut t: Timeline, bytes: [u8]) -> str {
     }
     if op=="oam" { return std.json.encode(t.live.bus.video.oam) }
     if op=="nametables" { return std.json.encode(t.live.bus.video.names) }
-    if op=="palette" { return std.json.encode(t.live.bus.video.colors) }
+    if op=="palette" { return std.json.encode(palette_values(t.live.bus.video)) }
     if op=="read" {
         let a=number(q,"address") ?? 65536
         let n=number(q,"size") ?? 0
