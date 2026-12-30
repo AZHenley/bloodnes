@@ -1,0 +1,64 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["mcp==1.30.0"]
+# ///
+"""Start actual stdio servers and drive them with the MCP client SDK."""
+import asyncio
+import base64
+from pathlib import Path
+import sys
+import tempfile
+
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+from protocol import probe
+
+
+async def session(rom, button, expected):
+    params=StdioServerParameters(command=sys.executable,args=['tools/mcp_server.py',str(rom)])
+    async with stdio_client(params) as streams, ClientSession(*streams) as client:
+        await client.initialize()
+        names={t.name for t in (await client.list_tools()).tools}
+        assert len(names)==13
+
+        async def call(tool, **args):
+            out=await client.call_tool(tool,args)
+            assert not out.isError, out.content
+            return out.structuredContent
+
+        assert (await call('cpu',steps=1,pc=32768))['stopped']
+        await call('run',steps=[dict(frames=3)])
+        saved=await call('save',slot=4)
+        steps=[dict(frames=5,p1=button,p2='B')]
+        opts=dict(watch=[1,2],until=dict(address=1))
+        futures=await call('predict',paths=[steps,[dict(frames=1)]],**opts)
+        for bad in [dict(steps=[dict(frames=1),dict(frames=0)]),dict(steps=[dict(frames=1,p1='oops')])]:
+            assert (await client.call_tool('run',bad)).isError
+        assert (await client.call_tool('restore',dict(slot=15))).isError
+        assert await call('status')==saved
+        executed=await call('run',steps=steps,**opts)
+        assert executed==futures['outcomes'][0] and executed['watched']==[expected,2]
+        assert (await call('read',address=1,size=2))['bytes']==[expected,2]
+        diff=await call('ram_diff',slot=4,relation='increased',value=expected)
+        assert dict(address=1,before=0,after=expected) in diff['matches']
+        assert len((await call('tiles'))['rows'])==4
+        assert len((await call('palette'))['colors'])==32
+        assert 'sprites' in await call('sprites')
+        png=(await client.call_tool('screen',{})).content[0]
+        assert png.mimeType=='image/png' and base64.b64decode(png.data).startswith(b'\x89PNG')
+        await call('reset')
+        assert await call('restore',slot=4)==saved
+        assert not (await call('ram_diff',slot=4))['matches']
+
+
+async def test():
+    with tempfile.TemporaryDirectory() as folder:
+        rom=Path(folder)/'probe.nes'
+        rom.write_bytes(probe())
+        await asyncio.gather(session(rom,'Right+A',129),session(rom,'Left+B',66))
+        assert list(Path(folder).iterdir())==[rom]
+    print('PASS 13 tools across two isolated MCP clients')
+
+
+if __name__=='__main__':
+    asyncio.run(test())
