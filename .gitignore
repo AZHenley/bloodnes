@@ -1,0 +1,12 @@
+.blood/
+bin/
+.cache/
+__pycache__/
+*.nes
+*.NES
+*.zip
+*.sav
+*.state
+*.png
+*.wav
+.DS_Store
