@@ -11,6 +11,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+import dmc_probes
+
 def library():
     if 'BLOODNES_ROMS' in os.environ:
         return Path(os.environ['BLOODNES_ROMS']).expanduser()
@@ -89,6 +91,9 @@ def coin_result(tiles, slots):
 
 def evaluate(rom, *, as_dumped=False):
     name=str(rom.relative_to(ROOT))
+    if rom.parent==ROOT/'extra/dmc_tests' and rom.stem in dmc_probes.NAMES:
+        verdict,info=dmc_probes.probe(rom)
+        return verdict,name,info
     with tempfile.TemporaryDirectory() as td:
         tmp=Path(td)
         limit=1800
