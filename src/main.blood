@@ -5,6 +5,15 @@ fn fatal(reason: str) needs { std.sys.Stdio, std.sys.Process } {
     std.sys.Process.exit(1)
 }
 
+// Opt-in so timing runs pay no per-sample cost. Hash signed sample
+// words in order across frame boundaries, including the quiet samples.
+@overflow(wrap)
+fn pcm_hash(samples: [i16], seed: u32) -> u32 {
+    let hash=seed
+    for value in samples { hash=(hash ^ value.to_u16().to_u32())*16777619 }
+    hash
+}
+
 pub fn main() fails { std.sys.IoError } {
     provide { std.sys.Host, Desktop } {
         let args = std.os.args()
@@ -29,6 +38,8 @@ pub fn main() fails { std.sys.IoError } {
             if pads.len()==0 || pads.len()%2!=0 { return fatal("expected two pad bytes per frame") }
             let c=move machine
             c.bus.synth.audible=true
+            let check_pcm=(std.os.env("BLOODNES_BENCH_PCM") ?? "0")=="1"
+            let audio:u32=2166136261
             let samples:u64=0
             let hash:u32=0
             for i in 0u64..pads.len()/2 {
@@ -36,10 +47,12 @@ pub fn main() fails { std.sys.IoError } {
                 frame(mut c)
                 if c.cpu.halt { return fatal("CPU halted during benchmark") }
                 hash=Desktop.measure(c.bus.video.frame,RGB,hash)
+                if check_pcm { audio=pcm_hash(c.bus.synth.pcm,audio) }
                 samples+=c.bus.synth.pcm.len()
                 c.bus.synth.pcm.clear()
             }
-            std.sys.Stdio.write_out("{\"frames\":${c.bus.video.frames},\"samples\":$samples,\"width\":256,\"height\":240,\"video\":$hash}\n")?
+            let extra=if check_pcm { ",\"pcm_hash\":$audio" } else { "" }
+            std.sys.Stdio.write_out("{\"frames\":${c.bus.video.frames},\"samples\":$samples,\"width\":256,\"height\":240,\"video\":${hash}${extra}}\n")?
             return
         }
         if args[0]=="serve" { return serve(move machine)? }
@@ -95,4 +108,12 @@ pub fn main() fails { std.sys.IoError } {
         }
         fatal("unknown command")
     }
+}
+
+test "PCM checksum includes signed samples across frame splits" {
+    let data:[i16;5]=[0,-1,32767,-32768,5]
+    let seed:u32=2166136261
+    let full=pcm_hash(data[0..],seed)
+    assert full==3518387190
+    assert pcm_hash(data[2..],pcm_hash(data[0..2],seed))==full
 }
