@@ -15,7 +15,7 @@ def probe(mapper=0):
                        'ad 16 40 4a 66 01 ad 17 40 4a 66 02 ca d0 f1 e6 00 4c 00 80')
     page[:len(code)]=code
     page[-6:]=b'\x00\x80'*3
-    return b'NES\x1a'+bytes([2,0,(mapper&15)<<4,mapper&240])+bytes(8)+page*4
+    return b'NES\x1a'+bytes([2,int(mapper==119),(mapper&15)<<4,mapper&240])+bytes(8)+page*4+bytes(8192 if mapper==119 else 0)
 
 
 def expect_error(nes,op,**arguments):
@@ -67,7 +67,7 @@ if __name__=='__main__':
         rom=Path(td)/'probe.nes'
         rom.write_bytes(probe())
         checks(rom)
-        boards=[0,1,2,3,4,7,11,13,31,34,66,71,79,113,232]
+        boards=[0,1,2,3,4,7,9,10,11,13,31,34,66,71,79,113,118,119,232]
         for mapper in boards:
             rom.write_bytes(probe(mapper))
             with Bloodnes(rom) as nes:

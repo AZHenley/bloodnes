@@ -46,6 +46,7 @@ fn display() -> Video {
 
 fn nametable(b: Board, a: u16) -> u64 {
     let offset = a.to_u64() & 1023
+    if b.id==118 { return offset | b.name_pages[((a>>10) & 3).to_u64()] }
     offset | match b.mirror {
         0 => (a.to_u64()>>1) & 1024,
         1 => a.to_u64() & 1024,
@@ -62,8 +63,27 @@ fn pattern(b: Board, a: u16) -> u64 {
     b.tiles[((a>>10) & 7).to_u64()] + (a & 1023).to_u64()
 }
 
+// MMC2/4 switch banks after the triggering read, including CPU PPUDATA.
+fn fetch_pattern(mut b: Board, a: u16) -> u8 {
+    let data=b.chr[pattern(b,a)]
+    if (b.id==9 || b.id==10) && (a & 0x0fc0)==0x0fc0 {
+        if b.id==9 && a<4096 && a & 7 != 0 { return data }
+        let tile=a & 0x0ff8
+        if tile==0x0fd8 || tile==0x0fe8 {
+            let half=(a>>12).to_u64()
+            let latch=(half*2).to_u8() + if tile==0x0fe8 { 1 } else { 0 }
+            if b.graphics[half]!=latch {
+                b.graphics[half]=latch
+                let base=b.bank[latch.to_u64()].to_u64()*4096 % b.chr.len()
+                for j in 0u64..4 { b.tiles[half*4+j]=base+j*1024 }
+            }
+        }
+    }
+    data
+}
+
 fn address_line(mut b: Board, address: u16, stamp: u64) {
-    if b.id != 4 { return }
+    if !b.mmc3 { return }
     let high = address & 4096 != 0
     if b.high == high { return }
     b.high = high
@@ -122,7 +142,7 @@ fn video_read(mut p: Video, mut b: Board, reg: u16) -> u8 {
             if a>=0x3f00 {
                 result = (p.io & 192) | (p.colors[color_slot(a)] & if p.mask & 1 == 0 { 63 } else { 48 })
             }
-            p.buffer=if a<8192 { b.chr[pattern(b,a)] } else { p.names[nametable(b,a)] }
+            p.buffer=if a<8192 { fetch_pattern(mut b,a) } else { p.names[nametable(b,a)] }
             p.io=result
             p.refreshed=p.ticks
             after_data(mut p,mut b)
@@ -166,7 +186,10 @@ fn video_write(mut p: Video, mut b: Board, reg: u16, v: u8) {
             let a=p.v & 0x3fff
             if a >= 0x3f00 { p.colors[color_slot(a)] = v & 63 }
             else if a>=8192 { p.names[nametable(b,a)]=v }
-            else if b.writable { let at=pattern(b,a); b.chr[at]=v }
+            else {
+                let at=pattern(b,a)
+                if at>=b.rom_size { b.chr[at]=v }
+            }
             after_data(mut p,mut b)
         }
         _ => ()
@@ -191,10 +214,10 @@ fn tile_cycle(mut p: Video, mut b: Board) {
     } else if phase==5 { address_line(mut b,(p.control.to_u16() & 16)<<8,p.ticks) }
     else if phase==6 || phase==0 {
         let a=((p.control.to_u16() & 16)<<8) | (p.tile.to_u16()<<4) | ((v>>12) & 7)
-        if phase==6 { p.low=b.chr[pattern(b,a)] }
+        if phase==6 { p.low=fetch_pattern(mut b,a) }
         else {
             p.plane0 |= p.low.to_u16()
-            p.plane1 |= b.chr[pattern(b,a+8)].to_u16()
+            p.plane1 |= fetch_pattern(mut b,a+8).to_u16()
             if p.quad & 1 != 0 { p.attr0 |= 255 }
             if p.quad & 2 != 0 { p.attr1 |= 255 }
             across(mut p)
@@ -242,8 +265,8 @@ fn object_cycle(mut p: Video, mut b: Board) {
     if phase==5 { address_line(mut b,plane,p.ticks); return }
     if !valid { return }
     let a=plane | (row & 7)
-    if phase==6 { p.obj_low=b.chr[pattern(b,a)]; return }
-    let high=b.chr[pattern(b,a+8)]
+    if phase==6 { p.obj_low=fetch_pattern(mut b,a); return }
+    let high=fetch_pattern(mut b,a+8)
     let start=p.oam[k+3].to_u64()
     let tag:u8=16 | (style & 32) | ((style & 3)<<2) | if k==0 { 128 } else { 0 }
     for j in 0u64..8 {
