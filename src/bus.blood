@@ -19,6 +19,10 @@ struct Bus {
     strobe: bool = false
     accessory: u32 = 0
     mat_shift: u16 = 0
+    // Transient only during frame(). A pending span contains no CPU
+    // accesses to video memory or changes to cartridge mapping.
+    batch: bool = false
+    queued: u16 = 0
 }
 
 fn take_edge(mut b: Bus) -> bool {
@@ -52,12 +56,27 @@ fn apply_render_mask(mut p: Video, next: u16) {
     p.mask=mask
 }
 
+fn sync_video(mut b: Bus) {
+    if b.queued!=0 {
+        draw_span(mut b.video,mut b.board,b.queued)
+        b.queued=0
+    }
+}
+
 // A normal CPU cycle contains three dots and no PPU register write.
 // Keep the interrupt poll at the end of dot one, including MMC3 edges.
 @overflow(wrap)
 fn clock_bus(mut b: Bus) {
     let d=b.video.dot
     let line=b.video.line
+    if b.batch && line<240 && d>=1 && d<=254 && b.video.pending_mask==0 {
+        b.queued+=3
+        b.video.dot+=3
+        sample_interrupts(mut b)
+        finish(mut b)
+        return
+    }
+    sync_video(mut b)
     if b.video.pending_mask!=0 {
         dot(mut b.video,mut b.board)
         sample_interrupts(mut b)
@@ -186,6 +205,7 @@ fn transfer(mut b: Bus, held: u16) {
             pending=true
         } else if !get && pending {
             b.latch=byte
+            sync_video(mut b)
             video_write(mut b.video,mut b.board,4,byte)
             pending=false
             index+=1
@@ -198,10 +218,12 @@ fn transfer(mut b: Bus, held: u16) {
 
 fn read_port(mut b: Bus, a: u16) -> u8 {
     if a>=8192 && a<16384 {
+        sync_video(mut b)
         b.latch=video_read(mut b.video,mut b.board,a & 7)
         if a & 7 == 2 && b.video.line==241 && b.video.dot<=3 { b.video.nmi=false; b.edge=false }
     } else if a == 0x4016 || a == 0x4017 {
         if a==0x4017 && b.accessory!=0 {
+            sync_video(mut b)
             let reading=if b.accessory & MAT_ATTACHED != 0 { mat_read(mut b) }
                 else { zapper_read(b.video,b.accessory) }
             b.latch=(b.latch & 224) | reading
@@ -227,6 +249,7 @@ fn wr(mut b: Bus, a: u16, value: u8) {
     // PPU register writes reach the video bus on the first dot. CPU
     // interrupt polling precedes the register change on this cycle.
     if a>=8192 && a<16384 {
+        sync_video(mut b)
         dot(mut b.video,mut b.board)
         sample_interrupts(mut b)
         // Changes to rendering propagate four dots after the CPU
@@ -252,6 +275,7 @@ fn wr(mut b: Bus, a: u16, value: u8) {
     if a==0x4010 { b.synth.rate=value }
     clock_bus(mut b)
     b.latch = value
+    if a>=0x4020 { sync_video(mut b) }
     if a < 8192 { b.memory[(a & 2047).to_u64()] = value }
     else if b.board.id==5 && a>=0x5000 { mmc5_write(mut b.board,mut b.video,a,value) }
     else if a >= 32768 { switch_bank(mut b.board,a,value,b.cycles) }
@@ -295,7 +319,13 @@ fn advance(mut c: Console) {
 
 fn frame(mut c: Console) {
     let at=c.bus.video.frames
+    // These boards have no PPU fetch callbacks or scanline IRQs.
+    // Keep instruction stepping and all other boards on the dot path.
+    let id=c.bus.board.id
+    c.bus.batch=id<=3 || id==7
     while at==c.bus.video.frames { advance(mut c) }
+    sync_video(mut c.bus)
+    c.bus.batch=false
 }
 
 // The reset button does not clear internal memory or general registers.

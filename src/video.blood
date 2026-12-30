@@ -330,6 +330,23 @@ fn spread(bits: u8) -> u32 {
     (v | (v<<3)) & 0x11111111
 }
 
+fn attribute(p: Video, b: Board, v: u16) -> u8 {
+    let q=0x3c0 | (v & 3072) | ((v>>4) & 56) | ((v>>2) & 7)
+    let shift=((v>>4) & 4) | (v & 2)
+    (name_read(p,b,q)>>shift.to_u8()) & 3
+}
+
+fn bg_address(p: Video) -> u16 {
+    ((p.control.to_u16() & 16)<<8) | (p.tile.to_u16()<<4) | ((p.v>>12) & 7)
+}
+
+@overflow(wrap)
+fn tile_bits(low: u8, high: u8, quad: u8) -> u64 {
+    let colors=spread(low) | (spread(high)<<1)
+    let opaque=(colors | (colors>>1)) & 0x11111111
+    (colors | (opaque*(quad.to_u32()<<2))).to_u64()
+}
+
 // Two tile fetches stay in flight. The top eight bits are the current tile.
 @overflow(wrap)
 fn tile_cycle(mut p: Video, mut b: Board) {
@@ -344,18 +361,14 @@ fn tile_cycle(mut p: Video, mut b: Board) {
         if b.id==5 { p.extended=p.names[2048+(v & 1023).to_u64()] }
     }
     else if phase==4 {
-        let q=0x3c0 | (v & 3072) | ((v>>4) & 56) | ((v>>2) & 7)
-        let shift = ((v>>4) & 4) | (v & 2)
-        p.quad=if b.id==5 && b.m5.ex_mode==1 { p.extended>>6 } else { (name_read(p,b,q) >> shift.to_u8()) & 3 }
+        p.quad=if b.id==5 && b.m5.ex_mode==1 { p.extended>>6 } else { attribute(p,b,v) }
     } else if phase==5 { address_line(mut b,(p.control.to_u16() & 16)<<8,p.ticks) }
     else if phase==6 || phase==0 {
-        let a=((p.control.to_u16() & 16)<<8) | (p.tile.to_u16()<<4) | ((v>>12) & 7)
+        let a=bg_address(p)
         if phase==6 { p.low=bg_pattern(p,mut b,a) }
         else {
             let high=bg_pattern(p,mut b,a+8)
-            let colors=spread(p.low) | (spread(high)<<1)
-            let opaque=(colors | (colors>>1)) & 0x11111111
-            p.pixels=(p.pixels & 0xffffffff00000000) | (colors | (opaque*(p.quad.to_u32()<<2))).to_u64()
+            p.pixels=(p.pixels & 0xffffffff00000000) | tile_bits(p.low,high,p.quad)
             across(mut p)
         }
     }
@@ -578,4 +591,66 @@ fn dot(mut p: Video, mut b: Board) {
         p.dot=0
         p.line=if pre { 0 } else { p.line+1 }
     }
+}
+
+// Render a span with stable registers and mapping. Partial tiles use
+// the original sequencer, including its fetch latches and serial inputs.
+@overflow(wrap)
+fn draw_span(mut p: Video, mut b: Board, length: u16) {
+    let end=p.dot
+    p.dot-=length
+    if p.mask & 24 == 0 {
+        let slot=if p.v & 0x3f00 == 0x3f00 { color_slot(p.v) } else { 0 }
+        let color=p.colors[slot] & if p.mask & 1 == 0 { 63 } else { 48 }
+        let base=(p.line.to_u64()<<8)+p.dot.to_u64()-1
+        for i in 0u64..length.to_u64() { p.frame[base+i]=color }
+        p.dot=end
+        p.ticks+=length.to_u64()
+        return
+    }
+    while p.dot<end {
+        if p.dot & 7 == 1 && p.dot+8<=end && p.dot>8 {
+            draw_tile(mut p,b)
+            p.ticks+=8
+        } else {
+            visible_dot(mut p,mut b)
+            p.ticks+=1
+            p.dot+=1
+        }
+    }
+    if end==257 && !p.frozen { down(mut p) }
+}
+
+@overflow(wrap)
+fn draw_tile(mut p: Video, b: Board) {
+    // All eight pixels, even at fine scroll seven, come from the two
+    // already loaded tiles. The next pattern loads on the last dot.
+    let x=p.dot.to_u64()-1
+    let base=(p.line.to_u64()<<8)+x
+    let bits=if p.mask & 8 != 0 { p.pixels>>(32-p.fine*4) } else { 0 }
+    let mask:u8=if p.mask & 1 == 0 { 63 } else { 48 }
+    for j in 0u64..8 {
+        let index=((bits>>(28-j.to_u8()*4)) & 15).to_u8()
+        let sprite=p.objects[x+j]
+        if sprite!=0 && p.mask & 16 != 0 {
+            if index!=0 && sprite & 128 != 0 && x+j!=255 { p.flags |= 64 }
+            if index==0 || sprite & 32 == 0 { index=sprite & 31 }
+        }
+        p.frame[base+j]=p.colors[index.to_u64()] & mask
+    }
+    let v=p.v
+    p.tile=name_read(p,b,v)
+    p.quad=attribute(p,b,v)
+    let addr=pattern(b,bg_address(p))
+    p.low=b.chr[addr]
+    p.pixels=(p.pixels<<32) | tile_bits(p.low,b.chr[addr+8],p.quad)
+    across(mut p)
+    let d=p.dot
+    if d>=65 {
+        for i in 0u16..4 {
+            p.dot=d+1+i*2
+            evaluate(mut p)
+        }
+    }
+    p.dot=d+8
 }

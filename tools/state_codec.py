@@ -11,7 +11,7 @@ OUTPUT = SRC / 'state_fields.blood'
 SKIP = {
     'Board': 'fingerprint id sub battery prg nina mmc3 rom_size code tiles name_pages'.split(),
     'Mmc5': 'ram_bytes pages backgrounds'.split(),
-    'Bus': ['accessory'],  # External input is present only inside a frame.
+    'Bus': ['accessory', 'batch', 'queued'],  # Transient within a frame.
     'Synth': ['pcm', 'audible'],
     'Registers': ['lxa_mask'],
 }

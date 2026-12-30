@@ -309,3 +309,64 @@ test "an empty pre-render slot clocks MMC3 even with a stale out-of-range Y" {
     object_cycle(mut p,mut b)
     assert b.high && b.counter==1 && p.count==0
 }
+
+test "batched spans match every video latch across scroll, clipping and partial tiles" {
+    let b=cartridge(board_fixture(2)) ?? return assert false
+    let c=power(move b)
+    for i in 0u64..8192 { c.bus.board.chr[i]=((i*43+i/8)&255).to_u8() }
+    for i in 0u64..2048 { c.bus.video.names[i]=((i*137)&255).to_u8() }
+    for i in 0u64..32 { c.bus.video.colors[i]=(i*2).to_u8() }
+    for i in 0u64..256 {
+        c.bus.video.oam[i]=(i%21).to_u8()
+        c.bus.video.objects[i]=if i%3==0 { 0 } else { if i%5==0 { 177 } else { 21 } }
+    }
+    c.bus.video.line=13
+    c.bus.video.control=48
+    c.bus.video.pixels=0x123456789abcdef0
+    for fine in 0u8..8 {
+        for mask in [0u8,1u8,8u8,16u8,24u8,31u8] {
+            c.bus.video.v=if mask<8 { 0x3f15 } else { 0x73be }
+            c.bus.video.mask=mask
+            c.bus.video.fine=fine
+            c.bus.video.dot=1+fine.to_u16()
+            let fast=c.clone()
+            let slow=c.clone()
+            let end=257-fine.to_u16()
+            while slow.bus.video.dot<end { dot(mut slow.bus.video,mut slow.bus.board) }
+            let length=end-fast.bus.video.dot
+            fast.bus.video.dot=end
+            draw_span(mut fast.bus.video,mut fast.bus.board,length)
+            assert freeze(fast)==freeze(slow)
+        }
+    }
+}
+
+test "queued pixels become visible before register, bank and DMA accesses" {
+    let b=cartridge(board_fixture(7)) ?? return assert false
+    let fast=power(move b)
+    fast.bus.video.mask=30
+    fast.bus.video.dot=7
+    fast.bus.video.colors[1]=17
+    fast.bus.video.names[1024]=1
+    fast.bus.board.chr[16]=255
+    let slow=fast.clone()
+    fast.bus.batch=true
+    for reg in [0x2002u16,0x2004u16,0x2007u16] {
+        for _ in 0..14 { clock_bus(mut fast.bus); clock_bus(mut slow.bus) }
+        assert fast.bus.queued!=0
+        let a=rd(mut fast.bus,reg)
+        let z=rd(mut slow.bus,reg)
+        assert a==z && fast.bus.queued==0 && freeze(fast)==freeze(slow)
+    }
+    wr(mut fast.bus,0x8000,16)
+    wr(mut slow.bus,0x8000,16)
+    assert fast.bus.queued==0 && freeze(fast)==freeze(slow)
+    wr(mut fast.bus,0x2001,0)
+    wr(mut slow.bus,0x2001,0)
+    wr(mut fast.bus,0x4014,0)
+    wr(mut slow.bus,0x4014,0)
+    let a=rd(mut fast.bus,0)
+    let z=rd(mut slow.bus,0)
+    sync_video(mut fast.bus)
+    assert a==z && freeze(fast)==freeze(slow)
+}
