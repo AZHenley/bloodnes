@@ -20,7 +20,10 @@ python3 tests/diagnostics.py --accuracycoin
 BLOODNES_LXA=FF python3 tests/diagnostics.py --accuracycoin
 python3 tests/diagnostics.py
 BLOODNES_LXA=FF python3 tests/diagnostics.py
+python3 tests/diagnostic_checks.py
 python3 tests/diagnostics.py --extended
+python3 tests/diagnostics.py --extended --as-dumped
+BLOODNES_LXA=FF python3 tests/diagnostics.py --extended --as-dumped
 BLOODNES_LXA=FF python3 tests/diagnostics.py --extended
 ```
 
@@ -32,7 +35,8 @@ and CATALOG.tsv. Without an override, it looks for a populated
 
 ## Latest validation scope
 
-Release build `de19a9d` passed the following replay and device tests.
+The hardware build `3506757` passed the following replay and device tests.
+Build `4823705` added read-only DMC tracing and passed the agent tests.
 Run them with local copies of the named standalone games.
 
 ```sh
@@ -80,15 +84,15 @@ hardware before drawing conclusions about those games.
 
 | Test | Result |
 | --- | --- |
-| Native tests | 64 passed, zero lint findings |
+| Native tests | 68 passed, zero lint findings |
 | [NES6502 vectors](https://github.com/SingleStepTests/65x02/tree/main/nes6502) | 2,560,000 passed with the default CPU model |
 | [nestest](https://github.com/christopherpow/nes-test-roms/tree/master/other) | 8,991 instruction boundaries matched |
 | Native agent | 256 pad masks, branching, restores, breakpoints, 23 mapper IDs |
-| MCP | 15 tools exercised by two concurrent isolated clients |
+| MCP | 16 tools exercised by two concurrent isolated clients |
 | Core diagnostic ROMs | 53/54 default, 54/54 with FF |
-| Extended ROMs including core | 153 passed, 7 failed, 6 unscored with default settings |
-| Extended with FF | 158 passed, 2 failed, 6 unscored |
-| [AccuracyCoin](https://github.com/100thCoin/AccuracyCoin) | 147/147 in both modes, up from 144/147 at the prior handoff |
+| Extended ROMs including core | 157 passed, 5 failed, 4 behavioral probes matched |
+| Extended with FF | 162 passed, 0 failed, 4 behavioral probes matched |
+| [AccuracyCoin](https://github.com/100thCoin/AccuracyCoin) | 147/147 in both modes |
 
 The CPU driver supplies trace read values and checks final registers,
 access order, read/write addresses and write values. The independent
@@ -100,14 +104,35 @@ returned a failure with results at $048E, $0491 and $0492. Suites overlap,
 so avoid combining counts.
 
 The unstable opcode $AB uses mask EE by default to match the individual
-CPU vectors. FF resolves five ROM failures in instruction suites. Both
-settings retain failures for power-up palette RAM and the legacy 6-MMC6
-IRQ test. Two DMA read tests show checksums without an explicit verdict
-and four older DMC probes have no automated result yet. The score runner
-now reads additional screen verdicts, which surfaced one more failing
-CPU suite. The two revision-specific MMC3 tests use temporary NES 2.0
-4.4 headers for [NEC MMC3](https://www.nesdev.org/wiki/Submapper).
+CPU vectors. `BLOODNES_LXA=FF` resolves five instruction suite failures.
+The extended counts above include three revision-specific tests run
+with temporary NES 2.0 mapper 4.4 headers for
+[NEC MMC3](https://www.nesdev.org/wiki/Submapper). The runner also prints
+the original header results separately. With `--as-dumped` those three
+become failures, giving 154 passes and 8 failures on EE, 159 passes and
+3 failures on FF. The [older 6-MMC6 test](https://github.com/christopherpow/nes-test-roms/blob/95d8f621ae55cee0d09b91519a8989ae0e64753b/mmc3_test/source/6-MMC6.s)
+checks the alternate IRQ behavior, as does its
+[renamed successor](https://github.com/christopherpow/nes-test-roms/blob/95d8f621ae55cee0d09b91519a8989ae0e64753b/mmc3_test_2/source/6-MMC3_alt.s).
 [MMC6](https://www.nesdev.org/wiki/MMC6) uses 4.1 and its own RAM rules.
+The emulator has no filename-based chip selection.
+
+The startup palette now uses a reproducible measurement. Blanking reads
+of PPUDATA use the same delayed refill pipeline as rendering reads.
+Adjacent reads see the old buffer, while an indexed store completes its
+dummy read before writing the next address. The runner checks the
+published [double read](https://github.com/christopherpow/nes-test-roms/blob/95d8f621ae55cee0d09b91519a8989ae0e64753b/dmc_dma_during_read4/source/double_2007_read.s)
+and [DMA read](https://github.com/christopherpow/nes-test-roms/blob/95d8f621ae55cee0d09b91519a8989ae0e64753b/dmc_dma_during_read4/source/dma_2007_read.s)
+checksums. Double read changed from D84F6815 to the accepted 85CFD627.
+DMA read retained 5E3DF9C4.
+
+Four older DMC tests have no built-in verdict. Their separate `PROBE`
+results check [sample channel behavior](https://www.nesdev.org/wiki/DMC)
+at CPU instruction boundaries. The checks cover a buffered byte surviving
+disable, playback starting at four different timer phases, the status
+poll and interrupt response to the final fetch, and two trailing output
+bytes. They cannot verify within-instruction transitions or analog output.
+`tests/diagnostic_checks.py` exercises malformed checksums and a deliberate
+fault in each trace. A failed probe makes the suite exit nonzero.
 
 ## External catalog and private benchmarks
 
@@ -140,6 +165,14 @@ The private smoke test applies 240 neutral frames, 2 Start frames and
 were rejected. This only measures execution. Both scripted gameplay checks
 also reached playable scenes, verified visually. Physical controllers and
 speaker output remain unverified. The SDL loop was tested with dummy drivers.
+
+Compared with `648fb09`, all 706 smoke tests retained final CPU positions,
+RAM checksums and execution status. Two changed video checksums matched
+the old ones with `BLOODNES_POWER_PALETTE=zero`. In the initial bot replay, only image checksums
+changed at 12 checkpoints across the same two movies. The 704 other initial movies and 87 longer movies
+matched. All 376 additional diagnostic statuses stayed the same. Fifteen
+run-only image hashes changed. With the old palette the entire catalog
+report matched byte for byte.
 
 The earlier 482-frame check of `634b78d` against `7fe5893` matched all
 706 final PCs, RAM checksums and execution statuses. Six games differed
@@ -203,21 +236,23 @@ python3 tests/compare.py "$ZELDA" "$MEGAMAN" --reference "$OLD_BINARY" --trials 
 
 ### Release throughput
 
-Apple M5 Max, five alternating timed trials per build and script after
+Apple M5 Max, seven alternating timed trials per build and script after
 warm-up. Each run includes process startup, ZIP loading, 1,500 scripted
 frames and one PNG write. Headless mode clocks the APU with no PCM output.
 
-| Script | 3dc4fc1 median fps | de19a9d median fps | Change |
+| Script | 648fb09 median fps | 4823705 median fps | Change |
 | --- | ---: | ---: | ---: |
-| Zelda | 2,539.9 | 2,552.5 | +0.5% |
-| Mega Man | 2,384.4 | 2,395.0 | +0.4% |
+| Zelda | 2,564.9 | 2,543.5 | −0.8% |
+| Mega Man | 2,392.1 | 2,370.6 | −0.9% |
 
 Both scripts produced identical final video and RAM checksums, CPU cycles
 and PCs on both builds. The small speed changes fall within run-to-run variation.
+With the old startup palette, the video and audio benchmark reports
+also matched `648fb09` on both scripts over four trials.
 
 ### Headless video and audio benchmark
 
-`tests/compare.py` ran four rotating trials on the same Mac, with a
+`tests/compare.py` ran six rotating trials on the same Mac, with a
 120-frame warmup followed by 1,500-frame scripts. Each process loaded
 the same unpacked cartridge and controller sequence, generated 256×240
 video and PCM, and exited. Bloodnes generates mono samples. The Libretro
@@ -228,10 +263,10 @@ neutral input. See the README for the command.
 
 | Build | Zelda median fps | Mega Man median fps |
 | --- | ---: | ---: |
-| Bloodnes de19a9d | 2,408.9 | 2,263.2 |
-| Mesen 0.9.9 Libretro | 1,336.5 | 1,076.9 |
-| Nestopia 2.0.0 f7f5868 Libretro | 5,017.3 | 4,585.8 |
-| FCEUmm SVN dac51b8 Libretro | 17,301.5 | 20,378.4 |
+| Bloodnes 4823705 | 2,498.2 | 2,312.0 |
+| Mesen 0.9.9 Libretro | 1,383.3 | 1,090.5 |
+| Nestopia 2.0.0 f7f5868 Libretro | 5,176.0 | 4,672.5 |
+| FCEUmm SVN dac51b8 Libretro | 18,149.7 | 20,998.1 |
 
 The comparison used native arm64 cores from the
 [Libretro build server](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/).
@@ -246,7 +281,7 @@ establish an overall speed or accuracy ranking.
    Zelda split, Klax and the earlier Rolling Thunder issue. Keep
    the three-dot scheduler differential test and pixel-plane test intact.
 2. Verify [DMC abort timing](https://www.nesdev.org/wiki/DMA) against
-   CPU revisions and score remaining DMC probes. Preserve the separate DMA and CPU
+   CPU revisions. Preserve the separate DMA and CPU
    bus latches and the overlapping sprite/sample transfers.
 3. Improve [MMC5](https://www.nesdev.org/wiki/MMC5) scanline detection,
    split mode, RAM size selection and expansion audio. Check
