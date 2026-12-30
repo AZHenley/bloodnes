@@ -131,3 +131,42 @@ test "OAM evaluation can start off alignment and wrap through byte zero" {
     video_write(mut p,mut b,4,127)
     assert p.pointer==8 && p.oam[5]==0
 }
+
+test "OAM reads alternate after wrap and hold the first selected Y after fetch" {
+    let p=display()
+    p.mask=24
+    p.line=20
+    p.count=1
+    p.slots[0]=40
+    p.oam[40]=18
+    p.oam[252]=77
+    p.oam[4]=65
+    p.scan=256
+    p.dot=212
+    assert oam_data(p)==77
+    evaluate(mut p)
+    p.dot=213
+    assert oam_data(p)==65
+    p.dot=265
+    assert oam_data(p)==77
+    p.dot=266
+    assert oam_data(p)==255
+    p.dot=321
+    assert oam_data(p)==18
+}
+
+test "misaligned sprite evaluation compares X before advancing to the next Y" {
+    let p=display()
+    p.line=9
+    p.dot=72
+    p.scan=5
+    p.skip=1
+    p.oam[4]=200
+    evaluate(mut p)
+    assert p.scan==4
+    p.scan=5
+    p.skip=1
+    p.oam[4]=8
+    evaluate(mut p)
+    assert p.scan==5
+}

@@ -81,3 +81,13 @@ test "a stopped DMC can halt only the scheduled read, never a later read" {
         }
     }
 }
+
+test "rate written on the DMC reload clock supplies the new period" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.synth.countdown=1
+    wr(mut c.bus,0x4010,15)
+    assert c.bus.synth.countdown==54
+    wr(mut c.bus,0x4010,0)
+    assert c.bus.synth.countdown==53
+}

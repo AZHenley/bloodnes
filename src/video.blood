@@ -148,20 +148,29 @@ fn after_data(mut p: Video, mut b: Board) {
     }
 }
 
+// Secondary OAM is a list of selected source offsets. If fewer than
+// eight sprites matched, a rejected Y remains in the next free byte.
+fn secondary(p: Video, slot: u64, index: u64) -> u8 {
+    if slot<p.count.to_u64() { return p.oam[(p.slots[slot].to_u64()+index) & 255] }
+    if slot==p.count.to_u64() && index==0 && p.scan>=256 { return p.oam[252] }
+    255
+}
+
 fn oam_data(p: Video) -> u8 {
     if p.mask & 24 != 0 && p.line<240 {
+        if p.dot==0 || p.dot>320 { return secondary(p,0,0) }
         if p.dot<=64 { return 255 }
         if p.dot<=256 {
-            let cursor=if p.skip>0 { p.scan-p.skip.to_u64() } else { p.scan }
-            return p.oam[cursor & 255]
+            if p.dot<=66 { return p.oam[p.pointer.to_u64()] }
+            if p.dot & 1 == 0 {
+                if p.count==8 && (p.skip==0 || p.scan>=256) { return secondary(p,0,0) }
+                if p.scan>=256 && p.skip==0 { return secondary(p,p.count.to_u64(),0) }
+            }
+            return p.oam[(p.scan-p.skip.to_u64()) & 255]
         }
-        if p.dot<=320 {
-            let slot=((p.dot-257)>>3).to_u64()
-            if slot>=p.count.to_u64() { return 255 }
-            let phase=(p.dot-257) & 7
-            let index=if phase>3 { 3 } else { phase.to_u64() }
-            return p.oam[(p.slots[slot].to_u64()+index) & 255]
-        }
+        let slot=((p.dot-257)>>3).to_u64()
+        let phase=(p.dot-257) & 7
+        return secondary(p,slot,if phase>3 { 3 } else { phase.to_u64() })
     }
     p.oam[p.pointer.to_u64()]
 }
@@ -298,12 +307,24 @@ fn tile_cycle(mut p: Video, mut b: Board) {
 // pairs of dots. After eight matches the hardware increments both counters.
 fn evaluate(mut p: Video) {
     if p.dot==66 { p.scan=p.pointer.to_u64(); p.count=0; p.skip=0; p.zero=false }
-    if p.skip>0 { p.skip-=1; return }
-    if p.scan>=256 { return }
+    if p.skip>0 {
+        p.skip-=1
+        if p.skip==0 && p.scan & 3 != 0 {
+            // The range comparator also sees X on the fourth byte.
+            // A failed comparison clears the low two OAM address bits.
+            let x=p.oam[(p.scan-1) & 255].to_u16()
+            let height:u16=if p.control & 32 == 0 { 8 } else { 16 }
+            if p.scan>=256 || x>p.line || p.line>=x+height { p.scan &= 508 }
+        }
+        return
+    }
+    // After the primary address wraps, Y reads continue with all
+    // secondary writes disabled. Bit eight records this terminal phase.
+    if p.scan>=256 { p.scan=256 | ((p.scan+4) & 252); return }
     let y=p.oam[p.scan].to_u16()
     let h: u16=if p.control & 32 == 0 { 8 } else { 16 }
     if y<=p.line && p.line<y+h {
-        if p.count==8 { p.flags |= 32; p.scan=256; return }
+        if p.count==8 { p.flags |= 32; p.scan=256 | (p.scan+4); p.skip=3; return }
         if p.dot==66 { p.zero=true }
         p.slots[p.count.to_u64()]=p.scan.to_u8()
         p.count+=1
