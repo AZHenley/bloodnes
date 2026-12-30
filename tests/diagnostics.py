@@ -50,10 +50,10 @@ def run(rom):
         if rom.name in ('5.MMC3_rev_A.nes','6-MMC3_alt.nes'):
             data=bytearray(rom.read_bytes())
             data[7]|=8
-            data[8]=16
+            data[8]=4<<4  # NES 2.0 mapper 4.4, NEC MMC3
             rom=tmp/'revision-a.nes'
             rom.write_bytes(data)
-            name+=' (MMC3A)'
+            name+=' (NEC MMC3)'
         if rom.name=='AccuracyCoin.nes':
             requests=[dict(op='run',moves=[[89,0,0],[1,8,0],[3510,0,0]]),
                       dict(op='run',moves=[[1800,0,0]]),dict(op='nametables'),dict(op='image')]

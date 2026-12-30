@@ -156,3 +156,38 @@ test "TQROM preserves pattern RAM while ROM is selected" {
     switch_bank(mut b,0x8001,64,4)
     assert fetch_pattern(mut b,0)==77
 }
+
+test "MMC6 RAM mirrors two independently protected halves and resets permissions" {
+    let raw=board_fixture(4)
+    raw[7]=8
+    raw[8]=16
+    let b=cartridge(raw) ?? return assert false
+    switch_bank(mut b,0xa001,255,1)
+    switch_bank(mut b,0x8000,32,2)
+    assert work_read(b,0x7000,13)==13
+    switch_bank(mut b,0xa001,48,3)
+    work_write(mut b,0x7400,77)
+    work_write(mut b,0x7200,11)
+    assert work_read(b,0x6000,13)==13
+    assert work_read(b,0x7c00,13)==77
+    assert work_read(b,0x7200,13)==0
+    switch_bank(mut b,0xa001,224,4)
+    work_write(mut b,0x7000,88)
+    work_write(mut b,0x7600,99)
+    assert work_read(b,0x7000,13)==77
+    assert work_read(b,0x7a00,13)==99
+    switch_bank(mut b,0x8000,0,5)
+    assert work_read(b,0x7200,13)==13
+}
+
+test "MMC6 and NEC MMC3 disagree when the IRQ latch is zero" {
+    for sub in [1u8,4u8] {
+        let raw=board_fixture(4)
+        raw[7]=8
+        raw[8]=sub<<4
+        let b=cartridge(raw) ?? return assert false
+        switch_bank(mut b,0xe001,0,1)
+        address_line(mut b,4096,15)
+        assert b.irq==(sub==1)
+    }
+}

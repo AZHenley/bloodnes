@@ -23,6 +23,7 @@ struct Board {
     bank: [u8; 8] = [0,2,4,5,6,7,0,1]
     select: u8 = 0
     protected: bool = false
+    ram_permissions: u8 = 0
     enabled: bool = true
     latch: u8 = 0
     counter: u8 = 0
@@ -158,6 +159,27 @@ fn program(b: Board, a: u16) -> u8 {
     b.prg[b.code[((a >> 12) & 7).to_u64()] + (a & 4095).to_u64()]
 }
 
+fn mmc6(b: Board) -> bool { b.id==4 && b.sub==1 }
+
+// MMC6 has two 512-byte regions, each with separate read/write enables.
+// The upper 3 KiB of the window repeats those same bytes.
+fn work_read(b: Board, a: u16, open_bus: u8) -> u8 {
+    if mmc6(b) {
+        if a<0x7000 || b.ram_permissions & 0xa0 == 0 { return open_bus }
+        let enable:u8=if a & 512 == 0 { 32 } else { 128 }
+        if b.ram_permissions & enable == 0 { return 0 }
+        return b.work[(a & 1023).to_u64()]
+    }
+    if b.enabled { b.work[(a & 8191).to_u64()] } else { open_bus }
+}
+
+fn work_write(mut b: Board, a: u16, value: u8) {
+    if mmc6(b) {
+        let bits:u8=if a & 512 == 0 { 48 } else { 192 }
+        if a>=0x7000 && b.ram_permissions & bits == bits { b.work[(a & 1023).to_u64()]=value }
+    } else if b.enabled && !b.protected { b.work[(a & 8191).to_u64()]=value }
+}
+
 fn switch_bank(mut b: Board, a: u16, data: u8, cycle: u64) {
     if b.id==31 {
         if a & 0xf000 != 0x5000 { return }
@@ -199,10 +221,17 @@ fn switch_bank(mut b: Board, a: u16, data: u8, cycle: u64) {
         }
     } else if b.mmc3 {
         match a & 0xE001 {
-            0x8000 => { b.select = data }
+            0x8000 => {
+                b.select = data
+                if mmc6(b) && data & 32 == 0 { b.ram_permissions=0 }
+            }
             0x8001 => { b.bank[(b.select & 7).to_u64()] = data }
-            0xA000 => { if b.mirror != 4 { b.mirror = 1 - (data & 1) } }
-            0xA001 => { b.enabled = data & 128 != 0; b.protected = data & 64 != 0 }
+            0xA000 => { if b.mirror != 4 && !(b.id==4 && b.sub==2) { b.mirror = 1 - (data & 1) } }
+            0xA001 => {
+                if mmc6(b) {
+                    if b.select & 32 != 0 { b.ram_permissions=data }
+                } else { b.enabled = data & 128 != 0; b.protected = data & 64 != 0 }
+            }
             0xC000 => { b.latch = data }
             0xC001 => { b.reload = true }
             0xE000 => { b.armed = false; b.irq = false }
@@ -211,7 +240,7 @@ fn switch_bank(mut b: Board, a: u16, data: u8, cycle: u64) {
     } else if b.id == 71 && a < 0xC000 {
         if a >> 12 == 9 { b.mirror = 2 + ((data >> 4) & 1) }
     } else {
-        b.select = if b.sub == 2 && (b.id == 2 || b.id == 3) { data & program(b,a) } else { data }
+        b.select = if b.sub == 2 && (b.id == 2 || b.id == 3 || b.id == 7) { data & program(b,a) } else { data }
     }
     layout(mut b)
 }

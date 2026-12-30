@@ -68,7 +68,7 @@ fn clock_bus(mut b: Bus) {
 fn peek(b: Bus, a: u16) -> u8 {
     if a < 8192 { return b.memory[(a & 2047).to_u64()] }
     if a >= 32768 { return program(b.board,a) }
-    if a >= 24576 && b.board.enabled { return b.board.work[(a & 8191).to_u64()] }
+    if a >= 24576 { return work_read(b.board,a,b.latch) }
     b.latch
 }
 
@@ -190,9 +190,7 @@ fn wr(mut b: Bus, a: u16, value: u8) {
     if a < 8192 { b.memory[(a & 2047).to_u64()] = value }
     else if a >= 32768 { switch_bank(mut b.board,a,value,b.cycles) }
     else if a>=0x4020 {
-        if a>=0x6000 && b.board.enabled && !b.board.protected {
-            b.board.work[(a & 8191).to_u64()]=value
-        }
+        if a>=0x6000 { work_write(mut b.board,a,value) }
         switch_bank(mut b.board,a,value,b.cycles)
     }
     // RDY can only halt reads. Back-to-back writes replace the page
