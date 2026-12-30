@@ -30,7 +30,7 @@ and CATALOG.tsv. Without an override, it looks for a populated
 
 ## Latest validation scope
 
-Release build `634b78d` passed the following replay and device tests.
+Release build `f27691d` passed the following replay and device tests.
 Run them with local copies of the named standalone games.
 
 ```sh
@@ -78,7 +78,7 @@ hardware before drawing conclusions about those games.
 
 | Test | Result |
 | --- | --- |
-| Native tests | 56 passed, zero lint findings |
+| Native tests | 59 passed, zero lint findings |
 | [NES6502 vectors](https://github.com/SingleStepTests/65x02/tree/main/nes6502) | 2,560,000 passed with the default CPU model |
 | [nestest](https://github.com/christopherpow/nes-test-roms/tree/master/other) | 8,991 instruction boundaries matched |
 | Native agent | 256 pad masks, branching, restores, breakpoints, 23 mapper IDs |
@@ -133,7 +133,7 @@ were rejected. This only measures execution. Both scripted gameplay checks
 also reached playable scenes, verified visually. Physical controllers and
 speaker output remain unverified. The SDL loop was tested with dummy drivers.
 
-The 482-frame cartridge check against the preceding handoff matched all
+The earlier 482-frame check of `634b78d` against `7fe5893` matched all
 706 final PCs, RAM checksums and execution statuses. Six games differed
 in video checksums. Micro Machines lost a stray horizontal line. Rolling
 Thunder lost visible sprite pixels on the title and menu screens, while
@@ -142,23 +142,51 @@ Three other titles changed by a single row at one checkpoint. A fourth
 showed a vertical shift in the copyright text. Use `--differences` with
 `tests/cartridges.py --compare` to isolate the affected hashes and fields.
 
+### Batch rendering validation
+
+The frame runner postpones visible pixels until a CPU access or a scanline
+boundary requires them. Whole tiles with stable mapping use one fetch
+sequence per eight pixels. Partial tiles and left clipping use individual
+dots. MMC3 A12 transitions still run at their original interrupt polling
+phase. Instruction stepping and MMC2, MMC4 and MMC5 use the original
+visible-dot path. No pending pixels survive a frame call.
+
+Against `a305b63`, all 706 cartridge reports matched exactly at 240 and
+482 frames, including the existing halt. All 706 also matched serialized
+states after 242 requested frames, 173 CPU steps and a checkpoint
+transfer with a second input sequence. The catalog of 376 additional
+diagnostics produced identical JSON. The image differences described
+above predate these changes.
+
+Using `--rerecord` on the reference build and `--replay` on this build
+preserved all 11,863 input checkpoints in 706 initial and 87 longer
+movies. The two runs covered the same 439,295 emulated frames each.
+One initial movie still halted. The bot checks compare CPU position,
+cycle count, halt state and image and RAM checksums at segment boundaries.
+They cannot establish hardware accuracy or full-game compatibility.
+
+```sh
+python3 tests/states.py "$GAMES" --reference "$OLD_BINARY"
+python3 tests/compare.py "$ZELDA" "$MEGAMAN" --reference "$OLD_BINARY" --trials 6
+```
+
 ### Release throughput
 
 Apple M5 Max, five alternating timed trials per build and script after
 warm-up. Each run includes process startup, ZIP loading, 1,500 scripted
 frames and one PNG write. Headless mode clocks the APU with no PCM output.
 
-| Script | 7fe5893 median fps | 634b78d median fps | Change |
+| Script | a305b63 median fps | f27691d median fps | Change |
 | --- | ---: | ---: | ---: |
-| Zelda | 1,480.3 | 1,480.8 | +0.03% |
-| Mega Man | 1,359.7 | 1,356.5 | −0.24% |
+| Zelda | 1,463.3 | 2,556.1 | +74.7% |
+| Mega Man | 1,358.0 | 2,372.5 | +74.7% |
 
 Both scripts produced identical final video and RAM checksums, CPU cycles
-and PCs on both builds. The small differences are within run-to-run noise.
+and PCs on both builds.
 
 ### Headless video and audio benchmark
 
-`tests/compare.py` ran four rotating trials on the same Mac, with a
+`tests/compare.py` ran five rotating trials on the same Mac, with a
 120-frame warmup followed by 1,500-frame scripts. Each process loaded
 the same unpacked cartridge and controller sequence, generated 256×240
 video and PCM, and exited. Bloodnes generates mono samples. The Libretro
@@ -169,10 +197,15 @@ neutral input. See the README for the command.
 
 | Build | Zelda median fps | Mega Man median fps |
 | --- | ---: | ---: |
-| Bloodnes 634b78d | 1,406.6 | 1,295.7 |
-| Mesen 0.9.9 Libretro | 1,319.3 | 1,074.1 |
-| Nestopia 2.0.0 f7f5868 Libretro | 4,984.4 | 4,563.2 |
-| FCEUmm SVN dac51b8 Libretro | 17,224.6 | 20,283.6 |
+| Bloodnes a305b63 | 1,410.6 | 1,307.9 |
+| Bloodnes f27691d | 2,356.3 | 2,244.4 |
+| Mesen 0.9.9 Libretro | 1,307.7 | 1,081.1 |
+| Nestopia 2.0.0 f7f5868 Libretro | 5,009.0 | 4,595.5 |
+| FCEUmm SVN dac51b8 Libretro | 17,283.4 | 20,354.7 |
+
+Bloodnes improved 67.0% and 71.6% respectively. The sampled video
+hash and the number of audio samples matched between builds on each
+script. These checks do not establish audio waveform equality.
 
 The comparison used native arm64 cores from the
 [Libretro build server](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/).
@@ -193,6 +226,10 @@ establish an overall speed or accuracy ranking.
    split mode, RAM size selection and expansion audio. Check
    [RAMBO-1](https://www.nesdev.org/wiki/RAMBO-1) IRQ latency against
    hardware. The current timer is an approximation.
-4. Profile common PPU fetches after mapper additions. Use --exact on
+4. Profile the APU dividers inside `finish`. In four-second samples
+   of repeated Zelda and Mega Man scripts, `finish` accounted for roughly
+   26% and 27% of samples after batching. That includes CPU cycle,
+   controller and mapper work as well as audio. Verify exact PCM and
+   DMC timing before changing how frequently the APU runs. Use --exact on
    private smoke tests for speed-only changes. Check renderer and audio
    output on a real desktop before making broader compatibility claims.
