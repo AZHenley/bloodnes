@@ -1,6 +1,8 @@
 namespace bloodnes
 
 struct Bus {
+    defer_nmi: bool = false
+    dma: u16 = 256
     synth: Synth
     sampled: bool = false
     video: Video
@@ -43,6 +45,17 @@ fn peek(b: Bus, a: u16) -> u8 {
 }
 
 fn rd(mut b: Bus, a: u16) -> u8 {
+    if b.dma<256 {
+        let page=b.dma<<8
+        b.dma=256
+        clock_bus(mut b)
+        if b.cycles & 1 != 0 { clock_bus(mut b) }
+        for i in 0u16..256 {
+            let byte=rd(mut b,page | i)
+            clock_bus(mut b)
+            video_write(mut b.video,mut b.board,4,byte)
+        }
+    }
     if b.synth.left!=0 && !b.synth.buffered {
         clock_bus(mut b)
         clock_bus(mut b)
@@ -90,15 +103,9 @@ fn wr(mut b: Bus, a: u16, value: u8) {
     if a < 8192 { b.memory[(a & 2047).to_u64()] = value }
     else if a >= 32768 { switch_bank(mut b.board,a,value,b.cycles) }
     else if a >= 24576 && b.board.enabled && !b.board.protected { b.board.work[(a & 8191).to_u64()] = value }
-    else if a==0x4014 {
-        clock_bus(mut b)
-        if b.cycles & 1 != 0 { clock_bus(mut b) }
-        for i in 0u16..256 {
-            let byte=rd(mut b,(value.to_u16()<<8) | i)
-            clock_bus(mut b)
-            video_write(mut b.video,mut b.board,4,byte)
-        }
-    }
+    // RDY can only halt reads. Back-to-back writes replace the page
+    // and an IRQ during DMA is sampled by the following instruction.
+    else if a==0x4014 { b.dma=value.to_u16() }
     else if a == 0x4016 {
         if b.polling { b.serial = b.pads }
         b.polling = (value & 1) != 0
@@ -117,14 +124,17 @@ fn power(move board: Board) -> Console {
 
 fn advance(mut c: Console) {
     if c.cpu.halt { clock_bus(mut c.bus); return }
-    if c.bus.edge || c.bus.irq {
+    if (c.bus.edge && !c.bus.defer_nmi) || c.bus.irq {
         let nmi=take_edge(mut c.bus)
         c.bus.irq=false
         interrupt(mut c.cpu,mut c.bus,nmi,false)
+        c.bus.defer_nmi=c.bus.edge
         return
     }
+    c.bus.defer_nmi=false
     let mask=c.cpu.p & 4
     let op=instruction(mut c.cpu,mut c.bus)
+    if op==0 { c.bus.defer_nmi=c.bus.edge }
     let sampled = if op==0x58 || op==0x78 || op==0x28 { mask } else { c.cpu.p & 4 }
     c.bus.irq = sampled==0 && c.bus.sampled
 }
@@ -157,6 +167,7 @@ fn reset_button(mut c: Console) {
     c.cpu.pc=word(lo,rd(mut c.bus,0xfffd))
     c.cpu.halt=false
     c.cpu.p |= 4
+    c.bus.defer_nmi=false
     c.bus.edge=false
     c.bus.irq=false
 }

@@ -48,8 +48,8 @@ priv fn interrupt(mut r: Registers, mut bus: Bus, nmi: bool, software: bool) {
     }
     stack_in(mut r,mut bus,(r.pc>>8).to_u8())
     stack_in(mut r,mut bus,r.pc.to_u8())
-    let vector: u16 = if nmi || take_edge(mut bus) { 0xfffa } else { 0xfffe }
     stack_in(mut r,mut bus,if software { r.p | 48 } else { r.p & 239 })
+    let vector: u16 = if nmi || take_edge(mut bus) { 0xfffa } else { 0xfffe }
     r.p |= 4
     let low = rd(mut bus,vector)
     r.pc = word(low,rd(mut bus,vector+1))
@@ -102,10 +102,16 @@ fn relative(mut r: Registers, mut bus: Bus, op: u8) {
     let mask: u8 = match op>>6 { 0 => 128, 1 => 64, 2 => 1, _ => 2 }
     if (r.p & mask != 0) == (op & 32 != 0) {
         let start = r.pc
+        let sampled=bus.sampled
+        let edge=bus.edge
         let _ = rd(mut bus,start)
         r.pc = start + offset.to_i8().to_i16().to_u16()
         if (r.pc ^ start) & 0xff00 != 0 {
             let _ = rd(mut bus,(start & 0xff00) | (r.pc & 255))
+        } else {
+            // Without a page fixup the branch polls before the dummy read.
+            bus.sampled=sampled
+            if !edge && bus.edge { bus.defer_nmi=true }
         }
     }
 }

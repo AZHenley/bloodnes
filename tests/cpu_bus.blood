@@ -1,6 +1,9 @@
 namespace bloodnes
 
 struct Bus {
+    sampled: bool = false
+    edge: bool = false
+    defer_nmi: bool = false
     data: Vec<u8>
     cursor: u64
     stop: u64
