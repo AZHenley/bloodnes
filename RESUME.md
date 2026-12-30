@@ -30,7 +30,7 @@ and CATALOG.tsv. Without an override, it looks for a populated
 
 ## Latest validation scope
 
-Release build `ff2ae96` passed the following replay and device tests.
+Release build `634b78d` passed the following replay and device tests.
 Run them with local copies of the named standalone games.
 
 ```sh
@@ -42,9 +42,10 @@ python3 tests/power_pad.py "$ATHLETIC_WORLD" "$DANCE_AEROBICS" "$TRACK_MEET"
 ```
 
 All 706 cartridges matched after migration to a second process and replay,
-including the halted cartridge. The Power Pad build reads earlier BNS2
-states. BNS1 files must be recreated. A Zapper agent completed Game A
-round one with 10 hits, testing each aimed shot against an off-screen
+including the halted cartridge. State tests cover three previous BNS2 layouts,
+including the one before the sprite shifts and mask latch were saved.
+New trailing fields start at zero on import. BNS1 files must be recreated.
+A Zapper agent completed Game A round one with 10 hits, testing each aimed shot against an off-screen
 control. Three Power Pad games responded to sensor sequences, confirmed
 by comparing against idle branches and inspecting the resulting screens.
 Native tests exhaust the 4,096 sensor combinations. Mapper 47 currently
@@ -77,7 +78,7 @@ hardware before drawing conclusions about those games.
 
 | Test | Result |
 | --- | --- |
-| Native tests | 44 passed, zero lint findings |
+| Native tests | 56 passed, zero lint findings |
 | [NES6502 vectors](https://github.com/SingleStepTests/65x02/tree/main/nes6502) | 2,560,000 passed with the default CPU model |
 | [nestest](https://github.com/christopherpow/nes-test-roms/tree/master/other) | 8,991 instruction boundaries matched |
 | Native agent | 256 pad masks, branching, restores, breakpoints, 23 mapper IDs |
@@ -85,7 +86,7 @@ hardware before drawing conclusions about those games.
 | Core diagnostic ROMs | 53/54 default, 54/54 with FF |
 | Extended ROMs including core | 153 passed, 7 failed, 6 unscored with default settings |
 | Extended with FF | 158 passed, 2 failed, 6 unscored |
-| [AccuracyCoin](https://github.com/100thCoin/AccuracyCoin) | 133/147 in both modes, up from 129/147 at the prior handoff |
+| [AccuracyCoin](https://github.com/100thCoin/AccuracyCoin) | 144/147 in both modes, up from 133/147 at the prior handoff |
 
 The CPU driver supplies trace read values and checks final registers,
 access order, read/write addresses and write values. The independent
@@ -119,8 +120,11 @@ python3 tests/gameplay.py "$ZELDA" "$MEGAMAN" .cache/gameplay
 python3 tests/bench.py "$ZELDA" "$MEGAMAN" --reference "$OLD_BINARY"
 ```
 
-Two runs of the catalog produced identical reports for all 376 inputs.
-The split AccuracyCoin build returned 133 passes and 10 failures.
+The split AccuracyCoin build returned 140 passes and 3 failures,
+gaining seven passes with none lost. Both versions of the suite still
+fail the $2007 stress test, ALE + Read, and Hybrid Addresses. These
+exercise PPU address and data bus timing during rendering. The separate
+aggregate ROM has a different test count.
 Other diagnostics returned 34 zero result codes, 1 failure, 173 run-only
 and 25 rejected headers. Audio probes still require listening checks.
 The private smoke test applies 240 neutral frames, 2 Start frames and
@@ -129,27 +133,57 @@ were rejected. This only measures execution. Both scripted gameplay checks
 also reached playable scenes, verified visually. Physical controllers and
 speaker output remain unverified. The SDL loop was tested with dummy drivers.
 
+The 482-frame cartridge check against the preceding handoff matched all
+706 final PCs, RAM checksums and execution statuses. Six games differed
+in video checksums. Micro Machines lost a stray horizontal line. Rolling
+Thunder lost visible sprite pixels on the title and menu screens, while
+a later gameplay sample matched. Keep this open for a hardware comparison.
+Three other titles changed by a single row at one checkpoint. A fourth
+showed a vertical shift in the copyright text. Use `--differences` with
+`tests/cartridges.py --compare` to isolate the affected hashes and fields.
+
 ### Release throughput
 
 Apple M5 Max, five alternating timed trials per build and script after
 warm-up. Each run includes process startup, ZIP loading, 1,500 scripted
 frames and one PNG write. Headless mode clocks the APU with no PCM output.
 
-| Script | 798f505 median fps | ff2ae96 median fps | Change |
+| Script | 7fe5893 median fps | 634b78d median fps | Change |
 | --- | ---: | ---: | ---: |
-| Zelda | 1,448.0 | 1,448.6 | +0.04% |
-| Mega Man | 1,340.8 | 1,352.1 | +0.8% |
+| Zelda | 1,480.3 | 1,480.8 | +0.03% |
+| Mega Man | 1,359.7 | 1,356.5 | −0.24% |
 
 Both scripts produced identical final video and RAM checksums, CPU cycles
-and PCs on both builds. Treat the small changes as timing noise. Earlier
-benchmarks before MMC5 integration were faster. Recheck both scripts
-before accepting any further hot-path changes. No cross-emulator speed or
-compatibility ranking has been established.
+and PCs on both builds. The small differences are within run-to-run noise.
+
+### Headless video and audio benchmark
+
+`tests/compare.py` ran four rotating trials on the same Mac, with a
+120-frame warmup followed by 1,500-frame scripts. Each process loaded
+the same unpacked cartridge and controller sequence, generated 256×240
+video and stereo PCM, and exited. Timings include process startup. The
+host discards the output after sampling video and counting audio frames.
+Each core gave repeatable results and a different video checksum with
+neutral input. See the README for the command.
+
+| Build | Zelda median fps | Mega Man median fps |
+| --- | ---: | ---: |
+| Bloodnes 634b78d | 1,406.6 | 1,295.7 |
+| Mesen 0.9.9 Libretro | 1,319.3 | 1,074.1 |
+| Nestopia 2.0.0 f7f5868 Libretro | 4,984.4 | 4,563.2 |
+| FCEUmm SVN dac51b8 Libretro | 17,224.6 | 20,283.6 |
+
+The comparison used native arm64 cores from the
+[Libretro build server](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/).
+Mesen 2 was outside this test. Default core settings, startup states,
+audio processing and rendering vary. Identical inputs can lead to
+different scenes. These measurements cover two workloads and cannot
+establish an overall speed or accuracy ranking.
 
 ## Next experiments
 
-1. Compare the remaining video tests against hardware traces, especially
-   PPUDATA, OAM corruption, stale shift registers and split fetches. Keep
+1. Trace PPU address latching across PPUDATA reads during rendering.
+   Check Rolling Thunder against hardware before changing OAM behavior. Keep
    the three-dot scheduler differential test and pixel-plane test intact.
 2. Verify [DMC abort timing](https://www.nesdev.org/wiki/DMA) against
    CPU revisions and score remaining DMC probes. Preserve the separate DMA and CPU
