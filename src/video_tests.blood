@@ -221,3 +221,52 @@ test "full secondary OAM repeated reads use the same byte until the reset clock"
     dot(mut p,mut b)
     assert !p.frozen && fetch_byte(p,3)==0
 }
+
+test "mask latch reaches the short-frame decision before the pixel pipeline" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.video.frames=1
+    c.bus.video.line=261
+    c.bus.video.dot=335
+    wr(mut c.bus,0x2001,24)
+    assert c.bus.video.mask==0 && c.bus.video.odd_skip
+    let saved=freeze(c)
+    clock_bus(mut c.bus)
+    assert c.bus.video.mask==24 && c.bus.video.line==0 && c.bus.video.dot==1
+    assert thaw(mut c,saved)
+    clock_bus(mut c.bus)
+    assert c.bus.video.mask==24 && c.bus.video.pending_mask==0 && c.bus.video.dot==1
+}
+
+test "successive PPUMASK writes apply both transitions in order" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    wr(mut c.bus,0x2001,24)
+    wr(mut c.bus,0x2001,0)
+    assert c.bus.video.mask==24
+    clock_bus(mut c.bus)
+    assert c.bus.video.mask==0 && c.bus.video.pending_mask==0
+}
+
+test "sprite output resumes with only the clipped tail in either direction" {
+    let p=display()
+    for data in [0x90ff00c0u32,0xd0ff0003u32] {
+        p.patterns[0]=data
+        p.dot=260
+        pause_objects(mut p)
+        p.dot=337
+        resume_objects(mut p)
+        assert p.objects[0]==145 && p.objects[1]==0 && !p.halted
+    }
+}
+
+test "background serial input is replaced on tile reload" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let p=display()
+    p.dot=1
+    tile_cycle(mut p,mut b)
+    assert p.pixels==2
+    p.dot=8
+    tile_cycle(mut p,mut b)
+    assert p.pixels & 0xffffffff==0
+}

@@ -45,13 +45,27 @@ fn sample_interrupts(mut b: Bus) {
     b.sampled=b.board.irq || b.synth.frame_irq || b.synth.dmc_irq
 }
 
+fn apply_render_mask(mut p: Video, next: u16) {
+    let mask=(next & 255).to_u8()
+    if p.mask & 24 != 0 && mask & 24 == 0 { pause_objects(mut p) }
+    if p.mask & 24 == 0 && mask & 24 != 0 { resume_objects(mut p) }
+    p.mask=mask
+}
+
 // A normal CPU cycle contains three dots and no PPU register write.
 // Keep the interrupt poll at the end of dot one, including MMC3 edges.
 @overflow(wrap)
 fn clock_bus(mut b: Bus) {
     let d=b.video.dot
     let line=b.video.line
-    if line<240 && d>=1 && d<=253 {
+    if b.video.pending_mask!=0 {
+        dot(mut b.video,mut b.board)
+        sample_interrupts(mut b)
+        dot(mut b.video,mut b.board)
+        apply_render_mask(mut b.video,b.video.pending_mask)
+        b.video.pending_mask=0
+        dot(mut b.video,mut b.board)
+    } else if line<240 && d>=1 && d<=253 {
         for i in 0u16..3 {
             visible_dot(mut b.video,mut b.board)
             if i==0 { sample_interrupts(mut b) }
@@ -215,8 +229,19 @@ fn wr(mut b: Bus, a: u16, value: u8) {
     if a>=8192 && a<16384 {
         dot(mut b.video,mut b.board)
         sample_interrupts(mut b)
+        // Changes to rendering propagate four dots after the CPU
+        // write. Preserve the previous transition across an RMW pair.
+        let mask=b.video.mask
+        let pending=b.video.pending_mask
+        b.video.pending_mask=0
+        if a & 7 == 1 && pending!=0 { b.video.mask=(pending & 255).to_u8() }
         video_write(mut b.video,mut b.board,a & 7,value)
+        if a & 7 == 1 && (pending!=0 || (mask & 24 == 0)!=(value & 24 == 0)) {
+            b.video.pending_mask=256+value.to_u16()
+            b.video.mask=mask
+        }
         dot(mut b.video,mut b.board)
+        if pending!=0 { apply_render_mask(mut b.video,pending) }
         dot(mut b.video,mut b.board)
         finish(mut b)
         b.latch=value
@@ -284,6 +309,7 @@ fn reset_button(mut c: Console) {
         c.bus.board.latch=0
         mmc5_banks(mut c.bus.board)
     }
+    c.bus.video.pending_mask=0
     c.bus.video.mask=0
     c.bus.video.control=0
     c.bus.video.second=false

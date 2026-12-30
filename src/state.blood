@@ -62,10 +62,11 @@ fn thaw(mut c: Console, data: [u8]) -> bool {
     let end=data.len()-4
     if std.hash.crc32(data[0..end])!=le32(data,end) { return false }
     if le32(data,4)==STATE_SCHEMA { return restore_payload(mut c,data[14..end]) }
-    // Previous schemas predate the Power Pad latch or the OAM cursor.
+    // Previous schemas lack one or more trailing device and video fields.
     let missing:u64=match le32(data,4) {
-        0x3f732363 => 4,
-        0x4d174aab => 2,
+        0x3f732363 => 39,
+        0x4d174aab => 37,
+        0x3973a813 => 35,
         _ => return false,
     }
     let payload=data[14..end].to_vec()
@@ -78,7 +79,7 @@ fn restore_payload(mut c: Console, payload: [u8]) -> bool {
     let copy=c.clone()
     let r=std.bytes.Reader.new(payload)
     let _=unpack_Console(mut r,mut copy) ?? return false
-    if r.remaining()!=0 || copy.bus.dma>256 || copy.bus.cycles>=0x4000000000000000 ||
+    if r.remaining()!=0 || copy.bus.video.pending_mask>511 || copy.bus.dma>256 || copy.bus.cycles>=0x4000000000000000 ||
         !valid_pipeline(copy.bus.video) || !valid_sound(copy.bus.synth) ||
         !remap_state(mut copy.bus.board) { return false }
     copy.bus.synth.pcm.clear()

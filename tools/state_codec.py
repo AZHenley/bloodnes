@@ -25,7 +25,7 @@ def structs():
             result[name] = body
     # Append newer fields at the end of the wire layout. This keeps
     # earlier BNS2 snapshots readable by zero-extending their payload.
-    for key in ('oam_row', 'frozen'):
+    for key in ('oam_row', 'frozen', 'patterns', 'halted', 'pending_mask'):
         lines = result['Video'].splitlines()
         field, = (f for f in lines if f.strip().startswith(key + ':'))
         lines.remove(field)
