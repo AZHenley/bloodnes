@@ -101,12 +101,12 @@ test "pre-render status keeps vblank latched while sprite flags clear" {
     p.flags=224
     p.line=261
     p.dot=0
-    assert video_read(mut p,mut b,2)==224
+    assert video_read(mut p,2)==224
     p.flags=224
     dot(mut p,mut b)
-    assert video_read(mut p,mut b,2)==128
+    assert video_read(mut p,2)==128
     dot(mut p,mut b)
-    assert video_read(mut p,mut b,2)==0
+    assert video_read(mut p,2)==0
 }
 
 test "OAM evaluation can start off alignment and wrap through byte zero" {
@@ -497,7 +497,9 @@ test "palette aliases agree on cold boot, writes and reset" {
     for i in 0u16..32 {
         c.bus.video.v=0x3f00+i
         c.bus.video.io=0
-        assert video_read(mut c.bus.video,mut c.bus.board,7)==initial[i.to_u64()]
+        assert rd(mut c.bus,0x2007)==initial[i.to_u64()]
+        clock_bus(mut c.bus)
+        clock_bus(mut c.bus)
     }
     for i in 0u16..4 {
         c.bus.video.v=0x3f10+i*4
@@ -508,4 +510,47 @@ test "palette aliases agree on cold boot, writes and reset" {
     for i in 0u64..4 {
         assert current[i*4]==0x30+i.to_u8() && current[i*4]==current[i*4+16]
     }
+}
+
+test "consecutive PPUDATA reads during blanking queue two refills" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.video.buffer=0x22
+    c.bus.video.v=0x2000
+    c.bus.video.names[0]=0x33
+    c.bus.video.names[1]=0x44
+    assert rd(mut c.bus,0x20f7)==0x22
+    assert rd(mut c.bus,0x2107)==0x22
+    assert c.bus.video.v==0x2000
+    clock_bus(mut c.bus)
+    assert c.bus.video.buffer==0x33 && c.bus.video.v==0x2001
+    clock_bus(mut c.bus)
+    assert c.bus.video.buffer==0x44 && c.bus.video.v==0x2002
+    assert c.bus.video.port==0
+}
+
+test "palette reads bypass the buffer but fetch the underlying nametable" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    let index=nametable(c.bus.board,0x2f01)
+    c.bus.video.names[index]=0xab
+    c.bus.video.v=0x3f01
+    c.bus.video.colors[1]=0x25
+    assert rd(mut c.bus,0x2007)==0x25
+    clock_bus(mut c.bus)
+    assert c.bus.video.buffer==0
+    clock_bus(mut c.bus)
+    assert c.bus.video.buffer==0xab && c.bus.video.v==0x3f02
+}
+
+test "an indexed PPUDATA store writes after its dummy read" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.video.v=0x2002
+    c.bus.video.names[2]=0x33
+    let _=rd(mut c.bus,0x2007)
+    wr(mut c.bus,0x200f,9)
+    clock_bus(mut c.bus)
+    assert c.bus.video.v==0x2004 && c.bus.video.buffer==0x33
+    assert c.bus.video.names[2]==0x33 && c.bus.video.names[3]==9
 }

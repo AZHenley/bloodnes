@@ -255,7 +255,7 @@ fn transfer(mut b: Bus, held: u16) {
 fn read_port(mut b: Bus, a: u16) -> u8 {
     if a>=8192 && a<16384 {
         sync_video(mut b)
-        b.latch=video_read(mut b.video,mut b.board,a & 7)
+        b.latch=video_read(mut b.video,a & 7)
         if a & 7 == 2 && b.video.line==241 && b.video.dot<=3 { b.video.nmi=false; b.edge=false }
     } else if a == 0x4016 || a == 0x4017 {
         if a==0x4017 && b.accessory!=0 {
@@ -297,6 +297,14 @@ fn wr(mut b: Bus, a: u16, value: u8) {
         let pending=b.video.pending_mask
         b.video.pending_mask=0
         if a & 7 == 1 && pending!=0 { b.video.mask=(pending & 255).to_u8() }
+        // An indexed store can read PPUDATA immediately before writing
+        // it. In blanking the external bus is free. Finish earlier reads
+        // in order so the write uses the next address, even on a mirror.
+        if a & 7 == 7 && port & (BEGIN_READ | COMPLETE_READ) != 0 && !rendering(b.video) {
+            if port & COMPLETE_READ != 0 { refill(mut b.video,mut b.board) }
+            if port & BEGIN_READ != 0 { refill(mut b.video,mut b.board) }
+            port &= RELOAD_V
+        }
         video_write(mut b.video,mut b.board,a & 7,value)
         if a & 7 == 1 && (pending!=0 || (mask & 24 == 0)!=(value & 24 == 0)) {
             b.video.pending_mask=256+value.to_u16()

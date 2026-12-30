@@ -272,7 +272,7 @@ fn refill(mut p: Video, mut b: Board) {
 }
 
 @overflow(wrap)
-fn video_read(mut p: Video, mut b: Board, reg: u16) -> u8 {
+fn video_read(mut p: Video, reg: u16) -> u8 {
     if p.ticks - p.refreshed > 3000000 { p.io = 0 }
     match reg {
         2 => {
@@ -296,8 +296,8 @@ fn video_read(mut p: Video, mut b: Board, reg: u16) -> u8 {
             }
             p.io=result
             p.refreshed=p.ticks
-            if rendering(p) { p.port |= BEGIN_READ }
-            else { refill(mut p,mut b) }
+            // Adjacent CPU reads see the same buffer even during blanking.
+            p.port |= BEGIN_READ
         }
         _ => ()
     }
