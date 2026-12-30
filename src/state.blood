@@ -57,13 +57,25 @@ fn remap_state(mut b: Board) -> bool {
 
 fn thaw(mut c: Console, data: [u8]) -> bool {
     if data.len()<18 || data.len()>230000 || le32(data,0)!=0x32534e42 ||
-        le32(data,4)!=STATE_SCHEMA || le32(data,8)!=c.bus.board.fingerprint ||
+        le32(data,8)!=c.bus.board.fingerprint ||
         data[12]!=c.cpu.lxa_mask || data[13]!=c.bus.board.id { return false }
     let end=data.len()-4
     if std.hash.crc32(data[0..end])!=le32(data,end) { return false }
+    if le32(data,4)==STATE_SCHEMA { return restore_payload(mut c,data[14..end]) }
+    // Earlier BNS2 states ended immediately before the new shift register.
+    if le32(data,4)==0x3f732363 && STATE_SCHEMA==0x4d174aab {
+        let payload=data[14..end].to_vec()
+        payload.push(0)
+        payload.push(0)
+        return restore_payload(mut c,payload)
+    }
+    false
+}
+
+fn restore_payload(mut c: Console, payload: [u8]) -> bool {
     // Never install a partially decoded state, even on a valid checksum.
     let copy=c.clone()
-    let r=std.bytes.Reader.new(data[14..end])
+    let r=std.bytes.Reader.new(payload)
     let _=unpack_Console(mut r,mut copy) ?? return false
     if r.remaining()!=0 || copy.bus.dma>256 || copy.bus.cycles>=0x4000000000000000 ||
         !valid_pipeline(copy.bus.video) || !valid_sound(copy.bus.synth) ||

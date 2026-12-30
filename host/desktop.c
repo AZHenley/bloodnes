@@ -9,7 +9,7 @@ static SDL_Texture *texture;
 static SDL_AudioStream *speaker;
 static SDL_Gamepad *pad[2];
 static Uint64 deadline;
-static bool muted, zapper;
+static bool muted, zapper, mat;
 
 void bn_close(void) {
     for (int i=0;i<2;i++) if (pad[i]) SDL_CloseGamepad(pad[i]);
@@ -66,8 +66,14 @@ uint32_t bn_poll(void) {
         case SDL_SCANCODE_PERIOD: keys |= 1u<<17; break;
         case SDL_SCANCODE_F5: keys |= 1u<<18; break;
         case SDL_SCANCODE_F6:
+            mat=false;
             zapper=!zapper;
             SDL_SetWindowTitle(window,zapper ? "Bloodnes - Zapper" : "Bloodnes");
+            break;
+        case SDL_SCANCODE_F7:
+            zapper=false;
+            mat=!mat;
+            SDL_SetWindowTitle(window,mat ? "Bloodnes - Power Pad" : "Bloodnes");
             break;
         case SDL_SCANCODE_F8: keys |= 1u<<19; break;
         case SDL_SCANCODE_M: muted=!muted; break;
@@ -92,7 +98,18 @@ uint32_t bn_poll(void) {
     return keys;
 }
 
-uint32_t bn_pointer(void) {
+uint32_t bn_accessory(void) {
+    if (mat) {
+        const bool *down=SDL_GetKeyboardState(NULL);
+        static const SDL_Scancode grid[]={
+            SDL_SCANCODE_1,SDL_SCANCODE_2,SDL_SCANCODE_3,SDL_SCANCODE_4,
+            SDL_SCANCODE_Q,SDL_SCANCODE_W,SDL_SCANCODE_E,SDL_SCANCODE_R,
+            SDL_SCANCODE_A,SDL_SCANCODE_S,SDL_SCANCODE_D,SDL_SCANCODE_F
+        };
+        uint32_t sensors=1u<<18;
+        for (int i=0;i<12;i++) if (down[grid[i]]) sensors|=1u<<i;
+        return sensors;
+    }
     if (!zapper) return 0;
     float x,y,px,py;
     SDL_MouseButtonFlags held=SDL_GetMouseState(&x,&y);

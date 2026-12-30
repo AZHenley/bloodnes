@@ -35,6 +35,9 @@ Hold Backspace to rewind up to 600 frames (about 10 seconds).
 F6 toggles a port-two Zapper. Aim with the mouse and left-click to fire.
 Letterbox bars are off-screen. The [light sensor](https://www.nesdev.org/wiki/Zapper)
 uses an approximate brightness and decay model tied to the CRT beam.
+F7 toggles a port-two [Power Pad](https://www.nesdev.org/wiki/Power_Pad).
+Keyboard rows `1234`, `QWER` and `ASDF` map to side B sensors 1–12.
+Side A reverses each row. Press the active device key again for a gamepad.
 F5 atomically replaces the previous state. F8 checks the format, cartridge,
 CPU model and checksum before loading. Use trusted local states. Desktop play
 writes battery RAM to `<rom-path>.sav` on exit. Headless commands
@@ -92,9 +95,15 @@ For a light gun, set `zapper` on each step in Python or MCP. For example,
 Use x=0–255, y=0–239, or y=240 for off-screen. Keep the aim on the
 target during the game's flash after releasing the trigger. The native
 form is `[frames, pad1, 0, x, y, trigger]` with trigger 0 or 1.
-Steps without this field use the ordinary second controller.
+Omit both accessory fields to use the ordinary second controller.
 Run `python3 tests/lightgun.py "$DUCK_HUNT"` with a standalone US
 cartridge to exercise Game A using sprite positions and off-screen controls.
+
+For the Power Pad, use `{"frames": 30, "mat": [2, 3]}` in Python or MCP.
+An empty list releases all sensors. The wire format is
+`[frames, pad1, 0, mask]` where bit 0 is sensor 1 and bit 11 is sensor 12.
+Run `python3 tests/power_pad.py "$ATHLETIC_WORLD" "$DANCE_AEROBICS" "$TRACK_MEET"`
+to compare motion and idle from identical machine states.
 
 For cross-process replay, write `nes.export_state()` to a binary file and
 pass the bytes to `nes.import_state(data)` in another session. The JSON

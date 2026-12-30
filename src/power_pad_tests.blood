@@ -1,0 +1,40 @@
+namespace bloodnes
+
+test "all 4096 mat combinations reach the two serial pins in side B order" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    let low=[2u8,1,5,9,6,10,11,7]
+    let high=[4u8,3,12,8]
+    for mask in 0u32..4096 {
+        c.bus.accessory=MAT_ATTACHED | mask
+        c.bus.mat_shift=mat_latch(mask)
+        let decoded:u32=0
+        for index in 0u64..8 {
+            let data=mat_read(mut c.bus)
+            if data & 8 != 0 { decoded |= 1u32<<(low[index]-1) }
+            if index>=4 { assert data & 16 != 0 }
+            else if data & 16 != 0 { decoded |= 1u32<<(high[index]-1) }
+        }
+        assert mask==decoded && mat_read(mut c.bus)==24
+    }
+}
+
+test "mat sampled by strobe retains its serial position through restoration" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.accessory=MAT_ATTACHED | 2 | 4
+    wr(mut c.bus,0x4016,1)
+    let _=rd(mut c.bus,0)
+    let _=rd(mut c.bus,0)
+    assert rd(mut c.bus,0x4017) & 24 == 8
+    wr(mut c.bus,0x4016,0)
+    let _=rd(mut c.bus,0)
+    let _=rd(mut c.bus,0)
+    c.bus.accessory=MAT_ATTACHED
+    assert rd(mut c.bus,0x4017) & 24 == 8
+    let saved=freeze(c)
+    assert rd(mut c.bus,0x4017) & 24 == 16
+    assert rd(mut c.bus,0x4017) & 24 == 0
+    assert thaw(mut c,saved)
+    assert rd(mut c.bus,0x4017) & 24 == 16
+}

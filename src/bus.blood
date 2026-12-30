@@ -17,7 +17,8 @@ struct Bus {
     serial: [u8;2] = [0,0]
     polling: bool = false
     strobe: bool = false
-    gun: u32 = 0
+    accessory: u32 = 0
+    mat_shift: u16 = 0
 }
 
 fn take_edge(mut b: Bus) -> bool {
@@ -30,7 +31,10 @@ fn finish(mut b: Bus) {
     b.cycles+=1
     if b.board.running || b.board.irq_delay!=0 { board_tick(mut b.board) }
     if b.cycles & 1 == 0 {
-        if b.polling && !b.strobe { b.serial = b.pads }
+        if b.polling && !b.strobe {
+            b.serial = b.pads
+            if b.accessory & MAT_ATTACHED != 0 { b.mat_shift=mat_latch(b.accessory) }
+        }
         b.polling = b.strobe
     }
     audio_tick(mut b.synth,b.cycles)
@@ -183,8 +187,10 @@ fn read_port(mut b: Bus, a: u16) -> u8 {
         b.latch=video_read(mut b.video,mut b.board,a & 7)
         if a & 7 == 2 && b.video.line==241 && b.video.dot<=3 { b.video.nmi=false; b.edge=false }
     } else if a == 0x4016 || a == 0x4017 {
-        if a==0x4017 && b.gun!=0 {
-            b.latch=(b.latch & 224) | zapper_read(b.video,b.gun)
+        if a==0x4017 && b.accessory!=0 {
+            let reading=if b.accessory & MAT_ATTACHED != 0 { mat_read(mut b) }
+                else { zapper_read(b.video,b.accessory) }
+            b.latch=(b.latch & 224) | reading
             return b.latch
         }
         let port = (a & 1).to_u64()

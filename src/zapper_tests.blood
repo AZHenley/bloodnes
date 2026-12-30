@@ -25,10 +25,10 @@ test "port two zapper reads keep open bus and bypass the serial controller" {
     let b=cartridge(board_fixture(0)) ?? return assert false
     let c=power(move b)
     c.bus.serial[1]=1
-    c.bus.gun=aim(0,240,1)
+    c.bus.accessory=aim(0,240,1)
     c.bus.latch=0xa0
     assert rd(mut c.bus,0x4017)==0xb8
     assert c.bus.serial[1]==1
-    c.bus.gun=0
+    c.bus.accessory=0
     assert rd(mut c.bus,0x4017)==0xa1
 }

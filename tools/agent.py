@@ -23,10 +23,17 @@ def moves(steps):
         raise ValueError('Expected a list of steps')
     report = []
     for step in steps:
-        if not isinstance(step, dict) or set(step) - {'frames','p1','p2','zapper'}:
-            raise ValueError('Each step takes frames, p1, p2 and optional zapper')
+        if not isinstance(step, dict) or set(step) - {'frames','p1','p2','zapper','mat'}:
+            raise ValueError('Each step takes frames, p1, p2 and optional zapper or mat')
         row = [step['frames'],mask(step.get('p1','')),mask(step.get('p2',''))]
         gun = step.get('zapper')
+        mat = step.get('mat')
+        if mat is not None:
+            if gun is not None or row[2] or not isinstance(mat, list):
+                raise ValueError('Use only one device on port two')
+            if len(mat)>12 or any(type(x) is not int or not 1<=x<=12 for x in mat):
+                raise ValueError('Expected sensor numbers from 1 to 12')
+            row.append(sum(1 << (x-1) for x in set(mat)))
         if gun is not None:
             if not isinstance(gun, dict) or set(gun) - {'x','y','trigger'}:
                 raise ValueError('Zapper takes x, y and optional trigger')
