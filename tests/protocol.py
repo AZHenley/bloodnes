@@ -36,6 +36,32 @@ def checks(rom):
         nes.run([dict(frames=3)])
         assert nes.ram()[0]==2
         saved=call('save',slot=3)
+        assert call('history')==dict(capacity=0,available=0)
+        expect_error(nes,'rewind',frames=1)
+        expect_error(nes,'history',frames=601)
+        call('history',frames=3)
+        call('run',moves=[[1,3,0]])
+        origin=nes.export_state()
+        call('run',moves=[[1,5,0],[2,8,1]])
+        future=nes.export_state()
+        call('predict',paths=[[[10,2,1]]])
+        assert call('history')['available']==3
+        expect_error(nes,'rewind',frames=4)
+        call('rewind',frames=3)
+        assert origin==nes.export_state()
+        call('run',moves=[[1,5,0],[2,8,1]])
+        assert future==nes.export_state()
+        call('rewind',frames=2)
+        call('run',moves=[[1,64,0]])
+        assert call('history')['available']==2
+        call('rewind',frames=2)
+        assert origin==nes.export_state()
+        call('run',moves=[[1,4,0]])
+        call('cpu',steps=1)
+        assert call('history')['available']==0
+        call('run',moves=[[1,5,0]])
+        call('restore',slot=3)
+        assert call('history')['available']==0
         expect_error(nes,'run',moves=[[9,1,2],[0,0,0]])
         expect_error(nes,'predict',paths=[[[3,1,0]],[[1,256,1]]])
         expect_error(nes,'run',moves=[[3601,0,0]])

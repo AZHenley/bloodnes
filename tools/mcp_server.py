@@ -83,6 +83,16 @@ def server(nes):
         return nes.request('restore', slot=slot)
 
     @mcp.tool()
+    def history(frames: Annotated[int, Field(ge=0, le=600, strict=True)] | None = None) -> dict[str, Any]:
+        """Inspect rewind capacity and availability. Setting capacity clears history. Zero disables it."""
+        return nes.request('history', **({} if frames is None else {'frames': frames}))
+
+    @mcp.tool()
+    def rewind(frames: Annotated[int, Field(ge=1, le=600, strict=True)]) -> dict[str, Any]:
+        """Undo committed frames. Enable history before running. Predictions leave history untouched."""
+        return nes.request('rewind', frames=frames)
+
+    @mcp.tool()
     def reset() -> dict[str, Any]:
         """Press the console reset button. This preserves RAM."""
         return nes.request('reset')

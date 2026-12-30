@@ -31,6 +31,7 @@ bin/bloodnes play /path/to/file.zip
 Two SDL gamepads can also be used. Space pauses, period advances one
 frame, Tab fast-forwards, M mutes, F11 toggles fullscreen, F5/F8 save
 and restore a persistent checkpoint at `<rom-path>.state`, and Escape quits.
+Hold Backspace to rewind up to 600 frames (about 10 seconds).
 F5 atomically replaces the previous state. F8 checks the format, cartridge,
 CPU model and checksum before loading. Use trusted local states. Desktop play
 writes battery RAM to `<rom-path>.sav` on exit. Headless commands
@@ -88,6 +89,12 @@ The request limit is 327,680 bytes. States contain RAM and video, including
 private gameplay data, and omit cartridge ROM. Format changes can invalidate
 old states. After editing machine structs regenerate the codec using
 `python3 tools/state_codec.py` and run `python3 tests/states.py`.
+Enable rewind with `nes.request("history", frames=600)`, inspect capacity
+and availability with `nes.request("history")`, and undo frames with
+`nes.request("rewind", frames=30)`. Setting capacity (0–600) starts an empty
+history. Agent sessions default to zero. Predictions leave it untouched.
+Reset, CPU stepping, restore and import start a new history. Each retained
+frame typically costs about 85 KB.
 See [the handoff](RESUME.md) for validation commands and remaining work.
 
 ## Connect an MCP client
@@ -116,6 +123,7 @@ to disk, or shell commands. All numeric inputs are decimal.
 | --- | --- |
 | `status`, `screen` | Inspect registers and checksums or capture the current PNG |
 | `save`, `restore`, `reset` | Snapshot the console, revisit a branch or press reset |
+| `history`, `rewind` | Retain a rolling window and undo committed frames |
 | `predict`, `run` | Compare input paths and commit a choice |
 | `read`, `ram_diff` | Peek CPU bytes or find changes relative to a saved slot |
 | `cpu` | Stop before a program counter or after a memory condition |

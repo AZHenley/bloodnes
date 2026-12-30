@@ -84,6 +84,7 @@ uint32_t bn_poll(void) {
     for (int i=0;i<16;i++)
         if (down[map[i]] || (pad[i/8] && SDL_GetGamepadButton(pad[i/8],buttons[i%8]))) keys|=1u<<i;
     if (down[SDL_SCANCODE_TAB]) keys|=1u<<20;
+    if (down[SDL_SCANCODE_BACKSPACE]) keys|=1u<<21;
     return keys;
 }
 

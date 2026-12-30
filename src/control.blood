@@ -4,6 +4,7 @@ namespace bloodnes
 // the command interpreter. RAM, input latches and all clock phases are part
 // of each checkpoint. Speculation uses a private copy, never a rollback.
 struct Timeline {
+    past: History
     live: Console
     slots: Vec<Option<Console>>
 }
@@ -11,7 +12,7 @@ struct Timeline {
 fn timeline(move live: Console) -> Timeline {
     let slots: Vec<Option<Console>>=[]
     for _ in 0..16 { slots.push(.None) }
-    Timeline { live, slots }
+    Timeline { live, slots, past:history(0) }
 }
 
 @derive(std.Json)
@@ -84,18 +85,19 @@ fn triggered(c: Console, stop: Option<Trigger>) -> bool {
     false
 }
 
-fn travel(mut c: Console, path: [Segment], watch: [u16], stop: Option<Trigger>) -> Report {
+fn travel(mut c: Console, mut past: History, path: [Segment], watch: [u16], stop: Option<Trigger>) -> Report {
     let hit=false
     for part in path {
-        c.bus.pads=[part.first,part.second]
         for _ in 0u64..part.duration {
+            remember(mut past,c)
+            c.bus.pads=[part.first,part.second]
             frame(mut c)
+            c.bus.pads=[0,0]
             hit=triggered(c,stop)
             if hit || c.cpu.halt { break }
         }
         if hit || c.cpu.halt { break }
     }
-    c.bus.pads=[0,0]
     report(c,watch,hit)
 }
 
@@ -121,6 +123,19 @@ fn control(mut t: Timeline, bytes: [u8]) -> str {
         if !u.is_array() || u.len()!=2 || a>=65536 || v>256 { return error_reply("until requires [address, byte or 256 for change]") }
         stop=.Some(Trigger { address:a.to_u16(),value:v.to_u16(),initial:peek(t.live.bus,a.to_u16()) })
     }
+    if op=="history" {
+        if q.get_view("frames") is .Some(_) {
+            let n=number(q,"frames") ?? 601
+            if n>600 { return error_reply("history capacity must be 0 to 600 frames") }
+            t.past=history(n)
+        }
+        return "{\"capacity\":${t.past.slots.len()},\"available\":${t.past.used}}"
+    }
+    if op=="rewind" {
+        let n=number(q,"frames") ?? 0
+        if !rewind(mut t.past,mut t.live,n) { return error_reply("rewind unavailable") }
+        return std.json.encode(report(t.live,watch,false))
+    }
     if op=="export" {
         return std.json.encode(std.enc.base64_str(freeze(t.live),.Standard))
     }
@@ -129,6 +144,7 @@ fn control(mut t: Timeline, bytes: [u8]) -> str {
         let encoded=item.as_str() ?? return error_reply("expected base64 state")
         let data=std.enc.base64_decode_vec(encoded,.Standard) ?? return error_reply("invalid base64")
         if !thaw(mut t.live,data) { return error_reply("invalid or incompatible state") }
+        forget(mut t.past)
         return std.json.encode(report(t.live,watch,false))
     }
     if op=="image" {
@@ -145,12 +161,12 @@ fn control(mut t: Timeline, bytes: [u8]) -> str {
         for i in a..a+n { result.push(peek(t.live.bus,i.to_u16())) }
         return std.json.encode(result)
     }
-    if op=="reset" { reset_button(mut t.live) }
+    if op=="reset" { forget(mut t.past); reset_button(mut t.live) }
     else if op=="save" || op=="restore" {
         let k=number(q,"slot") ?? 16
         if k>=16 { return error_reply("slot must be 0 to 15") }
         if op=="save" { t.slots[k]=.Some(t.live.clone()) }
-        else if t.slots[k] is .Some(state) { t.live=state.clone() }
+        else if t.slots[k] is .Some(state) { forget(mut t.past); t.live=state.clone() }
         else { return error_reply("empty checkpoint") }
     } else if op=="cpu" {
         let n=number(q,"steps") ?? 0
@@ -161,6 +177,7 @@ fn control(mut t: Timeline, bytes: [u8]) -> str {
         let hit=t.live.cpu.pc.to_u64()==pc
         for _ in 0u64..n {
             if hit || t.live.cpu.halt { break }
+            if t.past.used!=0 { forget(mut t.past) }
             advance(mut t.live)
             hit=t.live.cpu.pc.to_u64()==pc || triggered(t.live,stop)
         }
@@ -171,16 +188,17 @@ fn control(mut t: Timeline, bytes: [u8]) -> str {
         if op=="run" {
             let list=q.get_view("moves") ?? return error_reply(invalid)
             let path=plan(list,mut budget) ?? return error_reply(invalid)
-            return std.json.encode(travel(mut t.live,path,watch,stop))
+            return std.json.encode(travel(mut t.live,mut t.past,path,watch,stop))
         }
         let choices=q.get_view("paths") ?? return error_reply("paths required")
         if !choices.is_array() || choices.len()==0 || choices.len()>64 { return error_reply("expected 1 to 64 alternatives") }
         let results: Vec<Report>=[]
+        let none=history(0)
         for i in 0u64..choices.len() {
             let list=choices.at_view(i) ?? return error_reply(invalid)
             let path=plan(list,mut budget) ?? return error_reply(invalid)
             let other=t.live.clone()
-            results.push(travel(mut other,path,watch,stop))
+            results.push(travel(mut other,mut none,path,watch,stop))
         }
         return std.json.encode(results)
     } else if op!="status" { return error_reply("unknown op") }

@@ -1,0 +1,38 @@
+namespace bloodnes
+
+// Capture pre-frame states so a single rewind undoes the last input.
+// A new branch overwrites its abandoned future. No cartridge ROM is copied.
+struct History {
+    slots: Vec<Vec<u8>>
+    cursor: u64 = 0
+    used: u64 = 0
+}
+
+fn history(capacity: u64) -> History {
+    let slots: Vec<Vec<u8>>=[]
+    for _ in 0u64..capacity { slots.push([]) }
+    History { slots }
+}
+
+fn forget(mut h: History) {
+    h.cursor=0
+    h.used=0
+}
+
+fn remember(mut h: History, c: Console) {
+    let n=h.slots.len()
+    if n==0 { return }
+    h.slots[h.cursor]=freeze(c)
+    h.cursor=(h.cursor+1)%n
+    if h.used<n { h.used+=1 }
+}
+
+fn rewind(mut h: History, mut c: Console, count: u64) -> bool {
+    if count==0 || count>h.used { return false }
+    let n=h.slots.len()
+    let pos=(h.cursor+n-count)%n
+    if !thaw(mut c,h.slots[pos]) { return false }
+    h.cursor=pos
+    h.used-=count
+    true
+}

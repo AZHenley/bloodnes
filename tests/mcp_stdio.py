@@ -19,7 +19,7 @@ async def session(rom, button, expected):
     async with stdio_client(params) as streams, ClientSession(*streams) as client:
         await client.initialize()
         names={t.name for t in (await client.list_tools()).tools}
-        assert len(names)==13
+        assert len(names)==15
 
         async def call(tool, **args):
             out=await client.call_tool(tool,args)
@@ -29,6 +29,10 @@ async def session(rom, button, expected):
         assert (await call('cpu',steps=1,pc=32768))['stopped']
         await call('run',steps=[dict(frames=3)])
         saved=await call('save',slot=4)
+        assert (await call('history',frames=4))['capacity']==4
+        await call('run',steps=[dict(frames=3,p1=button)])
+        assert (await call('history'))['available']==3
+        assert await call('rewind',frames=3)==saved
         steps=[dict(frames=5,p1=button,p2='B')]
         opts=dict(watch=[1,2],until=dict(address=1))
         futures=await call('predict',paths=[steps,[dict(frames=1)]],**opts)
@@ -57,7 +61,7 @@ async def test():
         rom.write_bytes(probe())
         await asyncio.gather(session(rom,'Right+A',129),session(rom,'Left+B',66))
         assert list(Path(folder).iterdir())==[rom]
-    print('PASS 13 tools across two isolated MCP clients')
+    print('PASS 15 tools across two isolated MCP clients')
 
 
 if __name__=='__main__':

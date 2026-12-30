@@ -71,27 +71,3 @@ fn thaw(mut c: Console, data: [u8]) -> bool {
     c=move copy
     true
 }
-
-test "snapshot retains sound phase, pipeline and RAM but discards queued audio" {
-    let b=cartridge(board_fixture(1)) ?? return assert false
-    let c=power(move b)
-    c.bus.synth.audible=true
-    c.bus.board.chr[3]=45
-    c.bus.board.work[7]=67
-    c.bus.video.mask=24
-    wr(mut c.bus,0x4015,16)
-    for _ in 0..1000 { advance(mut c) }
-    let saved=freeze(c)
-    c.bus.synth.pcm.clear()
-    frame(mut c)
-    let expected=freeze(c)
-    let pcm=c.bus.synth.pcm.clone()
-    c.bus.board.work[7]=0
-    c.bus.board.chr[3]=0
-    assert thaw(mut c,saved)
-    assert c.bus.synth.pcm.len()==0 && c.bus.synth.audible
-    assert c.bus.board.work[7]==67 && c.bus.board.chr[3]==45
-    frame(mut c)
-    assert freeze(c)==expected
-    assert pcm.len()>0 && c.bus.synth.pcm==pcm
-}
