@@ -41,6 +41,8 @@ def check(row,frames):
         return ['PENDING','PASS','FAIL','PENDING'][code&3],code
     if data['result'] < 128:
         return ('PASS' if data['result']==0 else 'FAIL'),data['result']
+    if data['result'] in (128,129):
+        return 'PENDING',data['result']
     return 'RAN',data['video']
 
 
@@ -60,7 +62,7 @@ if __name__=='__main__':
     parser.add_argument('--jobs',type=int,default=6)
     parser.add_argument('--frames',type=int,default=300)
     parser.add_argument('--retry-frames',type=int,default=0,
-                        help='rerun only unfinished singles from power-on with this larger frame budget')
+                        help='rerun only unfinished scored tests from power-on with this larger frame budget')
     parser.add_argument('--singles',action='store_true')
     parser.add_argument('--output',type=Path)
     parser.add_argument('--compare',type=Path)
