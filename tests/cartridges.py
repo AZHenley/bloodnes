@@ -40,12 +40,14 @@ if __name__=='__main__':
     parser.add_argument('--jobs',type=int,default=6)
     parser.add_argument('--output',type=Path)
     parser.add_argument('--compare',type=Path)
+    parser.add_argument('--exact',action='store_true',help='fail if any recorded results differ')
     args=parser.parse_args()
     if not 1<=args.frames<=3598: parser.error('frames must be 1 to 3598')
     files=sorted(f for f in args.folder.rglob('*') if f.suffix.lower() in {'.nes','.zip'} and f.is_file())
     if not files: parser.error('no cartridges found')
     options=dict(frames=args.frames,start=args.start)
     old=json.loads(args.compare.read_text()) if args.compare else {}
+    if args.exact and not old: parser.error('--exact requires --compare')
     if old and old['options']!=options: parser.error('input sequence differs from baseline')
     with ThreadPoolExecutor(args.jobs) as pool:
         results=dict(pool.map(exercise,files))
@@ -63,5 +65,9 @@ if __name__=='__main__':
                 changes[a+' -> '+b]+=1
                 if a=='RAN' or b=='ABSENT': bad=True
         print('Changes',dict(changes))
+        if args.exact:
+            diff=sum(before.get(k)!=results.get(k) for k in before.keys()|results.keys())
+            print(diff,'different reports')
+            bad |= diff!=0
     if args.output: args.output.write_text(json.dumps(dict(options=options,results=results),indent=2)+'\n')
     raise SystemExit(int(bad))

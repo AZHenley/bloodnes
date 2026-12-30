@@ -48,3 +48,49 @@ test "single-cycle controller pulses must cross the sampling phase" {
     clock_bus(mut c.bus)
     assert c.bus.serial[0]==23 && c.bus.serial[1]==42
 }
+
+test "packed pixels match independent bitplanes for every color pair" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let p=display()
+    p.dot=8
+    for a in 0u16..256 {
+        for h in 0u16..256 {
+            p.low=a.to_u8()
+            b.chr[8]=h.to_u8()
+            for q in 0u8..4 {
+                p.pixels=0
+                p.v=0
+                p.quad=q
+                tile_cycle(mut p,mut b)
+                for j in 0u8..8 {
+                    let ink=(((h>>j) & 1)*2 + ((a>>j) & 1)).to_u8()
+                    let color=if ink==0 { 0 } else { ink | (q<<2) }
+                    assert ((p.pixels>>(4*j)) & 15).to_u8()==color
+                }
+            }
+        }
+    }
+}
+
+test "three-dot scheduler agrees with individual dots through odd-frame skip" {
+    let b=cartridge(board_fixture(4)) ?? return assert false
+    let fast=power(move b)
+    fast.bus.video.control=0x90
+    fast.bus.video.mask=0x1e
+    fast.bus.board.armed=true
+    fast.bus.board.latch=7
+    let slow=fast.clone()
+    for _ in 0..60000 {
+        clock_bus(mut fast.bus)
+        dot(mut slow.bus.video,mut slow.bus.board)
+        sample_interrupts(mut slow.bus)
+        dot(mut slow.bus.video,mut slow.bus.board)
+        dot(mut slow.bus.video,mut slow.bus.board)
+        finish(mut slow.bus)
+        assert fast.bus.video.dot==slow.bus.video.dot && fast.bus.video.line==slow.bus.video.line
+        assert fast.bus.video.v==slow.bus.video.v && fast.bus.video.flags==slow.bus.video.flags
+        assert fast.bus.video.ticks==slow.bus.video.ticks
+        assert fast.bus.edge==slow.bus.edge && fast.bus.sampled==slow.bus.sampled
+        assert fast.bus.board.counter==slow.bus.board.counter
+    }
+}

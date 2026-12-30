@@ -34,12 +34,34 @@ fn finish(mut b: Bus) {
     audio_tick(mut b.synth,b.cycles)
 }
 
-fn clock_bus(mut b: Bus) {
-    dot(mut b.video,mut b.board)
+fn sample_interrupts(mut b: Bus) {
     if b.video.nmi { b.edge=true; b.video.nmi=false }
     b.sampled=b.board.irq || b.synth.frame_irq || b.synth.dmc_irq
-    dot(mut b.video,mut b.board)
-    dot(mut b.video,mut b.board)
+}
+
+// A normal CPU cycle contains three dots and no PPU register write.
+// Keep the interrupt poll at the end of dot one, including MMC3 edges.
+@overflow(wrap)
+fn clock_bus(mut b: Bus) {
+    let d=b.video.dot
+    let line=b.video.line
+    if line<240 && d>=1 && d<=253 {
+        for i in 0u16..3 {
+            visible_dot(mut b.video,mut b.board)
+            if i==0 { sample_interrupts(mut b) }
+            b.video.ticks+=1
+            b.video.dot+=1
+        }
+    } else if line>=240 && line<261 && d<=337 && (line!=241 || d>1) {
+        sample_interrupts(mut b)
+        b.video.ticks+=3
+        b.video.dot+=3
+    } else {
+        dot(mut b.video,mut b.board)
+        sample_interrupts(mut b)
+        dot(mut b.video,mut b.board)
+        dot(mut b.video,mut b.board)
+    }
     finish(mut b)
 }
 
@@ -155,8 +177,7 @@ fn wr(mut b: Bus, a: u16, value: u8) {
     // interrupt polling precedes the register change on this cycle.
     if a>=8192 && a<16384 {
         dot(mut b.video,mut b.board)
-        if b.video.nmi { b.edge=true; b.video.nmi=false }
-        b.sampled=b.board.irq || b.synth.frame_irq || b.synth.dmc_irq
+        sample_interrupts(mut b)
         video_write(mut b.video,mut b.board,a & 7,value)
         dot(mut b.video,mut b.board)
         dot(mut b.video,mut b.board)

@@ -26,10 +26,7 @@ struct Video {
     tile: u8 = 0
     quad: u8 = 0
     low: u8 = 0
-    plane0: u16 = 0
-    plane1: u16 = 0
-    attr0: u16 = 0
-    attr1: u16 = 0
+    pixels: u64 = 0
     oam: Vec<u8>
     pointer: u8 = 0
     scan: u64 = 0
@@ -196,13 +193,19 @@ fn video_write(mut p: Video, mut b: Board, reg: u16, v: u8) {
     }
 }
 
+// One nibble per pixel. Interleave both planes on tile fetch so that
+// fine scrolling costs one shift even at a mid-scanline register change.
+fn spread(bits: u8) -> u32 {
+    let v=bits.to_u32()
+    v=(v | (v<<12)) & 0x000f000f
+    v=(v | (v<<6)) & 0x03030303
+    (v | (v<<3)) & 0x11111111
+}
+
 // Two tile fetches stay in flight. The top eight bits are the current tile.
 @overflow(wrap)
 fn tile_cycle(mut p: Video, mut b: Board) {
-    p.plane0 <<= 1
-    p.plane1 <<= 1
-    p.attr0 <<= 1
-    p.attr1 <<= 1
+    p.pixels <<= 4
     let phase=p.dot & 7
     let v=p.v
     if phase==1 { address_line(mut b,0,p.ticks) }
@@ -216,10 +219,10 @@ fn tile_cycle(mut p: Video, mut b: Board) {
         let a=((p.control.to_u16() & 16)<<8) | (p.tile.to_u16()<<4) | ((v>>12) & 7)
         if phase==6 { p.low=fetch_pattern(mut b,a) }
         else {
-            p.plane0 |= p.low.to_u16()
-            p.plane1 |= fetch_pattern(mut b,a+8).to_u16()
-            if p.quad & 1 != 0 { p.attr0 |= 255 }
-            if p.quad & 2 != 0 { p.attr1 |= 255 }
+            let high=fetch_pattern(mut b,a+8)
+            let colors=spread(p.low) | (spread(high)<<1)
+            let opaque=(colors | (colors>>1)) & 0x11111111
+            p.pixels |= (colors | (opaque*(p.quad.to_u32()<<2))).to_u64()
             across(mut p)
         }
     }
@@ -284,11 +287,7 @@ fn paint(mut p: Video) {
     let x=p.dot-1
     let index:u8=0
     if p.mask & 8 != 0 && (x>=8 || p.mask & 2 != 0) {
-        let bit=15-p.fine
-        index=(((p.plane0>>bit)&1) | (((p.plane1>>bit)&1)<<1)).to_u8()
-        if index!=0 {
-            index |= ((((p.attr0>>bit)&1)<<2) | (((p.attr1>>bit)&1)<<3)).to_u8()
-        }
+        index=((p.pixels>>(60-p.fine*4)) & 15).to_u8()
     }
     let sprite=p.objects[x.to_u64()]
     if sprite!=0 && p.mask & 16 != 0 && (x>=8 || p.mask & 4 != 0) {
@@ -300,6 +299,14 @@ fn paint(mut p: Video) {
     p.frame[(p.line.to_u64()<<8)+x.to_u64()]=color
 }
 
+fn visible_dot(mut p: Video, mut b: Board) {
+    paint(mut p)
+    if p.mask & 24 != 0 {
+        tile_cycle(mut p,mut b)
+        if p.dot>=66 && p.dot & 1 == 0 { evaluate(mut p) }
+    }
+}
+
 @overflow(wrap)
 fn dot(mut p: Video, mut b: Board) {
     let d=p.dot
@@ -307,12 +314,8 @@ fn dot(mut p: Video, mut b: Board) {
     let visible=p.line<240
     let on=p.mask & 24 != 0
     if visible && d>0 && d<=256 {
-        paint(mut p)
-        if on {
-            tile_cycle(mut p,mut b)
-            if d>=66 && d & 1 == 0 { evaluate(mut p) }
-            if d==256 { down(mut p) }
-        }
+        visible_dot(mut p,mut b)
+        if on && d==256 { down(mut p) }
     } else if visible || pre {
         if pre && d==1 { p.flags=0; p.count=0; p.nmi=false }
         if d==257 {
