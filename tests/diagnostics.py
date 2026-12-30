@@ -49,6 +49,22 @@ def run(rom):
         return 'ERROR',str(rom.relative_to(ROOT)),str(exc)
 
 
+def coin_result(tiles, slots):
+    row=tiles[640:672]
+    label=''.join('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ '[t] if t<=36
+                  else {40:':',51:'/'}.get(t,'?') for t in row)
+    match=re.search(r'TESTS PASSED: *(\d+) */ *147',label)
+    if not match:
+        return 'UNSCORED',label
+    # This pinned revision stores 147 results and six unused bytes
+    # at $0400-$0498. The upper bits include hardware variant codes.
+    passed=sum((v & 3)==1 for v in slots)
+    failed=[f'${0x400+i:04X}=${v:02X}' for i,v in enumerate(slots) if v & 3 == 2]
+    if int(match[1])!=passed or len(slots)!=153 or passed+len(failed)!=147:
+        return 'ERROR',f'inconsistent results, screen {match[1]}, RAM {passed} passed and {len(failed)} failed'
+    return 'SCORE',f'{passed}/147'+(' '+', '.join(failed) if failed else '')
+
+
 def evaluate(rom):
     name=str(rom.relative_to(ROOT))
     with tempfile.TemporaryDirectory() as td:
@@ -63,21 +79,17 @@ def evaluate(rom):
             name+=' (NEC MMC3)'
         if rom.name=='AccuracyCoin.nes':
             requests=[dict(op='run',moves=[[89,0,0],[1,8,0],[3510,0,0]]),
-                      dict(op='run',moves=[[1800,0,0]]),dict(op='nametables'),dict(op='image')]
+                      dict(op='run',moves=[[1800,0,0]]),dict(op='nametables'),dict(op='image'),
+                      dict(op='read',address=0x400,size=153)]
             raw=subprocess.check_output(['bin/bloodnes','serve',rom],text=True,timeout=60,
                                         input=''.join(json.dumps(r)+'\n' for r in requests))
-            first,last,tiles,png=map(json.loads,raw.splitlines())
+            first,last,tiles,png,slots=map(json.loads,raw.splitlines())
             Path('.cache').mkdir(exist_ok=True)
             Path('.cache/accuracy.png').write_bytes(base64.b64decode(png))
             if first['jammed'] or last['jammed']:
                 return 'HALT',name,''
-            row=tiles[640:672]
-            label=''.join('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ '[t] if t<=36
-                          else {40:':',51:'/'}.get(t,'?') for t in row)
-            match=re.search(r'TESTS PASSED: *(\d+) */ *147',label)
-            if not match:
-                return 'UNSCORED',name,label
-            return 'SCORE',name,match[1]+'/147'
+            verdict,info=coin_result(tiles,slots)
+            return verdict,name,info
         text_only=name.startswith(('extra/cpu_dummy_reads/', 'extra/cpu_timing_test6/',
                                    'extra/dmc_dma_during_read4/', 'extra/blargg_nes_cpu_test5/'))
         if text_only or name.startswith(('sprite_hit','extra/sprite_overflow','extra/vbl_nmi','extra/mmc3_irq',
@@ -113,10 +125,17 @@ def evaluate(rom):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
-    parser.add_argument('--extended',action='store_true')
+    suite=parser.add_mutually_exclusive_group()
+    suite.add_argument('--extended',action='store_true')
+    suite.add_argument('--accuracycoin',action='store_true',help='run only AccuracyCoin and require 147/147')
     parser.add_argument('--jobs',type=int,default=4)
     args=parser.parse_args()
     entries=Path('tests/diagnostics.sha256').read_text().splitlines()
+    if args.accuracycoin:
+        entry,=(s for s in entries if s.endswith(' extra/AccuracyCoin.nes'))
+        verdict,name,info=run(fetch(entry))
+        print(verdict,name,info)
+        raise SystemExit(0 if verdict=='SCORE' and info=='147/147' else 1)
     if not args.extended:
         entries=[s for s in entries if ' extra/' not in s]
     with ThreadPoolExecutor(args.jobs) as pool:
