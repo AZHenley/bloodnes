@@ -91,6 +91,33 @@ Replaying on the older `98a2b16` build produced two timing differences
 associated with cancelled DMC reads and delayed reloads. Verify against
 hardware before drawing conclusions about those games.
 
+## VRC2 and VRC4
+
+The nine [board probes](https://github.com/perilsensitive/nes_test_roms/tree/3eab7a917dda3638ee851021917f6395a0fb949c/vrctest)
+previously failed to load. The runner verifies their hashes and checks
+all nine bytes at $80–$88 after 120 neutral frames against the diagnostic's
+wiring table, ASIC type, feature flags and board index. An early or late
+IRQ fails even if board identification succeeds.
+
+```sh
+python3 tests/vrc.py --dir "$VRC_TESTS"
+python3 tests/vrc.py --dir "$VRC_TESTS" --include "$HEADERS" \
+  --core "$MESEN2" --core "$NESTOPIA" --core "$FCEUMM"
+```
+
+Bloodnes, Mesen2 and FCEUmm each matched 9/9. Nestopia matched 1/9
+with the builds in the accuracy table. Its other runs reported late
+interrupts, and some also identified different boards. The catalog
+runner now scores these diagnostics. The separate mapper 22 CHR
+bank demo runs without a verdict.
+
+[VRC IRQ timing](https://www.nesdev.org/wiki/VRC_IRQ) uses CPU clocks
+or a 114, 114, 113 clock prescaler. Tests cover snapshots just before
+an interrupt, PRG swap mode, 9-bit CHR banks, RAM and the one-bit port.
+Unspecified 23 and 25 headers expose the VRC2 latch while VRC4 RAM is
+disabled. This is a compatibility assumption. The board tests do not
+cover a retail game playthrough.
+
 ## Mapper 4 compatibility
 
 The 3,602-frame library check exposed a CPU halt in StarTropics at
@@ -159,10 +186,10 @@ No cartridge or screenshot is included.
 
 | Test | Result |
 | --- | --- |
-| Native tests | 86 passed, zero lint findings |
+| Native tests | 92 passed, zero lint findings |
 | [NES6502 vectors](https://github.com/SingleStepTests/65x02/tree/main/nes6502) | 2,560,000 passed with EE, 4,422 disagreements with FF |
 | [nestest](https://github.com/christopherpow/nes-test-roms/tree/master/other) | 8,991 instruction boundaries matched |
-| Native agent | 256 pad masks, branching, restores, breakpoints, 27 mapper IDs |
+| Native agent | 256 pad masks, branching, restores, breakpoints, 31 mapper IDs |
 | MCP | 16 tools exercised by two concurrent isolated clients |
 | Core diagnostic ROMs | 53/54 default, 54/54 with FF |
 | Extended with EE (default) | 157 passed, 5 failed, 4 behavioral probes matched |

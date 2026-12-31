@@ -1,0 +1,114 @@
+namespace bloodnes
+
+test "legacy VRC4 combines address pairs, explicit boards select one pair" {
+    for id in [21u8,23u8,25u8] {
+        let image=board_fixture(id)
+        let legacy=cartridge(image) ?? return assert false
+        image[7] |= 8
+        image[8]=16
+        let a=cartridge(image) ?? return assert false
+        image[8]=32
+        let b=cartridge(image) ?? return assert false
+        for address in 0xb000u16..0xc000 {
+            assert vrc_port(legacy,address)==(vrc_port(a,address) | vrc_port(b,address))
+        }
+        image[8]=64
+        assert cartridge(image) is .None
+    }
+}
+
+test "VRC4 swaps first and penultimate PRG banks and preserves full CHR pages" {
+    let raw=board_fixture(23)
+    raw[7] |= 8
+    raw[8]=16
+    raw[5]=64
+    for _ in 0..524288 { raw.push(0) }
+    let b=cartridge(raw) ?? return assert false
+    switch_bank(mut b,0x8fff,35,1)
+    switch_bank(mut b,0xafff,5,2)
+    switch_bank(mut b,0x9002,2,3)
+    assert program(b,0x8000)==6 && program(b,0xa000)==5
+    assert program(b,0xc000)==3 && program(b,0xe000)==7
+    for i in 0u16..8 {
+        let reg=0xb000+(i/2)*4096+(i & 1)*2
+        switch_bank(mut b,reg+1,31,4)
+        switch_bank(mut b,reg,i.to_u8(),5)
+    }
+    for i in 0u16..8 {
+        assert pattern(b,i*1024+45)==(496+i.to_u64())*1024+45
+    }
+    switch_bank(mut b,0xb001,0,6)
+    assert pattern(b,0)==0 && pattern(b,1024)==497*1024
+}
+
+test "VRC2 latch only drives bit zero and VRC2a discards low CHR bit" {
+    let b=cartridge(board_fixture(22)) ?? return assert false
+    work_write(mut b,0x6fff,3)
+    assert work_read(b,0x6000,0xa4)==0xa5
+    assert work_read(b,0x7000,0xa4)==0xa4
+    work_write(mut b,0x6000,0)
+    assert work_read(b,0x6000,0xff)==0xfe
+    switch_bank(mut b,0xb000,7,1)
+    assert pattern(b,0)==3*1024
+    switch_bank(mut b,0x9001,2,2)
+    switch_bank(mut b,0xf001,7,3)
+    assert b.mirror==1 && !b.running
+}
+
+test "VRC4 RAM enable and 2 KiB mirroring, VRC2 external RAM" {
+    let raw=board_fixture(25)
+    raw[7] |= 8
+    raw[8]=16
+    raw[10]=5
+    let b=cartridge(raw) ?? return assert false
+    work_write(mut b,0x6000,44)
+    assert work_read(b,0x6000,99)==99
+    switch_bank(mut b,0x9001,1,1)
+    assert work_read(b,0x6000,99)==0
+    work_write(mut b,0x6000,45)
+    assert work_read(b,0x6800,99)==45 && work_read(b,0x7000,99)==99
+    raw[8]=48
+    raw[10]=112
+    let external=cartridge(raw) ?? return assert false
+    work_write(mut external,0x6000,37)
+    work_write(mut external,0x7000,38)
+    assert work_read(external,0x6000,0)==37 && work_read(external,0x7000,0)==38
+}
+
+test "VRC4 prescaler preserves phase and IRQ acknowledgement across snapshots" {
+    let b=cartridge(board_fixture(21)) ?? return assert false
+    let c=power(move b)
+    wr(mut c.bus,0xf000,15)
+    wr(mut c.bus,0xf002,15)
+    wr(mut c.bus,0xf004,3)
+    assert c.bus.board.latch==255 && c.bus.board.running
+    for period in [114u16,114u16,113u16] {
+        for _ in 0u16..period-1 { clock_bus(mut c.bus) }
+        assert !c.bus.board.irq
+        let state=freeze(c)
+        clock_bus(mut c.bus)
+        assert c.bus.board.irq
+        assert thaw(mut c,state)
+        clock_bus(mut c.bus)
+        assert c.bus.board.irq
+        switch_bank(mut c.bus.board,0xf006,0,0)
+        assert !c.bus.board.irq && c.bus.board.running
+    }
+    wr(mut c.bus,0xf004,6)
+    clock_bus(mut c.bus)
+    assert c.bus.board.irq
+    wr(mut c.bus,0xf006,0)
+    assert !c.bus.board.irq && !c.bus.board.running
+}
+
+test "ambiguous mapper 23 keeps the one-bit port separate from enabled WRAM" {
+    let b=cartridge(board_fixture(23)) ?? return assert false
+    work_write(mut b,0x6000,3)
+    assert work_read(b,0x6000,0x60)==0x61
+    switch_bank(mut b,0x9002,1,1)
+    assert work_read(b,0x6000,0x60)==0
+    work_write(mut b,0x6000,55)
+    assert work_read(b,0x6000,0x60)==55
+    switch_bank(mut b,0x9002,0,2)
+    assert work_read(b,0x6000,0x60)==0x61
+}

@@ -12,6 +12,7 @@ import json
 from pathlib import Path
 import subprocess
 from diagnostics import library
+import vrc
 
 
 def check(row,frames):
@@ -21,8 +22,9 @@ def check(row,frames):
     if hashlib.sha256(rom.read_bytes()).hexdigest() != row['sha256']:
         raise ValueError('checksum mismatch')
     address = row['result_address']
-    if address:
-        query = dict(op='run', moves=[[frames,0,0]], watch=[int(address)])
+    expected=vrc.EXPECTED.get(row['sha256'])
+    if address or expected:
+        query = dict(op='run', moves=[[frames,0,0]], watch=vrc.SLOTS if expected else [int(address)])
         command = ['bin/bloodnes','serve',rom]
         stdin = json.dumps(query)+'\n'
     else:
@@ -36,6 +38,9 @@ def check(row,frames):
     data = json.loads(proc.stdout)
     if data.get('jammed',data.get('halt')):
         return 'HALT',data['pc']
+    if expected:
+        actual=bytes(data['watched'])
+        return ('PASS' if actual==expected else 'FAIL'),actual.hex()
     if address:
         code = data['watched'][0]
         return ['PENDING','PASS','FAIL','PENDING'][code&3],code

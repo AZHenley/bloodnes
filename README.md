@@ -133,7 +133,7 @@ The test requires all matching cartridges and checks movie hashes, CPU
 timing, video and RAM. Inspect the PNG files under `.cache/endings/screens`
 when a result changes.
 
-Implemented mapper IDs are 0, 1, 2, 3, 4, 5, 7, 9, 10, 11, 13, 31,
+Implemented mapper IDs are 0, 1, 2, 3, 4, 5, 7, 9, 10, 11, 13, 21, 22, 23, 25, 31,
 34, 47, 64, 66, 69, 71, 79, 87, 101, 113, 118, 119, 140, 184 and 232.
 Board support varies. [Jaleco 87 and 101](https://www.nesdev.org/wiki/INES_Mapper_087),
 [Jaleco 140](https://www.nesdev.org/wiki/INES_Mapper_066) and
@@ -141,6 +141,10 @@ Board support varies. [Jaleco 87 and 101](https://www.nesdev.org/wiki/INES_Mappe
 of bank selection and the $6000–$7FFF register window.
 [Mapper 47](https://www.nesdev.org/wiki/INES_Mapper_047) uses a paired
 outer bank and MMC3 write protection. It has synthetic test coverage.
+[VRC2 and VRC4](https://www.nesdev.org/wiki/INES_Mapper_023) support all
+nine documented wiring variants on 21, 22, 23 and 25. Use NES 2.0
+submappers for exact pin selection. Legacy headers combine address
+pairs where ambiguous. See the [VRC checks](RESUME.md#vrc2-and-vrc4).
 For legacy mapper 4 headers, the two known US HKROM payloads select
 MMC6 by combined PRG and CHR checksum. Explicit NES 2.0 submappers take
 precedence. Old MMC3 snapshots of these two games are incompatible.
