@@ -23,6 +23,9 @@ struct Bus {
     // accesses to video memory or changes to cartridge mapping.
     batch: bool = false
     queued: u16 = 0
+    // Exclusive CPU deadline. No interrupt line or sampled input can
+    // change before it. Reads still check DMA on every bus cycle.
+    stable_until: u64 = 0
     // Absolute audio deadlines exist only within frame().
     audio_at: u64 = 0
     audio_due: u64 = 0
@@ -62,6 +65,7 @@ fn apply_render_mask(mut p: Video, next: u16) {
 }
 
 fn sync_video(mut b: Bus) {
+    b.stable_until=0
     if b.queued!=0 {
         draw_span(mut b.video,mut b.board,b.queued)
         b.queued=0
@@ -100,6 +104,18 @@ fn poll_fetch(mut b: Bus, d: u16, sprite: bool) {
 @overflow(wrap)
 @inline(always)
 fn clock_bus(mut b: Bus) {
+    if b.cycles<b.stable_until {
+        b.queued+=3
+        b.video.dot+=3
+        b.cycles+=1
+        return
+    }
+    resume_devices(mut b)
+}
+
+@overflow(wrap)
+@inline(never)
+fn resume_devices(mut b: Bus) {
     let d=b.video.dot
     let line=b.video.line
     let delayed=b.video.pending_mask!=0 || b.video.port!=0
@@ -109,7 +125,15 @@ fn clock_bus(mut b: Bus) {
         if b.board.mmc3 && (b.video.control & 16 != 0 || b.board.high) && b.video.mask & 24 != 0 {
             poll_fetch(mut b,d,false)
         }
-        else { sample_interrupts(mut b) }
+        else {
+            sample_interrupts(mut b)
+            if b.audio_due!=0 && !b.board.running && b.board.irq_delay==0 && b.polling==b.strobe {
+                // Include the last full visible group, but stop before
+                // the audio event clock. I/O invalidates this early.
+                let limit=b.cycles+((257-d)/3).to_u64()
+                b.stable_until=if limit<b.audio_due { limit } else { b.audio_due-1 }
+            }
+        }
         b.queued+=3
         b.video.dot+=3
         finish(mut b)
@@ -282,6 +306,7 @@ fn transfer(mut b: Bus, held: u16) {
             // Completion checks the current DMC countdown for a cancelled reload.
             sync_audio(mut b)
             complete_sample(mut b.synth,value,b.cycles)
+            b.stable_until=0
             delay=0
         } else if get && !initial && index<256 {
             byte=dma_read(mut b,held,(page<<8) | index)
@@ -300,6 +325,7 @@ fn transfer(mut b: Bus, held: u16) {
 }
 
 fn read_port(mut b: Bus, a: u16) -> u8 {
+    b.stable_until=0
     if a>=8192 && a<16384 {
         sync_video(mut b)
         b.latch=video_read(mut b.video,a & 7)
@@ -367,6 +393,7 @@ fn wr(mut b: Bus, a: u16, value: u8) {
     if a==0x4010 { b.synth.rate=value }
     clock_bus(mut b)
     b.latch = value
+    if a>=8192 { b.stable_until=0 }
     if a>=0x4020 { sync_video(mut b) }
     if a < 8192 { b.memory[(a & 2047).to_u64()] = value }
     else if b.board.id==5 && a>=0x5000 { mmc5_write(mut b.board,mut b.video,a,value) }

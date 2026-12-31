@@ -710,3 +710,48 @@ test "batched tile and attribute share the mapped page through all scroll bits" 
         }
     }
 }
+
+test "batched bus clocks stop at audio, polling, IRQ, DMA and video boundaries" {
+    for id in [0u8,4,64,69] {
+        let board=cartridge(board_fixture(id)) ?? return assert false
+        let fast=power(move board)
+        fast.bus.batch=true
+        fast.bus.video.mask=24
+        fast.bus.synth.audible=true
+        fast.bus.synth.seq=29816
+        fast.bus.synth.countdown=27
+        fast.bus.synth.left=1
+        fast.bus.synth.request_at=fast.bus.cycles+17
+        fast.bus.board.running=id==69
+        fast.bus.board.timer=29
+        fast.bus.board.armed=true
+        fast.bus.board.irq_delay=if id==64 { 3 } else { 0 }
+        plan_audio(mut fast.bus)
+        let slow=fast.clone()
+        slow.bus.batch=false
+        for i in 0u64..500 {
+            if i%37==1 || i%37==6 || i==63 || i==173 {
+                let a:u16=if i==63 { 0x2000 } else if i==173 { 0x4017 } else { 0x4016 }
+                let v:u8=if i==63 { 16 } else if i%37==1 { 1 } else { 0 }
+                wr(mut fast.bus,a,v)
+                wr(mut slow.bus,a,v)
+            } else {
+                let a:u16=if i%73==0 { 0x4015 } else if i%61==0 { 0x4016 } else { 0x8000 }
+                assert rd(mut fast.bus,a)==rd(mut slow.bus,a)
+            }
+            assert fast.bus.cycles==slow.bus.cycles && fast.bus.sampled==slow.bus.sampled
+            assert fast.bus.edge==slow.bus.edge && fast.bus.polling==slow.bus.polling
+            assert fast.bus.video.dot==slow.bus.video.dot && fast.bus.video.line==slow.bus.video.line
+            assert fast.bus.synth.pcm==slow.bus.synth.pcm
+        }
+        sync_video(mut fast.bus)
+        assert freeze(fast)==freeze(slow)
+    }
+}
+
+test "every plane byte expands to its original eight separated bits" {
+    for n in 0u32..256 {
+        let bits=spread(n.to_u8())
+        for i in 0u8..8 { assert ((bits>>(4*i)) & 15)==((n>>i) & 1) }
+    }
+}
