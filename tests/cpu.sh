@@ -8,4 +8,10 @@ mkdir -p .cache/validation/src
 cp src/cpu.blood tests/cpu_bus.blood .cache/validation/src/
 echo 'Package { name: "validation", src: "src" }' >.cache/validation/package.blood
 (cd .cache/validation && blood build bloodnes.main --release -o runner)
-.cache/validation/runner "$dir"/*.bin
+set --
+i=0
+while [ "$i" -lt 256 ]; do
+  set -- "$@" "$dir/$(printf '%02x' "$i").bin"
+  i=$((i+1))
+done
+.cache/validation/runner "$@"

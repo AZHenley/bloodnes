@@ -36,10 +36,12 @@ fn state(data: [u8], i: u64) -> Registers {
 pub fn main() fails { std.sys.IoError } {
     provide { std.sys.Host } {
         let total: u64=0
-        let different: u64=0
+        let model=std.os.env("BLOODNES_LXA") ?? DEFAULT_LXA
+        let mask=lxa_model(model) ?? return std.sys.Process.exit(2)
         let bad: u64=0
         for file in std.os.args() {
             let b=Bus { data:std.sys.Fs.read(file)?,cursor:0,stop:0 }
+            let start=total
             let at: u64=0
             let fails_here: u64=0
             while at<b.data.len() {
@@ -48,21 +50,7 @@ pub fn main() fails { std.sys.IoError } {
                 b.cursor=at+15
                 b.stop=b.cursor+b.data[at+14].to_u64()*4
                 b.bad=false
-                if b.data[b.cursor+2]==0xab {
-                    // Exercise the default against the FF model, count every
-                    // disagreement with the supplied EE trace, then replay
-                    // the original trace under its corresponding mask.
-                    let ff=r
-                    let imm=b.data[b.cursor+6]
-                    let flags=(r.p & 125) | (imm & 128) | (if imm==0 { 2 } else { 0 })
-                    let _ = instruction(mut ff,mut b)
-                    if b.bad || b.cursor!=b.stop || ff.pc!=want.pc || ff.s!=want.s || ff.a!=imm ||
-                        ff.x!=imm || ff.y!=want.y || ff.p!=flags { fails_here+=1 }
-                    if ff.a!=want.a || ff.x!=want.x || ff.p!=want.p { different+=1 }
-                    b.cursor=at+15
-                    b.bad=false
-                    r.lxa_mask=0xee
-                }
+                r.lxa_mask=mask
                 let _ = instruction(mut r,mut b)
                 if b.bad || b.cursor!=b.stop || r.pc!=want.pc || r.s!=want.s || r.a!=want.a || r.x!=want.x || r.y!=want.y || r.p!=want.p {
                     fails_here+=1
@@ -70,9 +58,10 @@ pub fn main() fails { std.sys.IoError } {
                 at=b.stop
                 total+=1
             }
+            if total-start!=10000 { std.sys.Stdio.eprintln("Incomplete vector file $file"); std.sys.Process.exit(2) }
             if fails_here>0 { std.sys.Stdio.eprintln("$file: $fails_here"); bad+=fails_here }
         }
-        std.sys.Stdio.write_out("CPU vectors EE $total failed $bad, FF LXA differences $different\n")?
-        if bad!=0 { std.sys.Process.exit(1) }
+        std.sys.Stdio.write_out("CPU vectors $total failed $bad (LXA $model)\n")?
+        if bad!=0 || total!=2560000 { std.sys.Process.exit(1) }
     }
 }

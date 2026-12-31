@@ -11,8 +11,17 @@ struct Registers {
     y: u8 = 0
     p: u8 = 36
     halt: bool = false
-    // Immediate LAX on the console used for the instruction ROMs.
-    lxa_mask: u8 = 0xff
+    // Default immediate LAX mask matches the nes6502 single-step corpus.
+    lxa_mask: u8 = 0xee
+}
+
+// Keep the command line and the single-step harness on the same model.
+const DEFAULT_LXA:str="EE"
+
+fn lxa_model(name: str) -> Option<u8> {
+    if name=="EE" { return .Some(0xee) }
+    if name=="FF" { return .Some(0xff) }
+    .None
 }
 
 @overflow(wrap)
