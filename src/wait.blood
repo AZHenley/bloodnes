@@ -16,30 +16,38 @@ fn wait_loop(mut c: Console, last: u16) {
     let pc=c.cpu.pc
     if pc<0x8000 || c.cpu.halt || c.bus.edge || c.bus.irq || c.bus.dma!=256 { return }
     if c.bus.stable_until<=c.bus.cycles+2 { return }
+    let data:u8=0
     let latch=(pc>>8).to_u8()
     if pc==last {
         if pc>0xfffd || program(c.bus.board,pc)!=0x4c ||
             program(c.bus.board,pc+1)!=pc.to_u8() || program(c.bus.board,pc+2)!=(pc>>8).to_u8() { return }
     } else {
-        // LDA zp followed by a taken branch to the load. Require
-        // identical accumulator and flags, and no page fixup cycle.
-        if pc+2!=last || (pc & 255)>251 || program(c.bus.board,pc)!=0xa5 { return }
+        // A zero-page load or BIT followed by a taken, same-page branch.
+        // The read must reproduce both the register and the status flags.
+        if pc+2!=last || (pc & 255)>251 { return }
         let op=program(c.bus.board,last)
-        if op & 31 != 16 || program(c.bus.board,last+1)!=252 { return }
-        if !branch_taken(c.cpu.p,op) { return }
-        let a=c.bus.memory[program(c.bus.board,pc+1).to_u64()]
-        if a!=c.cpu.a || (c.cpu.p & 130)!=if a==0 { 2 } else { a & 128 } { return }
+        if op & 31 != 16 || program(c.bus.board,last+1)!=252 || !branch_taken(c.cpu.p,op) { return }
+        data=c.bus.memory[program(c.bus.board,pc+1).to_u64()]
+        let next=c.cpu
+        match program(c.bus.board,pc) {
+            0xa5 => { if data!=next.a { return }; nz(mut next,data) }
+            0xa6 => { if data!=next.x { return }; nz(mut next,data) }
+            0xa4 => { if data!=next.y { return }; nz(mut next,data) }
+            0x24 => bit_test(mut next,data),
+            _ => return
+        }
+        if next.p!=c.cpu.p { return }
         latch=program(c.bus.board,pc+4)
     }
-    idle_clocks(mut c,last,latch)
+    idle_clocks(mut c,last,data,latch)
 }
 
 @overflow(wrap)
-fn idle_clocks(mut c: Console, last: u16, latch: u8) {
+fn idle_clocks(mut c: Console, last: u16, data: u8, latch: u8) {
     let at=c.bus.video.frames
     let pc=c.cpu.pc
     let polling=pc!=last
-    // The load, same-page taken branch and absolute JMP each take
+    // The zero-page read, same-page taken branch and absolute JMP each take
     // three clocks. Track which instruction comes next across events.
     let branch=false
     while true {
@@ -72,5 +80,5 @@ fn idle_clocks(mut c: Console, last: u16, latch: u8) {
         if c.bus.irq || c.bus.edge || c.bus.video.frames!=at { break }
     }
     c.cpu.pc=if branch { last } else { pc }
-    c.bus.latch=if branch { c.cpu.a } else { latch }
+    c.bus.latch=if branch { data } else { latch }
 }

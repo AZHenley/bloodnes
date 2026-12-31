@@ -73,6 +73,11 @@ fn nz(mut r: Registers, v: u8) {
     r.p = (r.p & 0x7d) | (v & 128) | if v == 0 { 2 } else { 0 }
 }
 
+fn bit_test(mut r: Registers, v: u8) {
+    r.p=(r.p & 63) | (v & 192)
+    flag(mut r,2,r.a & v == 0)
+}
+
 @overflow(wrap)
 fn compare(mut r: Registers, left: u8, right: u8) {
     flag(mut r,1,left>=right)
@@ -264,7 +269,7 @@ fn instruction(mut r: Registers, mut bus: Bus) -> u8 {
         if op & 1 == 0 { return op }
     }
     match op {
-        0x24|0x2c => { r.p = (r.p & 63) | (v & 192); flag(mut r,2,r.a & v == 0) }
+        0x24|0x2c => bit_test(mut r,v),
         0xa0|0xa4|0xac|0xb4|0xbc => { r.y=v; nz(mut r,v) }
         0xa2|0xa6|0xae|0xb6|0xbe => { r.x=v; nz(mut r,v) }
         0xc0|0xc4|0xcc => compare(mut r,r.y,v),

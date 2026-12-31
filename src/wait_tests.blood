@@ -100,3 +100,50 @@ test "a wait retires whole instructions up to the next DMC stall" {
     sync_video(mut slow.bus)
     assert freeze(c)==freeze(slow)
 }
+
+test "index loads and BIT waits preserve the memory latch and every status bit" {
+    for load in [0xa6u8,0xa4,0x24] {
+        let raw=board_fixture(0)
+        raw[16]=load; raw[17]=0x31; raw[18]=0x30; raw[19]=0xfc; raw[20]=0xea
+        for phase in 0u16..18 {
+            let b=cartridge(raw) ?? return assert false
+            let c=power(move b)
+            c.cpu.pc=0x8000
+            c.cpu.a=1
+            c.bus.memory[0x31]=0xc0
+            c.bus.video.line=239
+            c.bus.video.dot=1+phase
+            c.bus.video.control=128
+            c.bus.synth.audible=true
+            check_wait_frame(mut c)
+            assert c.cpu.a==1
+            if load==0x24 { assert c.cpu.p & 194==194 }
+            if c.cpu.pc==0x8002 { assert c.bus.latch==0xc0 }
+            else { assert c.cpu.pc==0x8000 && c.bus.latch==0xea }
+        }
+    }
+}
+
+test "a BIT wait refuses stale zero or overflow even when BMI remains taken" {
+    let raw=board_fixture(0)
+    raw[16]=0x24; raw[17]=5; raw[18]=0x30; raw[19]=0xfc
+    let b=cartridge(raw) ?? return assert false
+    let c=power(move b)
+    c.cpu.pc=0x8000
+    c.cpu.a=1
+    c.bus.batch=true
+    c.bus.memory[5]=0xc0
+    c.bus.synth.request_at=c.bus.cycles+23
+    plan_audio(mut c.bus)
+    advance(mut c)
+    advance(mut c)
+    let first=c.bus.cycles
+    for value in [0x80u8,0xc1] {
+        c.bus.memory[5]=value
+        wait_loop(mut c,0x8002)
+        assert c.bus.cycles==first
+    }
+    c.bus.memory[5]=0xc0
+    wait_loop(mut c,0x8002)
+    assert c.bus.cycles==first+15 && c.cpu.pc==0x8002 && c.bus.latch==0xc0
+}
