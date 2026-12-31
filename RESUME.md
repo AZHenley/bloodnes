@@ -35,6 +35,14 @@ and CATALOG.tsv. Without an override, it looks for a populated
 
 ## Latest validation scope
 
+The frame optimizations matched the previous build (`3214707`) on
+serialized states after startup, instruction stepping and replay across
+all 706 local games. The four 1,500-frame benchmark scripts also
+matched the sampled video hash, sample count and rolling hash of
+every PCM sample. The hardware capture still measured a −42.25 ppm
+difference in average frame time. The numbers below cover specific
+checks and recordings. Most games have no verified ending here.
+
 The 34-mapper build matched all 706 cartridge startup reports across
 20 mappers, all 793 bot replays and 15 reviewed endpoints. Cross-process
 save and restore passed for all 706 games. Comparing raw power-on
@@ -43,7 +51,7 @@ Stadium Events declares no PRG RAM. Its old snapshot stored a write
 to $6000 in the unused work buffer. That byte and the snapshot checksum
 changed. Both builds imported each other's Stadium Events snapshot
 and the 100 m race still passed. Agent and Power Pad checks passed.
-The earlier `569983a` run also covered Allpads r8 and Duck Hunt.
+Duck Hunt passed the ten-target test. The earlier `569983a` run also covered Allpads r8.
 Run the checks with local copies of the named standalone games.
 
 ```sh
@@ -143,7 +151,7 @@ python3 tests/mapperel.py --include "$HEADERS" \
 
 | Local core | Matching reports |
 | --- | ---: |
-| Bloodnes `fe64d31` | 35/35 |
+| Bloodnes `52489fc` | 35/35 |
 | Mesen2 2.0.0 | 35/35 |
 | Nestopia 2.0.0 `f7f5868` | 26/35 |
 | FCEUmm `dac51b8` | 21/35 |
@@ -254,7 +262,7 @@ No cartridge or screenshot is included.
 
 | Test | Result |
 | --- | --- |
-| Native tests | 102 passed, zero lint findings |
+| Native tests | 110 passed, zero lint findings |
 | [NES6502 vectors](https://github.com/SingleStepTests/65x02/tree/main/nes6502) | 2,560,000 passed with EE, 4,422 disagreements with FF |
 | [nestest](https://github.com/christopherpow/nes-test-roms/tree/master/other) | 8,991 instruction boundaries matched |
 | Native agent | 256 pad masks, branching, restores, breakpoints, 34 mapper IDs |
@@ -464,21 +472,54 @@ collision position. The exact overlap frame on hardware is unknown.
 The edge maps at 825 and 1,500 also appeared in Nestopia 36 and 33
 frames later, respectively, in a separate 60-frame search.
 
+## CPU wait loops
+
+During frame execution Bloodnes recognizes two forms of wait in
+program ROM. A JMP to itself takes three cycles. A zero-page LDA,
+LDX, LDY or BIT followed by a taken same-page branch back to the
+read takes six. Bloodnes checks that the read would preserve all
+registers and flags and that the branch would still be taken. It
+retains the data bus value after either instruction, including BIT
+where the memory byte can differ from the accumulator. This excludes
+polling a hardware register.
+Boards with fetch-sensitive translation (MMC2, MMC4 and MMC5) keep
+the ordinary path. Stepping, breakpoints and traces see every opcode.
+
+The fast path advances only whole instructions within each stable
+clock span. The next event still clocks the devices in order. A
+same-page branch samples interrupts before the last read. Both that
+sample and the last value on the data bus must survive leaving a
+loop. A pending DMA or an imminent audio event that could initiate
+a DMA returns control to the ordinary CPU read path. A write that
+arms sprite DMA invalidates the span, even if another write follows.
+
+The tests in `src/wait_tests.blood` compare CPU state, video, mapper
+state and audio samples with ordinary single-instruction execution.
+They vary the phase of vblank, IRQ and sample fetches relative to the
+instructions. One IRQ handler changes the zero-page byte to end the
+wait. The DMA tests cover scheduled requests inside a visible line
+and a write between arming sprite DMA and the first stalled read.
+
 ## Current speed comparison
 
-Build `fe64d31` averaged 0.3% lower throughput than `7824b89` on the
-Apple M5 Max with the same four 1,500-frame input scripts. Nestopia
-led on Zelda and Mega Man. Bloodnes led Nestopia on the two MMC3
-scripts and by 4.2% across this set. FCEUmm averaged 4.26 times
-Bloodnes's throughput. Core settings, startup states and rendering differ.
+Build `52489fc` improved throughput by **12.0%** over `3214707` on the
+Apple M5 Max. The two builds ran in the same benchmark. The changes
+were +16.2% on Zelda, +17.9% on Mega Man, +15.9% on Super Mario Bros. 3
+and -0.8% on Mega Man III. The first three scripts repeatedly reach
+the supported wait loops. The fourth spends time in active code.
 
-| Median fps | Bloodnes | 7824b89 | Mesen2 | Nestopia | FCEUmm |
+Bloodnes averaged 16.2% higher throughput than Nestopia over this set.
+FCEUmm averaged 3.80 times Bloodnes's throughput. This comparison
+uses the native video profile and each core's default audio settings.
+The cores differ in rendering, startup state and audio processing.
+
+| Median fps | Bloodnes | 3214707 | Mesen2 | Nestopia | FCEUmm |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Zelda | 4,290.4 | 4,305.7 | 967.1 | 4,940.8 | 17,363.6 |
-| Mega Man | 4,195.7 | 4,198.9 | 878.2 | 4,568.7 | 20,377.0 |
-| Super Mario Bros. 3 | 3,741.2 | 3,738.1 | 871.0 | 3,238.1 | 17,004.7 |
-| Mega Man III | 3,808.7 | 3,846.0 | 899.4 | 2,976.7 | 14,066.6 |
-| Geometric mean | 4,002 | 4,015 | 903 | 3,841 | 17,056 |
+| Zelda | 4,911.5 | 4,227.7 | 930.9 | 4,937.8 | 17,126.2 |
+| Mega Man | 4,896.7 | 4,152.9 | 872.1 | 4,543.8 | 20,124.3 |
+| Super Mario Bros. 3 | 4,299.1 | 3,710.4 | 844.6 | 3,200.3 | 16,881.8 |
+| Mega Man III | 3,762.7 | 3,791.2 | 879.8 | 2,971.3 | 13,927.8 |
+| Geometric mean | 4,441 | 3,964 | 881 | 3,822 | 16,872 |
 
 The run used the same four scripts, five trials and native video settings
 as the previous comparison. Each Bloodnes pair matched the sampled video
@@ -490,6 +531,30 @@ python3 tests/compare.py "$ZELDA" "$MEGAMAN" --pair "$SMB3" "$MEGAMAN3" \
   --native-video --reference "$OLD_BINARY" --trials 5 --include "$HEADERS" \
   --core "$MESEN2" --core "$NESTOPIA" --core "$FCEUMM" --output .cache/speed.json
 ```
+
+### Eight additional games
+
+A separate three-trial comparison used the same 1,500-frame scripts
+on these eight games paired in table order. Inputs affected the sampled
+video for all eight. The two builds produced identical reports for each
+script. Timings include process startup.
+
+The first pass on `19e0376` showed a 1.5% slowdown on Ninja Gaiden.
+A nine-trial repeat measured a 1.6% slowdown. The game frequently uses
+BIT and LDX to poll a flag in internal RAM. That observation motivated
+the extended wait detection in the build below.
+
+| Median fps | 52489fc | 3214707 | Change |
+| --- | ---: | ---: | ---: |
+| Super Mario Bros. | 5,394.4 | 4,567.4 | +18.1% |
+| Contra | 3,765.0 | 3,763.6 | 0.0% |
+| Castlevania | 3,678.1 | 3,678.5 | 0.0% |
+| Metroid | 4,114.9 | 4,101.7 | +0.3% |
+| Battletoads | 4,176.5 | 4,114.8 | +1.5% |
+| Kirby’s Adventure | 3,730.9 | 3,389.1 | +10.1% |
+| Ninja Gaiden | 4,169.6 | 3,706.9 | +12.5% |
+| Gradius | 3,635.0 | 3,528.7 | +3.0% |
+| Geometric mean | 4,051.5 | 3,840.3 | +5.5% |
 
 ## Previous speed comparison
 
