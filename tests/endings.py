@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -60,17 +61,46 @@ def fm2(data,skip):
     return stream[2*skip:]
 
 
+def bk2(data):
+    # Only the pinned one-pad NES recordings. BK2 directions are UDLR,
+    # unlike the RLDU order in text FM2. Keep pad two neutral.
+    with ZipFile(io.BytesIO(data)) as archive:
+        def member(name):
+            if archive.getinfo(name).file_size>LIMIT:
+                raise ValueError('oversized BK2 member')
+            return archive.read(name).splitlines()
+        header=member('Header.txt')
+        rows=member('Input Log.txt')
+    key=b'LogKey:#Power|Reset|#P1 Up|P1 Down|P1 Left|P1 Right|P1 Start|P1 Select|P1 B|P1 A|'
+    if (b'Platform NES' not in header or b'PAL 0' not in header or
+            len(rows)<4 or rows[:2]!=[b'[Input]',key] or rows[-1]!=b'[/Input]'):
+        raise ValueError('unsupported BK2 format')
+    stream=bytearray()
+    for row in rows[2:-1]:
+        if (len(row)!=13 or row[:4]!=b'|..|' or row[-1:]!=b'|' or
+                any(c not in (46,button) for c,button in zip(row[4:12],b'UDLRSsBA'))):
+            raise ValueError('unsupported BK2 input')
+        stream.extend((sum(bit for c,bit in zip(row[4:12],(16,32,64,128,8,4,2,1)) if c!=46),0))
+    return stream
+
+
 def inputs(case,folder,fetch):
     path=folder/case['movie']
     raw=path.suffix=='.r08'
+    bizhawk=path.suffix=='.bk2'
     if path.exists():
         data=path.read_bytes()
     elif fetch:
-        url=ARCHIVE+path.name if raw else f'https://tasvideos.org/{path.stem}M?handler=Download'
+        if raw:
+            url=ARCHIVE+path.name
+        elif bizhawk:
+            url=ARCHIVE+'bk2_files/'+path.name
+        else:
+            url=f'https://tasvideos.org/{path.stem}M?handler=Download'
         data=subprocess.check_output(['curl','-fsSL','--max-time','45','--max-filesize',str(LIMIT),url])
     else:
         raise ValueError('missing controller movie (use --fetch)')
-    payload=data if raw else single_member(io.BytesIO(data),'.fm2')
+    payload=data if raw or bizhawk else single_member(io.BytesIO(data),'.fm2')
     if sha256(payload).hexdigest()!=case['input_sha256']:
         raise ValueError('controller checksum mismatch')
     if not path.exists():
@@ -78,6 +108,8 @@ def inputs(case,folder,fetch):
     if raw:
         # r08 stores the A button in the most significant bit.
         return payload.translate(REVERSE)
+    if bizhawk:
+        return bk2(payload)
     return fm2(payload,case.get('skip',0))
 
 
@@ -90,7 +122,10 @@ def replay(case,rom,stream,screen):
             args=['replay',rom,pads,str(expected['frames']-case['tail']),str(case['tail']),screen]
         else:
             args=['run',rom,str(len(stream)//2+case['tail']),screen,pads]
-        proc=subprocess.run([ROOT/'bin/bloodnes',*args],capture_output=True,timeout=300)
+        # Pin startup conditions per recording even if the shell overrides them.
+        env=dict(os.environ,BLOODNES_POWER_RAM=case.get('power_ram','zero'),
+                 BLOODNES_REGION='ntsc',BLOODNES_POWER_PALETTE='measured')
+        proc=subprocess.run([ROOT/'bin/bloodnes',*args],capture_output=True,timeout=300,env=env)
         if not proc.stdout:
             raise ValueError(proc.stderr.decode(errors='replace').strip() or f'exit {proc.returncode}')
         report=json.loads(proc.stdout)

@@ -275,13 +275,13 @@ states. These runs check execution and repeatability, not completion.
 
 ## Reviewed game endings
 
-Run `python3 tests/endings.py "$GAMES" --fetch` after building. All 15
-recordings across 12 games reproduced reviewed end scenes over 946,956
+Run `python3 tests/endings.py "$GAMES" --fetch` after building. All 29
+recordings across 21 games reproduced reviewed end scenes over 1,613,818
 frames. These are selected regression cases. The expected checksums
 come from Bloodnes after visual inspection. They establish repeatability,
 without certifying every frame or alternative path.
 
-Eleven controller streams come from the
+The first eleven latch-based controller streams come from the
 [front-loader replay archive](https://github.com/alyosha-tas/NES_replay_files/tree/841749f770847cbcb5d3af38c3bb72cec46f2b48).
 They cover Mighty Bomb Jack, Adventure Island, both Double Dragon games,
 8 Eyes, IronSword, Strider, two Bionic Commando routes, StarTropics and a
@@ -299,6 +299,25 @@ reached the final boss at poll 882,800, consumed poll 882,980 on frame
 222,441. Extending the neutral tail to 10,500 frames reached the Nintendo
 closing screen. The archive supplies the button sequence. The recorded
 CPU cycle of the final poll is a Bloodnes regression value.
+
+Thirteen more latch-based recordings reached visually reviewed endpoints.
+Eight use the archive's alternating groups of four zero and four $FF
+bytes in CPU RAM. They cover the ultimate race in Marble Madness, the
+ending screens in Rad Racer and Silver Surfer, the princess rescue on
+both Wizards & Warriors routes, and Monopoly results for two players,
+four players and a player against seven CPUs.
+
+Five more use zero RAM. Both Solar Jetman recordings reach Rare's credits.
+The best-ending Mighty Bomb Jack route reaches King Pamera's reunion.
+Bugs Bunny Birthday Blowout reaches the birthday congratulations at
+frame 98,351. Mike Tyson's Punch-Out!! reaches the 14–0 end screen with
+14 knockouts at frame 69,376.
+
+The archive's [Super Mario Bros. 3 BK2 recording](https://github.com/alyosha-tas/NES_replay_files/blob/841749f770847cbcb5d3af38c3bb72cec46f2b48/bk2_files/lordtom%2Cmaru%2Ctompav2-smb3-warps.fm2.bk2)
+reaches the princess at frame 38,123 with striped RAM. This route uses
+the original single-pad frame stream from power-on. The separate R08
+latch-based recording still desynchronizes. BK2 support in the runner
+is restricted to the pinned NTSC one-pad format without resets.
 
 Four frame-based inputs come from TASVideos
 [Super Mario Bros.](https://tasvideos.org/1715M),

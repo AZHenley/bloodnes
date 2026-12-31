@@ -60,6 +60,12 @@ Power-on palette RAM defaults to [a measured NTSC sample](https://github.com/chr
 Real units can differ. Use `BLOODNES_POWER_PALETTE=zero` to replay movies
 recorded with the old startup colors. Reset preserves palette RAM.
 
+CPU work RAM starts at zero. Set `BLOODNES_POWER_RAM=striped` to alternate
+four zero bytes and four $FF bytes throughout the 2 KiB at power-on.
+This reproduces the [replay archive's startup convention](https://github.com/alyosha-tas/NES_replay_files/tree/841749f770847cbcb5d3af38c3bb72cec46f2b48)
+for games such as Marble Madness and Rad Racer. The setting does not
+change cartridge RAM or overwrite memory during a soft reset.
+
 Bloodnes tracks NTSC [color emphasis](https://www.nesdev.org/wiki/Colour_emphasis)
 per pixel, including changes within a scanline. Desktop video, PNG
 captures and Zapper sensing share the same display colors. Frames with
