@@ -25,8 +25,13 @@ fn play(move c: Console, path: str, limit: u64) needs { Desktop, std.sys.Fs, std
     let persist=c.bus.board.battery && limit==0
     if persist && (std.sys.Fs.exists(sav) ?? false) {
         let stored=std.sys.Fs.read(sav)?
-        if stored.len()!=c.bus.board.work.len() { return fatal("invalid save file length") }
-        c.bus.board.work=move stored
+        if namco_internal_save(c.bus.board) {
+            if stored.len()!=128 { return fatal("invalid chip RAM save length") }
+            c.bus.board.n163.ram=move stored
+        } else {
+            if stored.len()!=c.bus.board.work.len() { return fatal("invalid save file length") }
+            c.bus.board.work=move stored
+        }
     }
     if Desktop.open()==0 { return fatal("SDL initialization failed") }
     defer Desktop.close()
@@ -64,5 +69,8 @@ fn play(move c: Console, path: str, limit: u64) needs { Desktop, std.sys.Fs, std
         c.bus.synth.pcm.clear()
         shown+=1
     }
-    if persist { std.sys.Fs.write_atomic(sav,c.bus.board.work)? }
+    if persist {
+        if namco_internal_save(c.bus.board) { std.sys.Fs.write_atomic(sav,c.bus.board.n163.ram)? }
+        else { std.sys.Fs.write_atomic(sav,c.bus.board.work)? }
+    }
 }

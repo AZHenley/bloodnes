@@ -1,0 +1,112 @@
+namespace bloodnes
+
+test "Namco registers select three PRG windows and protect individual 2 KiB RAM blocks" {
+    let b=cartridge(board_fixture(19)) ?? return assert false
+    switch_bank(mut b,0xe7ff,0x45,0)
+    switch_bank(mut b,0xe800,3,0)
+    switch_bank(mut b,0xf001,2,0)
+    assert program(b,0x8000)==5 && program(b,0xa000)==3
+    assert program(b,0xc000)==2 && program(b,0xe000)==7
+    for key in [0x40u8,0x45u8,0x4au8,0x10u8] {
+        switch_bank(mut b,0xffff,key,0)
+        for block in 0u16..4 {
+            let a=0x6000+block*2048+key.to_u16()
+            work_write(mut b,a,123)
+            let allowed=key>>4==4 && key & (1<<block.to_u8()) == 0
+            assert work_read(b,a,45)==if allowed { 123 } else { 0 }
+        }
+    }
+}
+
+test "Namco chip RAM auto-increment saturates, peeks do not advance and battery RAM is separate" {
+    let image=board_fixture(19)
+    image[6] |= 2
+    image[7] |= 8
+    image[8]=32
+    let b=cartridge(image) ?? return assert false
+    assert namco_internal_save(b) && b.battery && !namco_audio(b)
+    let c=power(move b)
+    wr(mut c.bus,0xf800,254)
+    wr(mut c.bus,0x4fff,11)
+    wr(mut c.bus,0x4800,12)
+    wr(mut c.bus,0x4800,13)
+    wr(mut c.bus,0xf800,254)
+    assert peek(c.bus,0x4800)==11 && peek(c.bus,0x4800)==11
+    assert rd(mut c.bus,0x4812)==11
+    let saved=freeze(c)
+    assert rd(mut c.bus,0x4800)==13 && rd(mut c.bus,0x4800)==13
+    wr(mut c.bus,0x4800,0)
+    assert thaw(mut c,saved) && rd(mut c.bus,0x4800)==13
+    assert work_read(c.bus.board,0x6000,65)==65
+    image[10]=0x70
+    let external=cartridge(image) ?? return assert false
+    assert !namco_internal_save(external) && external.ram_bytes==8192
+}
+
+test "Namco counter saturates at 32767 and only writes acknowledge" {
+    let b=cartridge(board_fixture(19)) ?? return assert false
+    let c=power(move b)
+    wr(mut c.bus,0x5000,253)
+    wr(mut c.bus,0x5fff,255)
+    clock_bus(mut c.bus)
+    assert !c.bus.board.irq && c.bus.board.timer==32766
+    clock_bus(mut c.bus)
+    assert c.bus.board.irq && !c.bus.board.running
+    assert rd(mut c.bus,0x5800)==127 && rd(mut c.bus,0x57ff)==255
+    assert c.bus.board.irq
+    wr(mut c.bus,0x5000,254)
+    assert !c.bus.board.irq && c.bus.board.running
+    clock_bus(mut c.bus)
+    assert c.bus.board.irq
+    wr(mut c.bus,0x5800,0)
+    assert !c.bus.board.irq && !c.bus.board.running
+}
+
+test "Namco PPU pattern and nametable fetches can trade CHR and internal pages" {
+    let b=cartridge(board_fixture(19)) ?? return assert false
+    let p=display()
+    switch_bank(mut b,0x8000,225,0)
+    switch_bank(mut b,0xa000,225,0)
+    switch_bank(mut b,0xdfff,255,0)
+    p.v=0x0003
+    video_write(mut p,mut b,7,37)
+    assert name_read(p,b,0x2c03)==37 && mapped_pattern(p,mut b,0x1003)==37
+    switch_bank(mut b,0xe800,64,0)
+    assert mapped_pattern(p,mut b,3)==0 && rendering_byte(p,b,0x1003)==37
+    switch_bank(mut b,0xc800,1,0)
+    p.v=0x2403
+    video_write(mut p,mut b,7,12)
+    p.v=3
+    refill(mut p,mut b)
+    assert p.buffer==12
+    switch_bank(mut b,0xe800,128,0)
+    assert mapped_pattern(p,mut b,3)==37 && mapped_pattern(p,mut b,0x1003)==12
+}
+
+test "Namco wavetable multiplexes every 15 clocks and writes phase back even in silent play" {
+    let b=cartridge(board_fixture(19)) ?? return assert false
+    b.n163.ram[127]=31
+    b.n163.ram[119]=15
+    b.n163.ram[124]=253
+    b.n163.ram[116]=253
+    b.n163.ram[0]=0xf0
+    b.n163.ram[118]=255
+    cartridge_clocks(mut b,14)
+    assert b.n163.level==120 && b.n163.ram[125]==0
+    cartridge_clocks(mut b,1)
+    assert b.n163.level==225 && b.n163.ram[125]==1 && b.n163.ram[117]==0
+    cartridge_clocks(mut b,15)
+    assert b.n163.level==0 && b.n163.ram[117]==1
+    switch_bank(mut b,0xe000,64,0)
+    cartridge_clocks(mut b,30)
+    assert b.n163.ram[117]==1
+    switch_bank(mut b,0xe000,0,0)
+    cartridge_clocks(mut b,90)
+    assert b.n163.ram[125]==0 && b.n163.ram[117]==0
+    let c=power(move b)
+    let slow=c.clone()
+    let initial=c.bus.video.frames
+    frame(mut c)
+    while slow.bus.video.frames==initial { advance(mut slow) }
+    assert freeze(c)==freeze(slow)
+}

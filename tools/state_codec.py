@@ -9,7 +9,7 @@ OUTPUT = SRC / 'state_fields.blood'
 # Cartridge metadata is identified by the header. Rebuild derived mappings
 # from registers. Audio delivery belongs to the host.
 SKIP = {
-    'Board': 'fingerprint id sub v6 battery prg nina mmc3 rom_size ram_bytes code tiles name_pages'.split(),
+    'Board': 'fingerprint id sub v6 n163 battery prg nina mmc3 rom_size ram_bytes code tiles name_pages'.split(),
     'Mmc5': 'ram_bytes pages backgrounds'.split(),
     # CLI movie playback is separate from the agent and desktop snapshot APIs.
     'Bus': ['movie', 'movie_at', 'movie_cycle', 'accessory', 'batch', 'queued', 'stable_until', 'audio_at', 'audio_due'],
@@ -45,7 +45,7 @@ def codec():
     types = structs()
     # Cartridge-specific state follows the common payload, so existing
     # boards keep their wire format as expansion chips are added.
-    extensions = {'Vrc6Sound': 'VRC6'}
+    extensions = {'Vrc6Sound': 'VRC6', 'Namco': 'NAMCO'}
     fields = {name: [] for name in extensions}
     schema, code = [], []
     for action in ('pack', 'unpack'):

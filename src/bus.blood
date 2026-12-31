@@ -233,6 +233,7 @@ fn clock_devices(mut b: Bus, line: u16, d: u16, delayed: bool) {
 
 fn peek(b: Bus, a: u16) -> u8 {
     if a < 8192 { return b.memory[(a & 2047).to_u64()] }
+    if b.board.id==19 && a>=0x4800 && a<0x6000 { return namco_peek(b.board,a) }
     if b.board.id==5 && a>=0x5000 { return mmc5_peek(b.board,b.video,a,b.latch) }
     if a >= 32768 { return program(b.board,a) }
     if a >= 24576 { return work_read(b.board,a,b.latch) }
@@ -387,7 +388,10 @@ fn read_port(mut b: Bus, a: u16) -> u8 {
         b.latch = (b.latch & 224) | bit
     } else if a == 0x4015 { return (b.latch & 32) | read_status(mut b) }
     else {
+        let port=b.board.id==19 && a>=0x4800 && a<0x5000
+        if port { sync_audio(mut b) }
         b.latch = peek(b,a)
+        if port { namco_increment(mut b.board.n163) }
         if b.board.id==5 && (a==0x5204 || a==0xfffa || a==0xfffb) {
             b.board.m5.pending=false
             b.board.irq=false
@@ -439,6 +443,10 @@ fn wr(mut b: Bus, a: u16, value: u8) {
     if a>=8192 { b.stable_until=0 }
     if a>=0x4020 { sync_video(mut b) }
     if a < 8192 { b.memory[(a & 2047).to_u64()] = value }
+    else if b.board.id==19 && ((a>=0x4800 && a<0x5000) || (a>=0xe000 && a<0xe800)) {
+        sync_audio(mut b)
+        namco_write(mut b.board,a,value)
+    }
     else if b.board.id==5 && a>=0x5000 { mmc5_write(mut b.board,mut b.video,a,value) }
     else if a >= 32768 {
         if vrc6(b.board.id) && a>=0x9000 && a<0xc000 { sync_audio(mut b) }
@@ -492,10 +500,10 @@ fn advance(mut c: Console) {
 fn frame(mut c: Console) {
     let at=c.bus.video.frames
     // MMC5 has per-scanline fetch modes. MMC2 and MMC4 can remap
-    // patterns mid-fetch. VRC6 can source nametables from CHR.
+    // patterns mid-fetch. VRC6 and N163 can source nametables from CHR.
     // Keep these and instruction stepping on dots.
     let id=c.bus.board.id
-    c.bus.batch=id!=5 && id!=9 && id!=10 && !vrc6(id)
+    c.bus.batch=id!=5 && id!=9 && id!=10 && id!=19 && !vrc6(id)
     plan_audio(mut c.bus)
     while at==c.bus.video.frames {
         let pc=c.cpu.pc

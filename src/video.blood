@@ -86,7 +86,7 @@ fn nametable(b: Board, a: u16) -> u64 {
         let shift=((a>>10) & 3).to_u8()*2
         return offset | (((b.m5.names>>shift) & 3).to_u64()<<10)
     }
-    if b.id==118 || vrc6(b.id) { return offset | b.name_pages[((a>>10) & 3).to_u64()] }
+    if b.id==118 || b.id==19 || vrc6(b.id) { return offset | b.name_pages[((a>>10) & 3).to_u64()] }
     offset | match b.mirror {
         0 => (a.to_u64()>>1) & 1024,
         1 => a.to_u64() & 1024,
@@ -118,6 +118,15 @@ fn mmc5_background(p: Video, b: Board, a: u16) -> u8 {
 
 fn bg_pattern(p: Video, mut b: Board, a: u16) -> u8 {
     if b.id==5 { return mmc5_background(p,b,a) }
+    mapped_pattern(p,mut b,a)
+}
+
+fn mapped_pattern(p: Video, mut b: Board, a: u16) -> u8 {
+    if b.id==19 {
+        let at=pattern(b,a)
+        if at>=b.chr.len() { return p.names[at-b.chr.len()] }
+        return b.chr[at]
+    }
     fetch_pattern(mut b,a)
 }
 
@@ -271,7 +280,7 @@ fn refill(mut p: Video, mut b: Board) {
     if a>=8192 { p.buffer=name_read(p,b,a) }
     else if b.id==5 && b.m5.last_bg && p.control & 32 != 0 {
         p.buffer=b.chr[b.m5.backgrounds[(a>>10).to_u64()]+(a & 1023).to_u64()]
-    } else { p.buffer=fetch_pattern(mut b,a) }
+    } else { p.buffer=mapped_pattern(p,mut b,a) }
     after_data(mut p,mut b)
 }
 
@@ -360,7 +369,8 @@ fn video_write(mut p: Video, mut b: Board, reg: u16, v: u8) {
             }
             else {
                 let at=pattern(b,a)
-                if at>=b.rom_size { b.chr[at]=v }
+                if at>=b.chr.len() { p.names[at-b.chr.len()]=v }
+                else if at>=b.rom_size { b.chr[at]=v }
             }
             after_data(mut p,mut b)
         }
@@ -533,8 +543,8 @@ fn object_cycle(mut p: Video, mut b: Board, latch: u16) {
         if y>line || line-y.to_u16()>=if p.control & 32 == 0 { 8 } else { 16 } { return }
     }
     let a=fetch_address(address | (if phase==0 { 8 } else { 0 }),latch)
-    if phase==6 { p.obj_low=fetch_pattern(mut b,a); return }
-    let high=fetch_pattern(mut b,a)
+    if phase==6 { p.obj_low=mapped_pattern(p,mut b,a); return }
+    let high=mapped_pattern(p,mut b,a)
     let start=if shifted { fetch_byte(p,slot.to_u64()*4+3).to_u64() } else { p.oam[(k+3) & 255].to_u64() }
     let tag:u8=16 | (style & 32) | ((style & 3)<<2) | if slot==0 && p.zero { 128 } else { 0 }
     let meta=tag | (style & 64)
@@ -844,7 +854,9 @@ fn rendering_bus(p: Video, d: u16) -> u16 {
 fn rendering_byte(p: Video, b: Board, address: u16) -> u8 {
     if address>=8192 { return name_read(p,b,address) }
     if b.id==5 && (p.dot<=256 || p.dot>320) { return mmc5_background(p,b,address) }
-    b.chr[pattern(b,address)]
+    let at=pattern(b,address)
+    if at>=b.chr.len() { return p.names[at-b.chr.len()] }
+    b.chr[at]
 }
 
 fn port_latch(p: Video, b: Board) -> u16 {

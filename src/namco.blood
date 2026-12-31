@@ -1,0 +1,103 @@
+namespace bloodnes
+
+// The CPU and the wavetable sequencer share the same 128 bytes.
+// The last register of the top voice also sets the channel count.
+struct Namco {
+    ram: Vec<u8>
+    address: u8 = 0
+    names: [u8;4] = [224,225,224,225]
+    channel: u8 = 7
+    elapsed: u8 = 0
+    level: u8 = 120  // biased so the range -120..105 fits a byte
+}
+
+fn namco_internal_save(b: Board) -> bool { b.id==19 && b.ram_bytes==0 }
+
+fn namco_layout(mut b: Board) {
+    let n=b.prg.len()/8192
+    for i in 0u64..4 {
+        let page=if i==3 { n-1 } else { (b.extra_banks[i] & 63).to_u64()%n }
+        b.code[2*i]=page*8192
+        b.code[2*i+1]=page*8192+4096
+        let name=b.n163.names[i].to_u64()
+        b.name_pages[i]=if name>=224 { (name & 1)*1024 } else { 4096+name*1024%b.chr.len() }
+    }
+    for i in 0u64..8 {
+        let bank=b.bank[i].to_u64()
+        let mask:u8=if i<4 { 64 } else { 128 }
+        // Offsets beyond the CHR chip select internal PPU RAM.
+        b.tiles[i]=if bank>=224 && b.extra_banks[1] & mask == 0 {
+            b.chr.len()+(bank & 1)*1024
+        } else { bank*1024%b.chr.len() }
+    }
+}
+
+fn namco_peek(b: Board, a: u16) -> u8 {
+    if a<0x5000 { return b.n163.ram[(b.n163.address & 127).to_u64()] }
+    if a<0x5800 { (b.timer & 255).to_u8() } else { (b.timer>>8).to_u8() }
+}
+
+fn namco_increment(mut s: Namco) {
+    if s.address>=128 && s.address<255 { s.address+=1 }
+}
+
+fn namco_write(mut b: Board, a: u16, data: u8) {
+    if a<0x4800 { return }
+    if a<0x5000 {
+        b.n163.ram[(b.n163.address & 127).to_u64()]=data
+        namco_increment(mut b.n163)
+        return
+    }
+    if a<0x6000 {
+        if a<0x5800 { b.timer=(b.timer & 0x7f00) | data.to_u16() }
+        else {
+            b.armed=data & 128 != 0
+            b.timer=(b.timer & 255) | ((data.to_u16() & 127)<<8)
+        }
+        b.irq=false
+        b.running=b.armed && b.timer<32767
+        return
+    }
+    if a<0x8000 { return }
+    let index=((a-0x8000)>>11).to_u64()
+    if index<8 { b.bank[index]=data }
+    else if index<12 { b.n163.names[index-8]=data }
+    else if index<15 { b.extra_banks[index-12]=data }
+    else {
+        // Auto-increment changes the chip address only, not the RAM key.
+        b.ram_permissions=data
+        b.n163.address=data
+        return
+    }
+    namco_layout(mut b)
+}
+
+fn namco_audio(b: Board) -> bool { b.sub!=1 && b.sub!=2 }
+
+fn namco_clocks(mut s: Namco, clocks: u16) {
+    let total=s.elapsed.to_u16()+clocks
+    s.elapsed=(total%15).to_u8()
+    for _ in 0u16..total/15 {
+        let last=7-((s.ram[127]>>4) & 7)
+        if s.channel<last { s.channel=7 }
+        let i=64+s.channel.to_u64()*8
+        let phase=s.ram[i+1].to_u32() | (s.ram[i+3].to_u32()<<8) | (s.ram[i+5].to_u32()<<16)
+        let freq=s.ram[i].to_u32() | (s.ram[i+2].to_u32()<<8) | ((s.ram[i+4].to_u32() & 3)<<16)
+        let length=256-(s.ram[i+4].to_u32() & 252)
+        let next=(phase+freq)%(length<<16)
+        s.ram[i+1]=(next & 255).to_u8()
+        s.ram[i+3]=((next>>8) & 255).to_u8()
+        s.ram[i+5]=(next>>16).to_u8()
+        let sample=((next>>16)+s.ram[i+6].to_u32()) & 255
+        let value=(s.ram[(sample>>1).to_u64()]>>((sample & 1)*4).to_u8()) & 15
+        let volume=s.ram[i+7] & 15
+        s.level=(120-8*volume)+value*volume
+        s.channel=if s.channel==last { 7 } else { s.channel-1 }
+    }
+}
+
+// Approximate board resistor gains relative to a full-scale APU pulse.
+// Submapper 0 has no resistor information. Use the 12 dB setting.
+fn namco_gain(sub: u8) -> f64 {
+    match sub { 4 => 1.0, 5 => 1.26, _ => 0.595 }
+}
