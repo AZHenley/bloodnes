@@ -16,6 +16,19 @@ static unsigned bpp=2;
 // Only retain the key and default, since this host has no settings UI.
 static struct retro_variable *defaults;
 static size_t count;
+static bool native_video;
+
+// Explicit comparison profile for the tested NES cores. Preserve all
+// other settings and only request values advertised by the core.
+static const char *video_setting(const char *key) {
+    if (!strcmp(key,"nestopia_blargg_ntsc_filter") || !strcmp(key,"fceumm_ntsc_filter"))
+        return "disabled";
+    if (!strcmp(key,"mesen_ntsc_filter")) return "Disabled";
+    if (!strncmp(key,"mesen_overscan_",15)) return "None";
+    if (!strncmp(key,"nestopia_overscan_",18) || !strncmp(key,"fceumm_overscan_",16))
+        return "0";
+    return NULL;
+}
 
 static void clear_defaults(void) {
     for (size_t i=0;i<count;i++) {
@@ -39,6 +52,18 @@ static void set_defaults(const struct retro_core_option_definition *v1,
         const char *key=v2 ? v2[i].key : v1[i].key;
         const char *value=v2 ? v2[i].default_value : v1[i].default_value;
         if (!value) value=v2 ? v2[i].values[0].value : v1[i].values[0].value;
+        const char *target=native_video ? video_setting(key) : NULL;
+        if (target) {
+            const struct retro_core_option_value *values=v2 ? v2[i].values : v1[i].values;
+            unsigned j=0;
+            while (j<RETRO_NUM_CORE_OPTION_VALUES_MAX && values[j].value &&
+                   strcmp(values[j].value,target)) ++j;
+            if (j==RETRO_NUM_CORE_OPTION_VALUES_MAX || !values[j].value) {
+                fprintf(stderr,"unsupported option %s=%s\n",key,target);
+                exit(5);
+            }
+            value=target;
+        }
         defaults[i].key=strdup(key);
         defaults[i].value=value ? strdup(value) : NULL;
         if (!defaults[i].key || (value && !defaults[i].value)) exit(4);
@@ -124,6 +149,11 @@ static int16_t input(unsigned port,unsigned device,unsigned index,unsigned id) {
 }
 
 int main(int argc,char **argv) {
+    if (argc==4 && !strcmp(argv[1],"--native-video")) {
+        native_video=true;
+        --argc;
+        ++argv;
+    }
     int coin=argc==4 && !strcmp(argv[3],"--accuracycoin");
     if ((!coin && argc!=3) || retro_api_version()!=RETRO_API_VERSION) return 1;
     FILE *rom=fopen(argv[1],"rb"), *movie=fopen(argv[2],"rb");

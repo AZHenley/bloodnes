@@ -44,7 +44,10 @@ def benchmark(args, folder):
     programs = [([args.exe.resolve(), 'bench'], env)]
     if args.reference:
         programs.append(([args.reference.resolve(strict=True), 'bench'], env))
-    programs.extend(core_hosts(args,folder))
+    for cmd,core_env in core_hosts(args,folder):
+        if args.native_video:
+            cmd.append('--native-video')
+        programs.append((cmd,core_env))
     rom = folder / 'cart.nes'
     pad = folder / 'inputs.bin'
     for game, (path, script) in enumerate(zip((args.zelda,args.mega),SCRIPTS)):
@@ -67,6 +70,8 @@ def benchmark(args, folder):
                 idx = (offset+trial)%len(programs)
                 cmd, env = programs[idx]
                 fps, report, label = run([*cmd,rom,pad],folder,env,n)
+                if args.native_video and (report['width'],report['height'])!=(256,240):
+                    raise RuntimeError(f'{label} did not produce 256x240 video')
                 if args.check_pcm and idx<2 and 'pcm_hash' not in report:
                     raise RuntimeError(f'{cmd[0]} does not report a PCM hash')
                 if trial < 0:
@@ -102,6 +107,7 @@ if __name__ == '__main__':
     parser.add_argument('mega', type=Path)
     parser.add_argument('--reference', type=Path, help='previous Bloodnes build with the bench command')
     parser.add_argument('--check-pcm', action='store_true', help='compare every sample via rolling hash across two Bloodnes builds')
+    parser.add_argument('--native-video', action='store_true', help='disable NTSC filtering and cropping on supported cores and require 256x240')
     parser.add_argument('--include', type=Path, help='directory containing libretro.h')
     parser.add_argument('--core', type=Path, action='append', default=[])
     parser.add_argument('--exe', type=Path, default=ROOT/'bin/bloodnes')
