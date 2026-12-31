@@ -554,3 +554,36 @@ test "an indexed PPUDATA store writes after its dummy read" {
     assert c.bus.video.v==0x2004 && c.bus.video.buffer==0x33
     assert c.bus.video.names[2]==0x33 && c.bus.video.names[3]==9
 }
+
+test "whole tiles match clipped, empty, overlapping and right-edge sprite pixels" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    for i in 0u64..32 { c.bus.video.colors[i]=(i+17).to_u8() }
+    c.bus.video.line=72
+    c.bus.video.pixels=0x0123456789abcdef
+    c.bus.video.scan=509
+    for x in [0u64,8u64,248u64] {
+        for mask in 8u8..32 {
+            for fine in 0u8..8 {
+                for sprite in [0u8,17u8,0x91u8,0xb1u8] {
+                    c.bus.video.mask=mask
+                    c.bus.video.fine=fine
+                    c.bus.video.dot=x.to_u16()+1
+                    for i in 0u64..8 {
+                        c.bus.video.objects[x+i]=if i==fine.to_u64() { sprite } else { 0 }
+                    }
+                    let fast=c.clone()
+                    let slow=c.clone()
+                    fast.bus.video.dot+=8
+                    draw_span(mut fast.bus.video,mut fast.bus.board,8)
+                    for _ in 0..8 { dot(mut slow.bus.video,mut slow.bus.board) }
+                    assert fast.bus.video.frame==slow.bus.video.frame
+                    assert fast.bus.video.flags==slow.bus.video.flags
+                    assert fast.bus.video.scan==slow.bus.video.scan
+                    assert fast.bus.video.v==slow.bus.video.v
+                    assert fast.bus.video.pixels==slow.bus.video.pixels
+                }
+            }
+        }
+    }
+}

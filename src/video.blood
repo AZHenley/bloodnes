@@ -667,7 +667,7 @@ fn draw_span(mut p: Video, mut b: Board, length: u16) {
         return
     }
     while p.dot<end {
-        if p.dot & 7 == 1 && p.dot+8<=end && p.dot>8 {
+        if p.dot & 7 == 1 && p.dot+8<=end {
             draw_tile(mut p,b)
             p.ticks+=8
         } else {
@@ -689,16 +689,27 @@ fn draw_tile(mut p: Video, b: Board) {
     let x=p.dot.to_u64()-1
     let base=(p.line.to_u64()<<8)+x
     let dst=p.frame.items.slice_mut(base,base+8)
-    let bits=if p.mask & 8 != 0 { p.pixels>>(32-p.fine*4) } else { 0 }
+    // Clipping applies to the entire first tile of the line. Most
+    // tiles have no visible sprites, so classify all eight at once.
+    let bg=p.mask & 8 != 0 && (x!=0 || p.mask & 2 != 0)
+    let bits=if bg { p.pixels>>(32-p.fine*4) } else { 0 }
     let mask:u8=if p.mask & 1 == 0 { 63 } else { 48 }
-    for j in 0u64..8 {
-        let index=((bits>>(28-j.to_u8()*4)) & 15).to_u8()
-        let sprite=p.objects[x+j]
-        if sprite!=0 && p.mask & 16 != 0 {
-            if index!=0 && sprite & 128 != 0 && x+j!=255 { p.flags |= 64 }
-            if index==0 || sprite & 32 == 0 { index=sprite & 31 }
+    let sprites=p.objects[x..x+8]
+    let active=p.mask & 16 != 0 && (x!=0 || p.mask & 4 != 0) &&
+        (sprites[0] | sprites[1] | sprites[2] | sprites[3] |
+         sprites[4] | sprites[5] | sprites[6] | sprites[7]) != 0
+    if active {
+        for j in 0u64..8 {
+            let index=((bits>>(28-j.to_u8()*4)) & 15).to_u8()
+            let sprite=sprites[j]
+            if sprite!=0 {
+                if index!=0 && sprite & 128 != 0 && x+j!=255 { p.flags |= 64 }
+                if index==0 || sprite & 32 == 0 { index=sprite & 31 }
+            }
+            dst[j]=p.colors[index.to_u64()] & mask
         }
-        dst[j]=p.colors[index.to_u64()] & mask
+    } else {
+        for j in 0u64..8 { dst[j]=p.colors[(bits>>(28-j.to_u8()*4)) & 15] & mask }
     }
     let v=p.v
     p.tile=name_read(p,b,v)
@@ -708,7 +719,10 @@ fn draw_tile(mut p: Video, b: Board) {
     p.pixels=(p.pixels<<32) | tile_bits(p.low,b.chr[addr+8],p.quad)
     across(mut p)
     let d=p.dot
-    if d>=65 {
+    if d>65 && p.scan>=256 && p.skip==0 {
+        // Four terminal reads only advance the primary OAM cursor.
+        p.scan=256 | ((p.scan+16) & 252)
+    } else if d>=65 {
         for i in 0u16..4 {
             p.dot=d+1+i*2
             evaluate(mut p)
