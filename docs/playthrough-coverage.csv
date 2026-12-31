@@ -4,7 +4,7 @@ game,status,routes
 1943: The Battle of Midway,unrouted,
 "3-D Battles of Worldrunner, The",review,tas3690
 720°,unrouted,
-8 Eyes,ending,legacy05
+8 Eyes,ending,legacy05 tas1158
 Abadox: The Deadly Inner War,miss,tas2194
 "Addams Family, The",unrouted,
 "Addams Family, The: Pugsley's Scavenger Hunt",ending,tas3748
@@ -66,7 +66,7 @@ Battle Chess,unrouted,
 "Battle of Olympus, The",review,tas3331
 "Battle Tank, Garry Kitchen's",unrouted,
 Battleship,ending,tas4946
-Battletoads,review,tas3124 tas4267 tas4271
+Battletoads,review,tas310 tas3124 tas4267 tas4271
 Battletoads & Double Dragon: The Ultimate Team,review,tas4323
 Beetlejuice,unrouted,
 Best of the Best: Championship Karate,unrouted,
@@ -146,7 +146,7 @@ Darkman,ending,tas4848
 Dash Galaxy in the Alien Asylum,unrouted,
 Day Dreamin' Davey,unrouted,
 Days of Thunder,unrouted,
-Deadly Towers,unrouted,
+Deadly Towers,miss,tas503
 Defender II,unrouted,
 Defender of the Crown,review,tas2432
 Defenders of Dynatron City,unrouted,
@@ -216,7 +216,7 @@ Frankenstein: The Monster Returns,unrouted,
 Freedom Force,unrouted,
 Friday the 13th,review,tas3756
 Fun House,unrouted,
-G.I. Joe,unrouted,
+G.I. Joe,miss,tas999
 G.I. Joe: The Atlantis Factor,review,tas3017
 Galaga: Demons of Death,review,tas5557
 Galaxy 5000: Racing in the 51st Century,unrouted,
@@ -245,7 +245,7 @@ Gradius,unrouted,
 Greg Norman's Golf Power,unrouted,
 Gremlins 2: The New Batch,review,tas3002
 "Guardian Legend, The",review,tas2990
-Guerrilla War,unrouted,
+Guerrilla War,miss,tas1069 tas771
 Gumshoe,unrouted,
 Gun Nac,unrouted,
 Gun.Smoke,unrouted,
@@ -283,7 +283,7 @@ Iron Tank: The Invasion of Normandy,review,tas2412
 IronSword: Wizards & Warriors II,ending,legacy10 tas4839
 Isolated Warrior,unrouted,
 Jack Nicklaus' Greatest 18 Holes of Major Championship Golf,unrouted,
-Jackal,miss,tas4133
+Jackal,miss,tas1164 tas4133
 Jackie Chan's Action Kung Fu,review,tas4632
 James Bond Jr.,unrouted,
 Jaws,ending,tas4942 tas4947
@@ -301,9 +301,9 @@ Joust,unavailable,
 Jurassic Park,review,tas2878
 Kabuki: Quantum Fighter,review,tas2921
 Karate Champ,unrouted,
-"Karate Kid, The",unrouted,
+"Karate Kid, The",miss,tas891
 Karnov,unavailable,
-Kick Master,unrouted,
+Kick Master,miss,tas1174
 Kickle Cubicle,unrouted,
 Kid Icarus,unrouted,
 Kid Klown in Night Mayor World,unrouted,
@@ -386,7 +386,7 @@ Millipede,unrouted,
 Milon's Secret Castle,unrouted,
 "Miracle Piano Teaching System, The",unavailable,
 Mission: Impossible,miss,tas3178
-Monopoly,result,legacy20 legacy21 legacy22 tas6041 tas6074
+Monopoly,result,legacy20 legacy21 legacy22 tas6041 tas6074 tas717
 Monster In My Pocket,miss,tas6018
 Monster Party,review,tas1753
 Monster Truck Rally,unrouted,
@@ -401,7 +401,7 @@ NES Open Tournament Golf,unrouted,
 NES Play Action Football,unrouted,
 NFL,unrouted,
 Nigel Mansell's World Championship Racing,unrouted,
-"Nightmare on Elm Street, A",unrouted,
+"Nightmare on Elm Street, A",ending,tas780
 Nightshade,unrouted,
 Ninja Crusaders,unrouted,
 Ninja Gaiden,review,tas4751 tas4812
@@ -420,7 +420,7 @@ P.O.W.: Prisoners of War,review,tas5498
 Pac-Man,unrouted,
 Palamedes,unrouted,
 Panic Restaurant,unrouted,
-Paperboy,unrouted,
+Paperboy,miss,tas749
 Paperboy 2,unrouted,
 Phantom Fighter,unrouted,
 Pictionary,review,tas6413
@@ -463,13 +463,13 @@ Rampart,unrouted,
 Renegade,unrouted,
 Rescue: The Embassy Mission,result,tas5027
 Ring King,unrouted,
-River City Ransom,review,tas2539 tas4344
+River City Ransom,review,tas1013 tas2539 tas4344
 RoadBlasters,unrouted,
 Robin Hood: Prince of Thieves,unrouted,
 Robo Warrior,unrouted,
 RoboCop,review,tas2846
 RoboCop 2,unavailable,
-RoboCop 3,unrouted,
+RoboCop 3,miss,tas1178
 Rock'n' Ball,unrouted,
 Rocket Ranger,review,tas4905
 "Rocketeer, The",review,tas1942
@@ -578,7 +578,7 @@ Tecmo Super Bowl,review,tas5171
 Tecmo World Wrestling,unrouted,
 Teenage Mutant Ninja Turtles,unrouted,
 Teenage Mutant Ninja Turtles II: The Arcade Game,miss,tas1716
-Teenage Mutant Ninja Turtles III: The Manhattan Project,review,tas4420
+Teenage Mutant Ninja Turtles III: The Manhattan Project,miss,tas4420 tas720
 Teenage Mutant Ninja Turtles: Tournament Fighters,review,tas5204
 Tennis,review,tas4878
 "Terminator, The",ending,tas1725
@@ -606,7 +606,7 @@ Total Recall,review,tas2476
 Totally Rad,unrouted,
 Touchdown Fever,unrouted,
 Toxic Crusaders,unrouted,
-Track & Field,unrouted,
+Track & Field,review,tas970
 Track & Field II,review,tas3251
 Treasure Master,halt,tas2635
 Trog!,unrouted,
@@ -648,8 +648,8 @@ Willow,ending,tas5147
 "Win, Lose or Draw",unrouted,
 Winter Games,unrouted,
 Wizardry: Knight of Diamonds,review,tas1421
-Wizardry: Proving Grounds of the Mad Overlord,unrouted,
-Wizards & Warriors,ending,legacy18 legacy19 tas956
+Wizardry: Proving Grounds of the Mad Overlord,miss,tas1227
+Wizards & Warriors,ending,legacy18 legacy19 tas929 tas956
 Wizards & Warriors III,review,tas2867
 Wolverine,ending,tas3207 tas3258
 World Champ,unrouted,
