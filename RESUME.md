@@ -35,8 +35,7 @@ and CATALOG.tsv. Without an override, it looks for a populated
 
 ## Latest validation scope
 
-The hardware build `3506757` passed the following replay and device tests.
-Build `4823705` added read-only DMC tracing and passed the agent tests.
+Build `6fbe528` passed the following replay, agent and device tests.
 Run them with local copies of the named standalone games.
 
 ```sh
@@ -84,7 +83,7 @@ hardware before drawing conclusions about those games.
 
 | Test | Result |
 | --- | --- |
-| Native tests | 68 passed, zero lint findings |
+| Native tests | 73 passed, zero lint findings |
 | [NES6502 vectors](https://github.com/SingleStepTests/65x02/tree/main/nes6502) | 2,560,000 passed with the default CPU model |
 | [nestest](https://github.com/christopherpow/nes-test-roms/tree/master/other) | 8,991 instruction boundaries matched |
 | Native agent | 256 pad masks, branching, restores, breakpoints, 23 mapper IDs |
@@ -207,12 +206,34 @@ between frames 1,142 and 1,190. Mega Man video matched on all 1,500 frames.
 CPU cycles, PC, RAM checksums and halt state matched for every frame of
 both scripts. Confirm the Zelda split against hardware.
 
+### CPU bus, video and audio performance checks
+
+Build `6fbe528` advances the audio dividers in groups between sequencer,
+DMC and output events. The boundary clock still runs through `audio_tick`.
+Register accesses, sample transfers and frame completion flush pending
+clocks. Single instruction stepping retains the original per-cycle path.
+The scheduler needs no new save fields. Native tests compare every span
+length from 1 through 427 on both CPU parities and check exact PCM, IRQ,
+DMA and serialized audio state over 180,000 operations in each audio mode.
+
+The CPU bus keeps ordinary reads separate from DMA. Video rendering
+handles the clipped left edge as a whole tile and skips sprite priority
+work on empty tiles. Sprite fetch groups can skip unobserved address
+phases on boards without A12 IRQs. The tests compare 2,304 tile cases
+and 1,500 sprite fetch groups with individual video dots.
+
+With `86c4b56` as the reference, serialized states and replay results
+matched across all 706 cartridges and 20 mappers. All 706 smoke reports
+and 376 additional diagnostic reports matched their prior baselines.
+All 11,863 recorded checkpoints over 439,295 frames matched, including
+the previous halt. Its cartridge program checksum differs from the
+published dump. Keep it in the results pending verification.
+
 ### Earlier batch rendering validation
 
 The frame runner postpones visible pixels until a CPU access or a scanline
 boundary requires them. Whole tiles with stable mapping use one fetch
-sequence per eight pixels. Partial tiles and left clipping use individual
-dots. MMC3 A12 transitions still run at their original interrupt polling
+sequence per eight pixels. Partial tiles use individual dots. MMC3 A12 transitions still run at their original interrupt polling
 phase. Instruction stepping and MMC2, MMC4 and MMC5 use the original
 visible-dot path. No pending pixels survive a frame call.
 
@@ -240,19 +261,23 @@ Apple M5 Max, seven alternating timed trials per build and script after
 warm-up. Each run includes process startup, ZIP loading, 1,500 scripted
 frames and one PNG write. Headless mode clocks the APU with no PCM output.
 
-| Script | 648fb09 median fps | 4823705 median fps | Change |
+| Script | a4e9581 median fps | 6fbe528 median fps | Change |
 | --- | ---: | ---: | ---: |
-| Zelda | 2,564.9 | 2,543.5 | −0.8% |
-| Mega Man | 2,392.1 | 2,370.6 | −0.9% |
+| Zelda | 2,534.3 | 3,730.7 | +47.2% |
+| Mega Man | 2,358.8 | 3,611.6 | +53.1% |
 
 Both scripts produced identical final video and RAM checksums, CPU cycles
-and PCs on both builds. The small speed changes fall within run-to-run variation.
-With the old startup palette, the video and audio benchmark reports
-also matched `648fb09` on both scripts over four trials.
+and PCs on both builds. A separate `--check-pcm` run against `86c4b56`
+matched the video and signed audio checksums over 1,197,962 samples per
+script. The timing runs omit this optional audio checksum.
+
+```sh
+python3 tests/compare.py "$ZELDA" "$MEGAMAN" --reference "$PCM_REFERENCE" --check-pcm --trials 2
+```
 
 ### Headless video and audio benchmark
 
-`tests/compare.py` ran six rotating trials on the same Mac, with a
+`tests/compare.py` ran five rotating trials on the same Mac, with a
 120-frame warmup followed by 1,500-frame scripts. Each process loaded
 the same unpacked cartridge and controller sequence, generated 256×240
 video and PCM, and exited. Bloodnes generates mono samples. The Libretro
@@ -263,11 +288,14 @@ neutral input. See the README for the command.
 
 | Build | Zelda median fps | Mega Man median fps |
 | --- | ---: | ---: |
-| Bloodnes 4823705 | 2,498.2 | 2,312.0 |
-| Mesen 0.9.9 Libretro | 1,383.3 | 1,090.5 |
-| Nestopia 2.0.0 f7f5868 Libretro | 5,176.0 | 4,672.5 |
-| FCEUmm SVN dac51b8 Libretro | 18,149.7 | 20,998.1 |
+| Bloodnes 6fbe528 | 3,422.5 | 3,326.1 |
+| Bloodnes a4e9581 | 2,412.1 | 2,283.3 |
+| Mesen 0.9.9 Libretro | 1,332.8 | 1,089.2 |
+| Nestopia 2.0.0 f7f5868 Libretro | 5,057.5 | 4,637.8 |
+| FCEUmm SVN dac51b8 Libretro | 17,560.0 | 20,577.1 |
 
+Bloodnes improved by 41.9% on Zelda and 45.7% on Mega Man.
+Both builds returned the same benchmark reports for each script.
 The comparison used native arm64 cores from the
 [Libretro build server](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/).
 Mesen 2 was outside this test. Default core settings, startup states,
@@ -287,10 +315,8 @@ establish an overall speed or accuracy ranking.
    split mode, RAM size selection and expansion audio. Check
    [RAMBO-1](https://www.nesdev.org/wiki/RAMBO-1) IRQ latency against
    hardware. The current timer is an approximation.
-4. Profile the APU dividers inside `finish`. In four-second samples
-   of repeated Zelda and Mega Man scripts, `finish` accounted for roughly
-   26% and 27% of samples after batching. That includes CPU cycle,
-   controller and mapper work as well as audio. Verify exact PCM and
-   DMC timing before changing how frequently the APU runs. Use --exact on
-   private smoke tests for speed-only changes. Check renderer and audio
-   output on a real desktop before making broader compatibility claims.
+4. Profile the new release again on both MMC3 and simpler boards.
+   The non-MMC3 sprite fetch shortcut leaves the timing-sensitive A12
+   path unchanged. Keep the per-dot and per-clock comparisons, check PCM
+   with `--check-pcm` and run the cartridge suite with `--exact` for
+   speed changes. Verify sound and video on a real desktop.

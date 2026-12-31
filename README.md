@@ -297,7 +297,10 @@ controller bytes, produces desktop RGB and 48 kHz PCM without opening a
 window, and reports a sampled video checksum and audio frame count.
 Compare two release builds with the same `bench` command. This checks
 for matching benchmark reports, including the sampled image hash and
-audio sample count. It does not compare individual PCM values.
+audio sample count. For audio regressions, add `--check-pcm` when
+comparing two Bloodnes builds from `86c4b56` onward. This also compares
+a rolling checksum of every signed sample, in playback order. Leave it
+off for timing runs and comparisons with external cores.
 
 ```sh
 python3 tests/compare.py "$ZELDA" "$MEGAMAN" --reference "$OLD_BINARY" --trials 6
