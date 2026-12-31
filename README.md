@@ -8,7 +8,8 @@
   <a href="#build-and-play">Play</a> ·
   <a href="#try-three-moves-from-one-frame">Try the agent demo</a> ·
   <a href="docs/agents.md#connect-an-mcp-client">Connect via MCP</a> ·
-  <a href="docs/compatibility.md">Compatibility</a> ·
+  <a href="#speed-and-compatibility">Head-to-head</a> ·
+  <a href="docs/compatibility.md">Game coverage</a> ·
   <a href="docs/README.md">All guides</a>
 </p>
 
@@ -20,6 +21,22 @@ the one that lands.
 Bloodnes implements the CPU, graphics, audio and cartridge hardware from
 scratch in Blood. A [small C layer](host/desktop.c) connects the desktop
 player to SDL3.
+
+## Speed and compatibility
+
+Bloodnes was the only emulator in this run to pass **all 191 hardware and
+cartridge checks**. Across four games, it delivered **5× the FPS of Mesen 2**
+and **17% more FPS than Nestopia**.
+
+| Emulator | Headless FPS | [AccuracyCoin](docs/testing.md#accuracy-checks) | [Cartridge memory](RESUME.md#holy-mapperel) | [Konami chips](RESUME.md#vrc2-and-vrc4) |
+| --- | ---: | ---: | ---: | ---: |
+| **Bloodnes** | 4,738 | **147/147** | **35/35** | **9/9** |
+| Nestopia | 4,041 | **147/147** | 26/35 | 1/9 |
+| Mesen 2 | 941 | 143/147 | **35/35** | **9/9** |
+| FCEUmm | **17,797** | Incomplete | 21/35 | **9/9** |
+
+FPS is the geometric mean of four game medians on an Apple M5 Max.<br>
+[Builds and test method](docs/testing.md#readme-comparison) · [Raw timings](docs/head-to-head.csv) · [Game replay coverage](docs/compatibility.md)
 
 ## Build and play
 

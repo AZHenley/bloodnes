@@ -99,6 +99,37 @@ expected because the scripts exercise only part of the emulator.
 Benchmark on separate games to check generalization. Run `./dev build`
 to return to the ordinary release.
 
+## README comparison
+
+The [head-to-head table](../README.md#speed-and-compatibility) uses the standard
+Bloodnes release at `995ae4a` (Blood 0.0.25) and three Libretro cores on an
+Apple M5 Max. The [individual trials](head-to-head.csv) include the core
+versions and all four timed runs per game. Each emulator ran first once,
+after a separate 120-frame warmup. The table takes the geometric mean of
+the four game medians. Timing includes startup, 256×240 video and audio.
+Audio settings and game progress can differ between cores.
+
+Set the four game paths in order to The Legend of Zelda, Mega Man,
+Super Mario Bros. 3 and Mega Man III. See the [host setup](#headless-performance-comparison)
+for the core paths and header directory.
+
+```sh
+./dev build
+set -- --include "$HEADERS" --core "$MESEN2" --core "$NESTOPIA" --core "$FCEUMM"
+python3 tests/compare.py "$ZELDA" "$MEGAMAN" --pair "$SMB3" "$MEGAMAN3" \
+  --native-video --frames 1500 --trials 4 "$@"
+python3 tests/coin_compare.py "$@"
+python3 tests/mapperel.py --dir "$HOLY_MAPPEREL" "$@"
+python3 tests/vrc.py --dir "$VRC_TESTS" "$@"
+```
+
+The three suites check [hardware behavior](#accuracy-checks),
+[cartridge detection and memory](../RESUME.md#holy-mapperel) and
+[Konami VRC2/VRC4 wiring and interrupts](../RESUME.md#vrc2-and-vrc4).
+FCEUmm's AccuracyCoin run still had 66 unresolved checks after 16,200
+frames, with 75 passes and six failures. We mark that run incomplete.
+The [licensed catalog](compatibility.md) tracks actual game replay coverage separately.
+
 ## Headless performance comparison
 
 See the [performance experiments](performance.md) for the 12-game
