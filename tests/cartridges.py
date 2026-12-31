@@ -63,6 +63,7 @@ if __name__=='__main__':
     parser.add_argument('--compare',type=Path)
     parser.add_argument('--differences',type=Path,help='write changed fields as before/after pairs by cartridge hash')
     parser.add_argument('--exact',action='store_true',help='fail if any recorded results differ')
+    parser.add_argument('--require-all',action='store_true',help='fail on any halt or rejected cartridge, even without a baseline')
     args=parser.parse_args()
     if not 1<=args.frames<=3598: parser.error('frames must be 1 to 3598')
     files=sorted(f for f in args.folder.rglob('*') if f.suffix.lower() in {'.nes','.zip'} and f.is_file())
@@ -76,7 +77,7 @@ if __name__=='__main__':
     print(len(files),'files,',len(results),'unique',dict(Counter(r['status'] for r in results.values())))
     print('RAN means completed the frame budget only. Halts by mapper',
           dict(Counter(r['mapper'] for r in results.values() if r['status']=='HALT')))
-    bad=any(r['status']=='ERROR' for r in results.values())
+    bad=any(r['status']=='ERROR' or (args.require_all and r['status']!='RAN') for r in results.values())
     if old:
         differences,regression=compare(old['results'],results)
         bad |= regression or (args.exact and bool(differences))

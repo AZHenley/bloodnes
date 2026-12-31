@@ -86,6 +86,33 @@ Replaying on the older `98a2b16` build produced two timing differences
 associated with cancelled DMC reads and delayed reloads. Verify against
 hardware before drawing conclusions about those games.
 
+## Mapper 4 compatibility
+
+The 3,602-frame library check exposed a CPU halt in StarTropics at
+frame 1,705. Its legacy iNES header selected MMC3. Both US cartridge
+payloads match documented MMC6B boards
+([StarTropics](https://nesdir.github.io/889129CB_USA.html) and
+[Zoda's Revenge](https://nesdir.github.io/D054FFB0_USA.html)).
+For these exact PRG+CHR CRCs the loader now selects submapper 1 on
+legacy headers. Explicit NES 2.0 metadata takes precedence. Previous
+MMC3 checkpoints for these payloads are rejected because RAM mapping
+changed. No game file is rewritten.
+
+```sh
+python3 tests/hkrom.py "$STARTROPICS" "$ZODAS_REVENGE"
+python3 tests/cartridges.py "$GAMES" --frames 1800 --start --require-all
+```
+
+The two legacy inputs now match explicit MMC6 controls through 3,602
+frames, including the complete serialized payload. The controls change
+only the headers in temporary copies. The pre-fix executable failed the
+strict check for StarTropics. All 706 local games now ran to frame 3,602,
+with neutral input except for Start on frames 1,801 and 1,802. Only the
+two identified boards changed in both this run and the original 482-frame
+check. Of 793 bot recordings, 791 matched the previous results. Both
+changed HKROM recordings repeated exactly after updating their expected
+states. These runs check execution and repeatability, not completion.
+
 ## Reviewed game endings
 
 Run `python3 tests/endings.py "$GAMES" --fetch` after building. All 14
@@ -120,7 +147,7 @@ No cartridge or screenshot is included.
 
 | Test | Result |
 | --- | --- |
-| Native tests | 83 passed, zero lint findings |
+| Native tests | 84 passed, zero lint findings |
 | [NES6502 vectors](https://github.com/SingleStepTests/65x02/tree/main/nes6502) | 2,560,000 passed with EE, 4,422 disagreements with FF |
 | [nestest](https://github.com/christopherpow/nes-test-roms/tree/master/other) | 8,991 instruction boundaries matched |
 | Native agent | 256 pad masks, branching, restores, breakpoints, 27 mapper IDs |

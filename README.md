@@ -133,6 +133,9 @@ Board support varies. [Jaleco 87 and 101](https://www.nesdev.org/wiki/INES_Mappe
 of bank selection and the $6000–$7FFF register window.
 [Mapper 47](https://www.nesdev.org/wiki/INES_Mapper_047) uses a paired
 outer bank and MMC3 write protection. It has synthetic test coverage.
+For legacy mapper 4 headers, the two known US HKROM payloads select
+MMC6 by combined PRG and CHR checksum. Explicit NES 2.0 submappers take
+precedence. Old MMC3 snapshots of these two games are incompatible.
 MMC5 has bank switching, ExRAM, fill mode, extended attributes, a
 multiplier and approximate scanline IRQs. Split screen, expansion audio,
 PAL timing and most specialty controllers are still missing.
@@ -328,12 +331,15 @@ commands use two video checkpoints and record final RAM and PC. Each
 report uses SHA-256 keys so it can stay independent of local filenames.
 
 ```sh
+python3 tests/cartridges.py "$GAMES" --frames 1800 --start --require-all
 python3 tests/cartridges.py "$GAMES" --frames 240 --start --output .cache/before.json
 python3 tests/cartridges.py "$GAMES" --frames 240 --start --compare .cache/before.json \
   --output .cache/after.json --differences .cache/changes.json
 ```
 
-The changes file contains only differing fields, each with a pair of
+The longer run requires every cartridge to reach frame 3,602. This catches
+late startup halts even without a baseline. The changes file for the
+shorter comparison contains only differing fields, each with a pair of
 old and new values. The video values are lists of image checksums in
 checkpoint order. An empty object means all reports matched. The default
 comparison fails on lost runs, missing files and execution errors.

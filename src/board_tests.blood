@@ -157,6 +157,15 @@ test "TQROM preserves pattern RAM while ROM is selected" {
     assert fetch_pattern(mut b,0)==77
 }
 
+test "legacy mapper 4 with HKROM sizes alone still selects MMC3" {
+    assert hkrom_payload(0x889129cb) && hkrom_payload(0xd054ffb0)
+    let raw=zeros(16+524288)
+    raw[0]=78; raw[1]=69; raw[2]=83; raw[3]=26
+    raw[4]=16; raw[5]=32; raw[6]=66
+    let b=cartridge(raw) ?? return assert false
+    assert b.mmc3 && !mmc6(b) && b.fingerprint==std.hash.crc32(raw)
+}
+
 test "MMC6 RAM mirrors two independently protected halves and resets permissions" {
     let raw=board_fixture(4)
     raw[7]=8
