@@ -20,6 +20,22 @@ static bool editing;
 static unsigned frozen;
 static bool info, pal;
 static uint32_t mapper;
+static char notice[32];
+static uint64_t notice_until;
+
+static void notify_player(const char *message) {
+    SDL_strlcpy(notice,message,sizeof notice);
+    notice_until=SDL_GetTicks()+1800;
+}
+
+void bn_slot(uint32_t number,uint32_t status) {
+    static const char *messages[]={"selected","saved","save failed","loaded",
+                                    "saved, no preview","empty or invalid"};
+    char text[32];
+    SDL_snprintf(text,sizeof text,"Slot %u %s",number,messages[status]);
+    fprintf(stderr,"%s\n",text);
+    notify_player(text);
+}
 
 static struct {
     uint64_t start, last_frame, last_tick;
@@ -148,6 +164,8 @@ uint32_t bn_poll(void) {
         case SDL_SCANCODE_C: return 1u<<22;
         case SDL_SCANCODE_SPACE: keys |= 1u<<16; break;
         case SDL_SCANCODE_PERIOD: keys |= 1u<<17; break;
+        case SDL_SCANCODE_LEFTBRACKET: keys |= 1u<<23; break;
+        case SDL_SCANCODE_RIGHTBRACKET: keys |= 1u<<24; break;
         case SDL_SCANCODE_F5: keys |= 1u<<18; break;
         case SDL_SCANCODE_F6:
             paddle=mat=false;
@@ -388,6 +406,14 @@ void bn_show(const uint8_t *pixels,const uint8_t *tint,size_t n,const uint32_t *
     SDL_RenderTexture(renderer,texture,NULL,&picture);
     if (race) draw_pads(pads);
     if (info) draw_info(mode,period,pads,frame,history);
+    if (!race && notice_until && SDL_GetTicks()<notice_until) {
+        SDL_FRect toast={5,219,12+8*strlen(notice),16};
+        ink(0x151721);
+        SDL_RenderFillRect(renderer,&toast);
+        ink(0x56e6bf);
+        SDL_RenderDebugText(renderer,11,223,notice);
+        ink(0);
+    }
     uint64_t submit=timing ? SDL_GetTicksNS() : 0;
     bool presented=SDL_RenderPresent(renderer);
     if (timing) {

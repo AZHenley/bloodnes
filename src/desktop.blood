@@ -8,11 +8,22 @@ extern service Desktop {
     fn show(@ptr pix: [u8], tint: [u8], @ptr rgb: [u32], sound: [i16], mode: i32, period: u32, pads: u32, frame_no: u64, history_size: u32) = "bn_show"
     fn accessory() -> u32 = "bn_accessory"
     fn flush() = "bn_flush"
+    fn slot(number: u32, status: u32) = "bn_slot"
     fn close() = "bn_close"
+}
+
+fn slot_path(rom: str, slot: u32) -> str {
+    if slot==0 { return "${rom}.state" }
+    "${rom}.${slot}.state"
 }
 
 fn save_file(c: Console, path: str) -> bool needs { std.sys.Fs } {
     let _=std.sys.Fs.write_atomic(path,freeze(c)) ?? return false
+    true
+}
+
+fn save_preview(c: Console, path: str) -> bool needs { std.sys.Fs } {
+    let _=std.sys.Fs.write_atomic("${path}.png",display_capture(c.bus.video)) ?? return false
     true
 }
 
@@ -84,17 +95,26 @@ fn edit_memory(mut search: Cheats, mut ram: Vec<u8>) -> bool needs { Desktop } {
     true
 }
 
-fn play(move c: Console, path: str, limit: u64, race: bool) needs { Desktop, std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError } {
+fn play(move c: Console, path: str, limit: u64, race: bool) needs { Desktop, std.sys.Fs, std.sys.Stdio, std.sys.Process, std.sys.Env } fails { std.sys.IoError } {
     let sav="${path}.sav"
     let persist=c.bus.board.battery && limit==0
     if persist && (std.sys.Fs.exists(sav) ?? false) {
         let stored=std.sys.Fs.read(sav)?
         if !load_battery(mut c.bus.board,stored) { return fatal("invalid save file length") }
     }
+    let slot=0u32
+    if !race && limit==0 {
+        let requested=std.num.parse_u64(std.os.env("BLOODNES_SLOT") ?? "0") ?? 10
+        if requested>9 { return fatal("Expected a save slot from 0 to 9") }
+        slot=requested.to_u32()
+        if (std.os.env("BLOODNES_RESUME") ?? "0")=="1" && !load_file(mut c,slot_path(path,slot)) {
+            return fatal("Missing or incompatible save state")
+        }
+    }
     let opened=Desktop.open(if race { 1i32 } else { 0i32 },if c.bus.board.pal { 1i32 } else { 0i32 },c.bus.board.id.to_u32())
     if opened==0 { return fatal("SDL initialization failed") }
     defer Desktop.close()
-    let checkpoint="${path}.state"
+    if slot!=0 { Desktop.slot(slot,0) }
     let past=history(if race { 0 } else { 600 })
     let search=cheats()
     let pacer=FramePacer {}
@@ -109,15 +129,22 @@ fn play(move c: Console, path: str, limit: u64, race: bool) needs { Desktop, std
             continue
         }
         if keys & 65536 != 0 { paused = !paused }
+        if limit==0 && keys & 0x01800000 != 0 {
+            slot=(slot+(if keys & 0x00800000 != 0 { 9u32 } else { 1u32 }))%10
+            Desktop.slot(slot,0)
+        }
         if limit==0 && keys & 262144 != 0 {
-            if save_file(c,checkpoint) { std.sys.Stdio.eprintln("State saved") }
-            else { std.sys.Stdio.eprintln("Could not save state") }
+            let checkpoint=slot_path(path,slot)
+            if save_file(c,checkpoint) {
+                if save_preview(c,checkpoint) { Desktop.slot(slot,1) }
+                else { Desktop.slot(slot,4) }
+            } else { Desktop.slot(slot,2) }
         }
         let loaded=false
         if limit==0 && keys & 524288 != 0 {
-            loaded=load_file(mut c,checkpoint)
-            if loaded { forget(mut past); Desktop.flush(); std.sys.Stdio.eprintln("State loaded") }
-            else { std.sys.Stdio.eprintln("Missing, invalid or incompatible state") }
+            loaded=load_file(mut c,slot_path(path,slot))
+            if loaded { forget(mut past); Desktop.flush(); Desktop.slot(slot,3) }
+            else { Desktop.slot(slot,5) }
         }
         let back=keys & 2097152 != 0
         let fast=keys & 1048576 != 0 && !paused && !back

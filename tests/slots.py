@@ -1,0 +1,61 @@
+"""Exercise save slots on a generated cartridge with a temporary SDL player."""
+import os
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+
+from player_fixture import build
+from protocol import probe
+
+
+def automate(folder):
+    host = folder/'host/desktop.c'
+    host.rename(folder/'host/player.c')
+    host.write_text(r"""
+#define bn_poll real_poll
+#include "player.c"
+#undef bn_poll
+uint32_t bn_poll(void) {
+    static int step;
+    static const SDL_Scancode keys[]={
+        SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_F5, SDL_SCANCODE_RIGHTBRACKET,
+        SDL_SCANCODE_F5, SDL_SCANCODE_LEFTBRACKET, SDL_SCANCODE_F8, SDL_SCANCODE_ESCAPE
+    };
+    SDL_Event e={0};
+    e.type=SDL_EVENT_KEY_DOWN;
+    e.key.scancode=getenv("RESUME_TEST") ? SDL_SCANCODE_ESCAPE : keys[step++];
+    if (!SDL_PushEvent(&e)) exit(7);
+    return real_poll();
+}
+""")
+
+
+def test():
+    with TemporaryDirectory() as td:
+        folder=Path(td)
+        rom=folder/'slot probe.nes'
+        rom.write_bytes(probe())
+        exe=build(folder,automate)
+        env=dict(os.environ,SDL_VIDEO_DRIVER='dummy',SDL_AUDIO_DRIVER='dummy',SDL_RENDER_DRIVER='software',
+                 BLOODNES_SLOT='0',BLOODNES_RESUME='0')
+        def run():
+            return subprocess.run([exe,'play',rom],env=env,capture_output=True,timeout=10)
+        result=run()
+        assert result.returncode==0 and b'Slot 0 loaded' in result.stderr, result.stderr
+        zero=Path(str(rom)+'.state')
+        one=Path(str(rom)+'.1.state')
+        assert zero.read_bytes()!=one.read_bytes()
+        for save in (zero,one):
+            assert Path(str(save)+'.png').read_bytes().startswith(b'\x89PNG')
+        env.update(RESUME_TEST='1',BLOODNES_RESUME='1',BLOODNES_SLOT='1')
+        assert run().returncode==0
+        one.write_bytes(b'invalid')
+        assert run().returncode!=0
+        for number in ['2','10','bad']:
+            env['BLOODNES_SLOT']=number
+            assert run().returncode!=0
+        print('PASS legacy and numbered slots, previews, resume and invalid state rejection')
+
+
+if __name__=='__main__':
+    test()
