@@ -1,0 +1,41 @@
+namespace bloodnes
+
+// Action 53 selects the supervisor registers with bit 7. D4 of either
+// user register can change nametable pages only in single-screen modes.
+fn action53_write(mut b: Board, a: u16, data: u8) {
+    if a & 0xf000 == 0x5000 { b.select=data & 0x81; return }
+    if a<0x8000 { return }
+    match b.select {
+        0 | 1 => {
+            b.bank[b.select.to_u64()]=data
+            if b.control & 2 == 0 { b.control=(b.control & 62) | ((data>>4) & 1) }
+        }
+        128 => { b.control=data & 63 }
+        129 => { b.bank[2]=data }
+        _ => return
+    }
+    action53_layout(mut b)
+}
+
+fn action53_layout(mut b: Board) {
+    b.mirror=match b.control & 3 { 0 => 2, 1 => 3, 2 => 1, _ => 0 }
+    let mode=(b.control>>2) & 3
+    let outer=b.bank[2].to_u64()<<1
+    let inner=b.bank[1].to_u64() & 15
+    let mask=(2u64<<((b.control>>4) & 3))-1
+    let fixed=outer
+    let bank=(outer & ~mask) | (inner & mask)
+    // In 16 KiB modes, the fixed half always sees every outer-bank bit.
+    if mode<2 {
+        fixed=(outer & ~mask) | ((inner<<1) & mask)
+        bank=fixed
+    }
+    let low=if mode==3 { bank } else { fixed }
+    let high=if mode==2 { bank } else { fixed | 1 }
+    let chr=(b.bank[0] & 3).to_u64()*8192
+    for i in 0u64..8 {
+        let page=if i<4 { low } else { high }
+        b.code[i]=(page*16384+(i & 3)*4096)%b.prg.len()
+        b.tiles[i]=(chr+i*1024)%b.chr.len()
+    }
+}

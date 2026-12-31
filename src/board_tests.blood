@@ -314,3 +314,82 @@ test "low bank registers drive each PRG and CHR line without aliasing RAM" {
         }
     }
 }
+
+test "Action 53 applies inner bits only to switchable windows for all modes" {
+    let raw=zeros(16+524288)
+    raw[0]=78; raw[1]=69; raw[2]=83; raw[3]=26
+    raw[4]=32; raw[6]=192; raw[7]=24; raw[11]=7
+    for i in 0u64..32 { raw[16+i*16384]=i.to_u8() }
+    let b=cartridge(raw) ?? return assert false
+    assert program(b,0xc000)==31 && b.chr.len()==8192
+    for outer in 0u8..16 {
+        switch_bank(mut b,0x5fff,129,1)
+        switch_bank(mut b,0xffff,outer,2)
+        for mode in 0u8..16 {
+            switch_bank(mut b,0x5000,128,3)
+            switch_bank(mut b,0x8000,(mode<<2) | 2,4)
+            switch_bank(mut b,0x5000,1,5)
+            for inner in 0u8..16 {
+                switch_bank(mut b,0x8000,inner,6)
+                let size=2u8<<(mode>>2)
+                let base=(outer*2)/size*size
+                let selected=base+inner%size
+                let pair=base+(inner*2)%size
+                let lo=match mode & 3 { 2 => outer*2, 3 => selected, _ => pair }
+                let hi=match mode & 3 { 2 => selected, 3 => outer*2+1, _ => pair+1 }
+                assert program(b,0x8000)==lo && program(b,0xc000)==hi
+            }
+        }
+    }
+}
+
+test "Action 53 CHR RAM and mirroring survive supervisor and user writes" {
+    let b=cartridge(board_fixture(28)) ?? return assert false
+    let c=power(move b)
+    assert c.bus.board.chr.len()==32768
+    wr(mut c.bus,0x5000,128)
+    wr(mut c.bus,0x8000,0)
+    wr(mut c.bus,0x5000,0)
+    for i in 0u8..4 {
+        wr(mut c.bus,0x8000,16+i)
+        assert c.bus.board.mirror==3
+        c.bus.video.v=0
+        video_write(mut c.bus.video,mut c.bus.board,7,10+i)
+    }
+    let state=freeze(c)
+    wr(mut c.bus,0x5000,128)
+    wr(mut c.bus,0x8000,3)
+    wr(mut c.bus,0x5000,0)
+    for i in 0u8..4 {
+        wr(mut c.bus,0x8000,i)
+        assert c.bus.board.mirror==0 && fetch_pattern(mut c.bus.board,0)==10+i
+    }
+    assert thaw(mut c,state)
+    assert c.bus.board.mirror==3 && fetch_pattern(mut c.bus.board,0)==13
+}
+
+test "mapper 78 submappers share bus conflicts and differ in mirroring" {
+    let raw=board_fixture(78)
+    raw[5]=4
+    raw[7] |= 8
+    for _ in 0..32768 { raw.push(0) }
+    raw[16]=0x2b
+    for sub in [1u8,3u8] {
+        raw[8]=sub<<4
+        let b=cartridge(raw) ?? return assert false
+        switch_bank(mut b,0x8000,0xff,1)
+        assert b.select==0x2b && program(b,0xa000)==7 && pattern(b,0)==16384
+        assert b.mirror==(if sub==1 { 3 } else { 1 })
+        switch_bank(mut b,0xffff,0,2)
+        assert b.mirror==(if sub==1 { 2 } else { 0 })
+    }
+}
+
+test "inverted UNROM fixes the low half and honors bus conflicts" {
+    let raw=board_fixture(180)
+    raw[17]=2
+    let b=cartridge(raw) ?? return assert false
+    switch_bank(mut b,0x8001,7,1)
+    assert program(b,0x8000)==0 && program(b,0xc000)==4
+    assert work_read(b,0x6000,33)==33
+}
