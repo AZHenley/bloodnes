@@ -23,15 +23,26 @@ def moves(steps):
         raise ValueError('Expected a list of steps')
     report = []
     for step in steps:
-        if not isinstance(step, dict) or set(step) - {'frames','p1','p2','p3','p4','zapper','mat'}:
-            raise ValueError('Expected frames, pad inputs and optional zapper or mat')
+        if not isinstance(step, dict) or set(step) - {'frames','p1','p2','p3','p4','zapper','mat','paddle'}:
+            raise ValueError('Expected frames, pad inputs and optional port-two device')
         row = [step['frames'],mask(step.get('p1','')),mask(step.get('p2',''))]
         gun = step.get('zapper')
         mat = step.get('mat')
+        paddle = step.get('paddle')
         if step.get('p3') is not None or step.get('p4') is not None:
-            if mat is not None or gun is not None:
+            if mat is not None or gun is not None or paddle is not None:
                 raise ValueError('Four Score occupies both controller ports')
             row.extend([mask(step.get('p3')),mask(step.get('p4'))])
+        elif paddle is not None:
+            if mat is not None or gun is not None or row[2]:
+                raise ValueError('Use only one device on port two')
+            if not isinstance(paddle,dict) or set(paddle)-{'position','fire'}:
+                raise ValueError('Paddle takes position and optional fire')
+            position=paddle.get('position')
+            fire=paddle.get('fire',False)
+            if type(position) is not int or not 0<=position<=160 or type(fire) is not bool:
+                raise ValueError('Expected position from 0 to 160 and a boolean fire button')
+            row[2:]=['paddle',position,int(fire)]
         elif mat is not None:
             if gun is not None or row[2] or not isinstance(mat, list):
                 raise ValueError('Use only one device on port two')

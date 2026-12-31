@@ -23,6 +23,7 @@ struct Bus {
     polling: bool = false
     strobe: bool = false
     accessory: u32 = 0
+    paddle: Paddle = Paddle {}
     mat_shift: u16 = 0
     // Second controller byte and Four Score signature behind each pad.
     tails: [u16;2] = [0,0]
@@ -62,6 +63,9 @@ fn finish(mut b: Bus) {
                 b.tails=[0x0800 | (b.accessory & 255).to_u16(),0x0400 | ((b.accessory>>8) & 255).to_u16()]
             }
             if b.accessory & MAT_ATTACHED != 0 { b.mat_shift=mat_latch(b.accessory) }
+        }
+        if b.accessory & PADDLE_ATTACHED != 0 {
+            paddle_edge(mut b.paddle,b.cycles,b.strobe,b.accessory)
         }
         b.polling = b.strobe
     }
@@ -400,6 +404,7 @@ fn read_port(mut b: Bus, a: u16) -> u8 {
         if a==0x4017 && b.accessory!=0 && b.accessory & FOUR_SCORE == 0 {
             sync_video(mut b)
             let reading=if b.accessory & MAT_ATTACHED != 0 { mat_read(mut b) }
+                else if b.accessory & PADDLE_ATTACHED != 0 { paddle_read(mut b) }
                 else { zapper_read(b.video,b.accessory) }
             b.latch=(b.latch & 224) | reading
             return b.latch

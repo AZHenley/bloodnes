@@ -116,6 +116,9 @@ uses an approximate brightness and decay model tied to the CRT beam.
 F7 toggles a port-two [Power Pad](https://www.nesdev.org/wiki/Power_Pad).
 Keyboard rows `1234`, `QWER` and `ASDF` map to side B sensors 1–12.
 Side A reverses each row. Press the active device key again for a gamepad.
+F9 toggles a port-two [Vaus paddle](https://www.nesdev.org/wiki/Arkanoid_controller).
+Move the mouse horizontally and left-click to launch. The desktop maps the
+window to the 145 positions available with the normal bat in US Arkanoid.
 F5 atomically replaces the previous state. F8 checks the format, cartridge,
 CPU model and checksum before loading. Use trusted local states. Desktop play
 writes battery RAM to `<rom-path>.sav` on exit. Headless commands
@@ -270,6 +273,14 @@ Omit accessory and extra player fields for two standard controllers.
 Run `python3 tests/lightgun.py "$DUCK_HUNT"` with a standalone US
 cartridge to exercise Game A using sprite positions and off-screen controls.
 
+For a Vaus paddle, supply `{"frames": 4, "paddle": {"position": 72, "fire": true}}`
+in Python or MCP. The native form is `[frames, pad1, "paddle", position, fire]`
+with fire 0 or 1. The emulator exposes 0–160 knob steps. Use 0–144 for the
+normal bat. The extra travel models the raw wraparound range, including an
+all-ones byte at 157 that can be mistaken for a disconnected device. The
+conversion timer is approximate and samples the knob at the strobe.
+Run `python3 tests/paddle.py "$ARKANOID"` with the standalone US cartridge.
+
 For the [Four Score](https://www.nesdev.org/wiki/Four_Score), include
 `p3` or `p4` on every connected step. For example,
 `{"frames": 10, "p3": "A", "p4": "Left+B"}` presses buttons on both
@@ -386,7 +397,7 @@ python3 tests/explore.py "$GAMES" --replay .cache/movies.jsonl --exe bin/bloodne
 ```
 
 Pass one ZIP, one NES file or a directory. Choose `--device pad` (default),
-`two-pads`, `four-score`, `zapper` or `mat` during exploration. The Zapper policy samples
+`two-pads`, `four-score`, `paddle`, `zapper` or `mat` during exploration. The Zapper policy samples
 a sprite, center screen and random aim. The mat policy tries holds and
 alternating footsteps. Use `--start-taps 2` to stop sending Start after
 two attempts, which helps avoid pausing a game in progress. Try

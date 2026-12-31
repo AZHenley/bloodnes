@@ -23,6 +23,8 @@ def signature(report):
 
 
 def neutral(device, frames):
+    if device=='paddle':
+        return [frames,0,'paddle',72,0]
     extra = {'zapper': [0,240,0], 'mat': [0], 'four-score': [0,0]}.get(device, [])
     return [frames,0,0,*extra]
 
@@ -30,6 +32,14 @@ def neutral(device, frames):
 def choices(rng, tap, frames, device, nes):
     # Always measure the idle counterfactual. Release Start between taps.
     paths = [[neutral(device, frames)]]
+    if device=='paddle':
+        # Aim near the lowest object above the bat, with two alternatives.
+        objects=[s for s in nes.sprites() if 24<=s['y']<209]
+        target=max(objects,key=lambda s:s['y'])['x']-32 if objects else 72
+        for i,position in enumerate((max(0,min(144,target)),rng.randrange(145),rng.choice([0,144]))):
+            paths.append([[2,8 if tap and i==0 else 0,'paddle',position,int(i==0)],
+                          [frames-2,0,'paddle',position,0]])
+        return paths
     if device == 'zapper':
         # Keep the aim steady through the target flash. One candidate
         # samples visible sprites, while another samples the whole screen.
@@ -185,7 +195,7 @@ def main():
     source.add_argument('--replay', type=Path, help='play the recorded inputs and check each boundary')
     source.add_argument('--rerecord', type=Path, help='reuse recorded inputs, replacing expected results in a new output file')
     source.add_argument('--retry-review', type=Path, help='explore only review flags from an earlier run')
-    parser.add_argument('--device', choices=('pad','two-pads','four-score','zapper','mat'), default='pad',
+    parser.add_argument('--device', choices=('pad','two-pads','four-score','zapper','mat','paddle'), default='pad',
                         help='exploration inputs. Replay always uses the recorded devices')
     parser.add_argument('--exe', type=Path, default=EXE)
     parser.add_argument('--jobs', type=int, default=6)

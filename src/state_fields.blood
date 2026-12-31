@@ -4,6 +4,7 @@ namespace bloodnes
 const STATE_SCHEMA: u32 = 0xf5fbcfb9
 const VRC6_SCHEMA: u32 = 0x0e0ba44f
 const NAMCO_SCHEMA: u32 = 0x275da03c
+const PADDLE_SCHEMA: u32 = 0xa0f2325e
 
 fn pack_Console(mut w: std.bytes.Bytes, x: Console) {
     pack_Registers(mut w,x.cpu)
@@ -39,6 +40,14 @@ fn pack_Namco(mut w: std.bytes.Bytes, x: Namco) {
     w.push_byte(x.channel)
     w.push_byte(x.elapsed)
     w.push_byte(x.level)
+}
+
+fn pack_Paddle(mut w: std.bytes.Bytes, x: Paddle) {
+    w.push_u64_le(x.started)
+    w.push_u16_le(x.limit)
+    w.push_u16_le(x.cleared)
+    w.push_byte(x.shift)
+    w.push_byte(x.low)
 }
 
 fn pack_Registers(mut w: std.bytes.Bytes, x: Registers) {
@@ -270,6 +279,15 @@ fn unpack_Namco(mut r: std.bytes.Reader, mut x: Namco) -> Option<()> {
     x.channel=r.u8() ?? return .None
     x.elapsed=r.u8() ?? return .None
     x.level=r.u8() ?? return .None
+    .Some(())
+}
+
+fn unpack_Paddle(mut r: std.bytes.Reader, mut x: Paddle) -> Option<()> {
+    x.started=r.u64_le() ?? return .None
+    x.limit=r.u16_le() ?? return .None
+    x.cleared=r.u16_le() ?? return .None
+    x.shift=r.u8() ?? return .None
+    x.low=r.u8() ?? return .None
     .Some(())
 }
 

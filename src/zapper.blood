@@ -20,7 +20,7 @@ fn illuminated(p: Video, gun: u32) -> bool {
     for j in row..y+5 {
         if j>=240 { break }
         let scan=j*341
-        let lag=if now<=scan { now+89342-scan } else { now-scan }
+        let lag=if now<=scan { now+(p.last_line.to_u64()+1)*341-scan } else { now-scan }
         if lag>27*341 { continue }
         for i in col..x+5 {
             if i>=256 || i+1>=lag { break }

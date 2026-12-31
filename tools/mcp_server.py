@@ -25,6 +25,12 @@ class Zapper(BaseModel):
     trigger: bool = False
 
 
+class Paddle(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    position: int = Field(ge=0, le=160, description='Knob position from left to right, center 80.')
+    fire: bool = False
+
+
 class Segment(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     frames: int = Field(ge=1, le=3600)
@@ -34,6 +40,7 @@ class Segment(BaseModel):
     p4: str | None = Field(default=None, description='Attach Four Score. Empty releases pad 4.')
     mat: list[Annotated[int, Field(ge=1, le=12, strict=True)]] | None = Field(
         default=None, max_length=12, description='Port-two Power Pad sensors, side B. Empty list releases all.')
+    paddle: Paddle | None = Field(default=None, description="NES Vaus controller in port two.")
     zapper: Zapper | None = Field(default=None, description='Replace pad 2 with a light gun for this step.')
 
 

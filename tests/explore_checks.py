@@ -31,7 +31,7 @@ def check(folder):
     assert first == run(folder, 'second.jsonl')
     retry = run(folder, 'more.jsonl', '--retry-review', folder/'first.jsonl')
     assert retry == first[2:]
-    for device, width in [('zapper',6), ('mat',4), ('two-pads',3), ('four-score',5)]:
+    for device, width in [('paddle',5), ('zapper',6), ('mat',4), ('two-pads',3), ('four-score',5)]:
         movies = run(folder, device+'.jsonl', '--retry-review', folder/'first.jsonl', '--device', device, '--start-taps', '1', '--warmup', '37')
         assert len(movies)==2
         for movie in movies:

@@ -22,6 +22,8 @@ fn freeze(c: Console) -> Vec<u8> {
     let w=std.bytes.Bytes.with_capacity(71000+c.bus.video.tint.len()+c.bus.board.work.len()+c.bus.board.chr.len()-c.bus.board.rom_size)
     w.push_str("BNS2")
     let schema=timing_schema(c)
+    // Optional serial device data keeps disconnected snapshots identical.
+    if c.bus.paddle.limit!=0 { schema^=PADDLE_SCHEMA ^ STATE_SCHEMA }
     w.push_u32_le(if c.bus.video.tint.len()!=0 { schema ^ TINT_FLAG } else { schema })
     w.push_u32_le(c.bus.board.fingerprint)
     w.push_byte(c.cpu.lxa_mask)
@@ -29,6 +31,7 @@ fn freeze(c: Console) -> Vec<u8> {
     pack_Console(mut w,c)
     if c.bus.board.id==19 { pack_Namco(mut w,c.bus.board.n163) }
     if vrc6(c.bus.board.id) { pack_Vrc6Sound(mut w,c.bus.board.v6) }
+    if c.bus.paddle.limit!=0 { pack_Paddle(mut w,c.bus.paddle) }
     w.push_bytes(c.bus.video.tint[0..])
     let sum=std.hash.crc32(w.view_of())
     w.push_u32_le(sum)
@@ -85,11 +88,14 @@ fn thaw(mut c: Console, data: [u8]) -> bool {
     let end=data.len()-4
     if std.hash.crc32(data[0..end])!=le32(data,end) { return false }
     let schema=timing_schema(c)
+    let extended=schema ^ PADDLE_SCHEMA ^ STATE_SCHEMA
+    let paddle=le32(data,4)==extended || le32(data,4)==(extended ^ TINT_FLAG)
+    if paddle { schema=extended }
     if le32(data,4)==(schema ^ TINT_FLAG) {
         if end<61454 { return false }
-        return restore_payload(mut c,data[14..end-61440],data[end-61440..end],mask)
+        return restore_payload(mut c,data[14..end-61440],data[end-61440..end],mask,paddle)
     }
-    if le32(data,4)==schema { return restore_payload(mut c,data[14..end],data[0..0],mask) }
+    if le32(data,4)==schema { return restore_payload(mut c,data[14..end],data[0..0],mask,paddle) }
     if schema!=STATE_SCHEMA { return false }
     // Previous schemas lack one or more trailing device and video fields.
     let missing:u64=match le32(data,4) {
@@ -102,10 +108,10 @@ fn thaw(mut c: Console, data: [u8]) -> bool {
     }
     let payload=data[14..end].to_vec()
     for _ in 0u64..missing { payload.push(0) }
-    restore_payload(mut c,payload,data[0..0],mask)
+    restore_payload(mut c,payload,data[0..0],mask,false)
 }
 
-fn restore_payload(mut c: Console, payload: [u8], tint: [u8], mask: u8) -> bool {
+fn restore_payload(mut c: Console, payload: [u8], tint: [u8], mask: u8, paddle: bool) -> bool {
     // Never install a partially decoded state, even on a valid checksum.
     let copy=c.clone()
     copy.cpu.lxa_mask=mask
@@ -122,6 +128,13 @@ fn restore_payload(mut c: Console, payload: [u8], tint: [u8], mask: u8) -> bool 
         let s=copy.bus.board.v6
         if s.control>7 || s.phase[0]>15 || s.phase[1]>15 || s.phase[2]>=14 || s.tone[2]>63 { return false }
         for i in 0u64..3 { if s.period[i]>4095 || s.divider[i]>4095 { return false } }
+    }
+    copy.bus.paddle=Paddle {}
+    if paddle {
+        let _=unpack_Paddle(mut r,mut copy.bus.paddle) ?? return false
+        let p=copy.bus.paddle
+        if p.started>copy.bus.cycles || p.limit<196 || p.limit>516 || p.cleared>p.limit || p.low>1 ||
+            (p.started!=0 && p.cleared.to_u64()>(copy.bus.cycles-p.started)/24) { return false }
     }
     if r.remaining()!=0 || copy.bus.video.pending_mask>511 || copy.bus.dma>256 || copy.bus.cycles>=0x4000000000000000 ||
         !valid_pipeline(copy.bus.video) || !valid_sound(copy.bus.synth) ||

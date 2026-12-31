@@ -1,0 +1,55 @@
+namespace bloodnes
+
+test "NES paddle reports inverted bits high first independently of live fire" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    for x in 0u32..161 {
+        c.bus.accessory=PADDLE_ATTACHED | x
+        wr(mut c.bus,0x4016,1)
+        for _ in 0..3 { clock_bus(mut c.bus) }
+        wr(mut c.bus,0x4016,0)
+        for _ in 0..12500 { clock_bus(mut c.bus) }
+        let value:u8=0
+        for j in 0u8..8 {
+            c.bus.latch=0xa0
+            c.bus.accessory^=256
+            let bit=rd(mut c.bus,0x4017)
+            assert bit & 0xe7 == 0xa0 && bit & 8 == (if j & 1 == 0 { 8u8 } else { 0u8 })
+            value=(value<<1) | (((bit>>4) & 1)^1)
+        }
+        assert value==((x+98) & 255).to_u8()
+        assert rd(mut c.bus,0x4017) & 16 == 16
+    }
+}
+
+test "a Vaus conversion retains old serial data and repeated strobes only reset its counter" {
+    let p=Paddle { shift:0x55 }
+    paddle_edge(mut p,100,true,0)
+    paddle_edge(mut p,104,false,0)
+    paddle_sync(mut p,110,false)
+    assert p.shift==0x55
+    paddle_edge(mut p,148,true,160)
+    paddle_edge(mut p,152,false,160)
+    assert p.started==100 && p.limit==196
+    paddle_sync(mut p,4804,false)
+    assert p.started==0 && p.shift==97
+}
+
+test "Vaus mid-conversion snapshots and a later restore without the device" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    let plain=freeze(c)
+    c.bus.accessory=PADDLE_ATTACHED | 42
+    wr(mut c.bus,0x4016,1)
+    for _ in 0..4 { clock_bus(mut c.bus) }
+    wr(mut c.bus,0x4016,0)
+    for _ in 0..8 { clock_bus(mut c.bus) }
+    let snap=freeze(c)
+    for _ in 0..2 {
+        for _ in 0..9000 { clock_bus(mut c.bus) }
+        assert rd(mut c.bus,0x4017) & 16 == 0
+        assert c.bus.paddle.shift==24
+        assert thaw(mut c,snap)
+    }
+    assert thaw(mut c,plain) && c.bus.paddle.limit==0
+}

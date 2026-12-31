@@ -33,6 +33,11 @@ async def session(rom, button, expected):
         assert trace['events'][0]['cycles']==saved['cycles'] and trace['steps']==1000
         assert not trace['truncated'] and await call('status')==saved
         assert (await client.call_tool('dmc_trace',dict(steps=5,limit=1025))).isError
+        paddle = [dict(frames=3, paddle=dict(position=75,fire=True))]
+        probe = (await call('predict',paths=[paddle]))['outcomes'][0]
+        assert await call('run',steps=paddle) == probe
+        assert await call('restore',slot=4)==saved
+        assert (await client.call_tool('run',dict(steps=[dict(frames=1,paddle=dict(position=161))]))).isError
         gun = [dict(frames=1, zapper=dict(x=120,y=110,trigger=True))]
         probe = (await call('predict',paths=[gun]))['outcomes'][0]
         assert await call('run',steps=gun) == probe

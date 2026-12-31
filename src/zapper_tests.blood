@@ -19,6 +19,8 @@ test "zapper follows the beam and decays across scanlines" {
     for i in 0u64..4 { p.frame[239*256+252+i]=32 }
     p.line=0
     assert zapper_read(p,aim(255,239,0))==0
+    p.last_line=311
+    assert zapper_read(p,aim(255,239,0))==8
 }
 
 test "port two zapper reads keep open bus and bypass the serial controller" {

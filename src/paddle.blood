@@ -1,0 +1,49 @@
+namespace bloodnes
+
+// NES Vaus on port two. D4 shifts inverted data, D3 reads fire live.
+// The calibrated arc covers $62..$102 in the game's eight-bit read.
+const PADDLE_ATTACHED:u32=1048576
+
+@derive(Copy)
+struct Paddle {
+    started: u64 = 0
+    limit: u16 = 0
+    cleared: u16 = 0
+    shift: u8 = 0
+    low: u8 = 0
+}
+
+// Advance lazily, only on strobe transitions and reads. Approximate the
+// inner timer by 24 CPU clocks per tick (about 7 ms at full deflection).
+// The outer timer continues through repeated strobes. OUT0 holds the
+// counter clear, delaying the parallel load if high at the deadline.
+fn paddle_sync(mut p: Paddle, now: u64, high: bool) {
+    if p.started==0 { return }
+    let ticks=(now-p.started)/24
+    let elapsed=if ticks>=p.limit.to_u64() { p.limit } else { ticks.to_u16() }
+    if high { p.cleared=elapsed }
+    let count=elapsed-p.cleared
+    p.low=(count & 1).to_u8()
+    if elapsed==p.limit && !high {
+        p.shift=((count>>1) & 255).to_u8()
+        p.started=0
+    }
+}
+
+fn paddle_edge(mut p: Paddle, now: u64, high: bool, input: u32) {
+    paddle_sync(mut p,now,!high)
+    if high && p.started==0 {
+        p.started=now
+        p.limit=196+(input & 255).to_u16()*2
+        p.cleared=0
+        p.low=0
+    }
+    paddle_sync(mut p,now,high)
+}
+
+fn paddle_read(mut b: Bus) -> u8 {
+    paddle_sync(mut b.paddle,b.cycles,b.polling)
+    let bit=(b.paddle.shift>>7)^1
+    b.paddle.shift=(b.paddle.shift<<1) | b.paddle.low
+    (bit<<4) | ((b.accessory>>5) & 8).to_u8()
+}
