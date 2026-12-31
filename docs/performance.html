@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Making Bloodnes faster · Bloodnes engineering notes</title>
+<meta name="description" content="How an NES emulator written in Blood nearly doubled its desktop throughput and more than doubled it in Chrome, with before-and-after measurements for 50 games.">
+<style>
+:root{--paper:#faf8f2;--ink:#201f1c;--red:#b42825;--line:#d4cfc3;--dim:#645f56;--wash:#f0ede4;--sans:system-ui,-apple-system,sans-serif;--mono:ui-monospace,'SFMono-Regular',Consolas,monospace}
+*{box-sizing:border-box}
+html{scroll-padding-top:24px}
+body{margin:0;color:var(--ink);background:var(--paper);font:20px/1.62 Georgia,'Times New Roman',serif}
+a{color:inherit;text-decoration-thickness:1px;text-decoration-color:var(--red);text-underline-offset:.17em}
+a:hover{color:var(--red)}
+:focus-visible{outline:3px solid #00736a;outline-offset:4px}
+.wrap{max-width:1108px;width:90%;margin:auto}
+header,footer,.meta,.charthead,.row,.suggest{display:flex;align-items:center;justify-content:space-between}
+header,footer{padding:20px 0;border-bottom:1px solid var(--ink);font:600 14px var(--sans)}
+.brand{display:flex;align-items:center;gap:10px;font:bold 21px var(--sans);letter-spacing:-.04em}
+.brand svg{width:20px;height:24px}
+header a,footer a,.side a{text-decoration:none}
+.brand small{font:12px var(--mono);letter-spacing:0;color:var(--dim);border-left:1px solid var(--line);margin-left:6px;padding-left:16px}
+.hero{display:grid;grid-template-columns:1.18fr 1fr;align-items:center;gap:5%;padding:62px 0;border-bottom:1px solid var(--ink)}
+.meta,.tag,.label{font:bold 12px/1.45 var(--mono);letter-spacing:.11em;text-transform:uppercase;color:var(--red)}
+.meta{justify-content:flex-start;gap:13px}
+.meta time{color:var(--dim);font-weight:400}
+h1,h2,h3,p,figure{margin:0}
+h1{font-size:clamp(66px,7.35vw,92px);font-weight:normal;line-height:.97;letter-spacing:-.057em;margin:20px 0 24px}
+h1 em{color:var(--red);letter-spacing:-.05em}
+.subtitle{font:18px/1.5 var(--sans);max-width:490px;color:#49453e}
+.art{display:block;width:100%;height:auto;color:#232321;border-radius:9px}
+.layout{display:grid;grid-template-columns:220px minmax(0,712px);column-gap:8%;margin:48px 0 64px}
+.side{align-self:start;position:sticky;top:38px}
+.side a{border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:14px;font:500 14px/1.35 var(--sans);padding:13px 0}
+.side .label{color:var(--dim);display:block;margin-bottom:11px}
+.side a span{font:12px var(--mono);color:var(--dim)}
+.side a[aria-current],.side a[aria-current] span{color:var(--red);font-weight:bold}
+p+p{margin-top:.9em}
+.lead{font-size:1.23em;line-height:1.46;letter-spacing:-.016em}
+h2{font-size:clamp(35px,4.1vw,51px);line-height:1.06;letter-spacing:-.045em;font-weight:normal;margin:10px 0 28px;text-wrap:balance}
+section{margin-top:56px;border-top:1px solid var(--ink);padding-top:20px}
+h3{font:700 23px/1.25 var(--sans);letter-spacing:-.03em;margin:34px 0 10px;text-wrap:balance}
+h2+h3{margin-top:0}
+code,.hash{font: .82em var(--mono)}
+code{background:var(--wash);padding:.04em .18em}
+figure,.experiment{background:var(--wash);margin:30px 0;padding:26px 30px;border-radius:6px}
+figcaption,.sources{font:14px/1.55 var(--sans);color:var(--dim);margin-top:18px}
+figcaption strong{color:var(--ink)}
+.track{height:36px;display:grid;gap:4px;color:white;font:600 13px var(--mono);text-align:center}
+.track span{display:grid;place-items:center;background:#383732;border-radius:2px}
+.cpu{grid-template-columns:repeat(8,1fr)}
+.tiles{grid-template-columns:repeat(3,1fr)}
+.tiles span{background:var(--red)}
+.dots{display:grid;grid-template-columns:repeat(24,1fr);margin:5px 0;gap:2px}
+.dots i{background:#c8c3b8;height:12px}
+.dots i:nth-child(9),.dots i:nth-child(17){background:var(--red)}
+.captiontop{font:600 13px var(--sans);margin-bottom:9px}
+.experiment{border-left:3px solid var(--red);padding:21px 24px;font:17px/1.58 var(--sans)}
+.experiment h3{font-size:19px;margin:0 0 8px}
+#results{margin-top:50px}
+#picker{margin:0 0 16px}
+select{font:600 16px var(--sans);width:100%;padding:12px 10px;background:var(--paper);color:var(--ink);border:1px solid #898376;border-radius:4px}
+label{display:block;margin-bottom:8px;font:600 14px var(--sans)}
+.suggest{gap:6px;flex-wrap:wrap;justify-content:flex-start;margin-top:12px}
+button{font:13px var(--sans);padding:7px 10px;border-radius:3px;background:transparent;border:1px solid #aaa394;color:var(--ink);cursor:pointer}
+button:hover,button[aria-pressed=true]{color:white;background:var(--ink);border-color:var(--ink)}
+.panel{border-top:1px solid #cfcabd;padding:18px 0 6px}
+.panel+.panel{margin-top:16px}
+.charthead{font:700 16px var(--sans);margin-bottom:14px}
+.gain{font:bold 18px var(--mono);color:var(--red)}
+.row{gap:12px;margin:8px 0;font:14px var(--sans)}
+.row b{font:600 14px var(--mono);text-align:right;min-width:6ch}
+.row span{flex:0 0 74px}
+.bar{flex:1;background:#e0dccf}
+.bar i{display:block;background:#928e82;height:14px}
+.after i{background:var(--red)}
+.after{color:var(--red);font-weight:bold}
+.other i{background:#383732}
+.sources{border-top:1px solid var(--line);padding-top:22px;margin-top:45px}
+.sources h3{font-size:17px;color:var(--ink);margin-top:0}
+.sources ul{padding-left:18px}
+.sources li{margin:7px 0}
+footer{border-top:1px solid var(--ink);border-bottom:0;padding-bottom:38px}
+#progress{position:fixed;top:0;left:0;height:3px;background:var(--red);width:100%;transform-origin:left;transform:scaleX(0);z-index:1}
+@media(max-width:960px){
+.layout{display:block;max-width:710px;margin:24px auto 48px}
+.side{position:static;display:flex;flex-wrap:wrap;gap:5px 17px;margin-bottom:27px}
+.side .label,.side a span{display:none}
+.side a{font-size:13px;padding:5px 0}
+.hero{padding:40px 0;grid-template-columns:1.22fr 1fr;gap:3%}
+.subtitle{font-size:16px}
+h1{font-size:6.9vw}
+}
+@media(max-width:690px){
+body{font-size:18px;line-height:1.55}
+header{padding:15px 0}
+.brand small{display:none}
+.hero{display:block;padding:30px 0 22px}
+h1{font-size:clamp(45px,11.65vw,72px);margin:13px 0 16px}
+.art{margin-top:24px;max-height:235px;background:#232321}
+section{margin-top:38px}
+h3{font-size:21px}
+figure,.experiment{padding:18px 14px;margin:24px 0}
+.track{gap:2px;font-size:11px;height:28px}
+.row{gap:7px;font-size:13px}
+.row span{flex-basis:62px}
+.gain{font-size:16px}
+.charthead{font-size:15px}
+.row b{font-size:12px}
+.meta,.tag,.label{font-size:11px}
+}
+@media print{
+body{font-size:11pt;background:white}
+.wrap{max-width:none;width:100%}
+#progress,.side,#picker,header a,footer{display:none}
+.layout{display:block;margin:20px auto}
+.hero{padding:20px 0;display:grid}
+h1{font-size:36pt}
+h2{font-size:24pt}
+h3{font-size:14pt}
+h2,h3,.tag{break-after:avoid}
+figure,.experiment,.art{break-inside:avoid;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+section{margin-top:24px}
+a{text-decoration:none}
+}
+</style>
+</head>
+<body id="top">
+<div id="progress" aria-hidden="true"></div>
+<div class="wrap">
+<header>
+<div class="brand"><svg viewBox="0 0 10 12" aria-hidden="true" fill="#b42825"><path d="M4 0h2v2h1v2h1v1h1v2h1v3H9v1H8v1H2v-1H1v-1H0V7h1V5h1V4h1V2h1Z"/><path fill="#faf8f2" d="M2 7h1v2h2v1H2Z"/></svg>Bloodnes <small>Engineering notes</small></div>
+<a href="https://github.com/AZHenley/bloodnes">GitHub ↗</a>
+</header>
+<main>
+<div class="hero">
+<div>
+<div class="meta">Performance <time datetime="2026-12-31">31 Dec 2026</time></div>
+<h1>Making<br>Bloodnes <em>faster</em></h1>
+<p class="subtitle">How we nearly doubled throughput on desktop and more than doubled it in Chrome across 50 NES games.</p>
+</div>
+<svg class="art" viewBox="0 0 160 106" aria-hidden="true" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<pattern id="sky" width="8" height="8" patternUnits="userSpaceOnUse"><path fill="#403e38" d="M0 0h.65v.65H0z"/></pattern>
+<path id="star" fill="#f6efcf" d="M-2 0H0v-2h1v2h2v1H1v2H0V1h-2Z"/>
+<pattern id="lines" width="1" height="1.5" patternUnits="userSpaceOnUse"><rect width="1" height=".3" fill="#161513" opacity=".13"/></pattern>
+</defs>
+<rect width="160" height="106" fill="currentColor"/><rect width="160" height="106" fill="url(#sky)"/>
+<g fill="#77756a"><path d="M5 23h27v.6H5zM66 8h15v.6H66zM105 29h36v.6h-36zM27 86h32v.6H27zM0 71h18v.6H0zM115 79h45v.6h-45zM123 88h24v.6h-24zM136 45h10v.6h-10zM2 51h28v.6H2zM65 93h18v.6H65z"/></g>
+<use href="#star" x="21" y="14"/><use href="#star" x="58" y="32"/><use href="#star" x="127" y="18"/><use href="#star" x="148" y="67"/><use href="#star" x="100" y="87"/><use href="#star" x="33" y="76"/>
+<g fill="#f36b4d"><path d="M31 34h2v2h-2zM104 15h2v2h-2zM11 82h2v2h-2zM50 92h2v2h-2zM135 72h2v2h-2zM152 26h1v1h-1zM52 12h1v1h-1zM23 62h1v1h-1z"/></g>
+<g transform="translate(0 1)">
+<path fill="#ba3023" d="M19 43h60v18H27v-2h15v-3H9v-2h16v-4h10v-4H19z"/>
+<path fill="#ff823b" d="M45 44h31v16H50v-3H35v-3H19v-2h18v-3h15v-2h-7z"/>
+<path fill="#ffe29c" d="M64 46h14v12H54v-3H43v-2H29v-1h20v-3h15z"/>
+<path fill="#fa4831" d="M69 25h12v3h6v3h5v3h5v3h6v4H80v-5h-4v-5h-4v-3h-3zM69 79h12v-3h6v-3h5v-3h5v-3h6v-4H80v5h-4v5h-4v3h-3z"/>
+<path fill="#a8211c" d="M78 33h6v3h12v5H80v-5h-2zM72 76h6v-4h6v-4h6v-4h12v3h-6v3h-5v3h-5v3h-5v3H69v-2h3z"/>
+<path fill="#8f8c84" d="M68 42h9v20h-9z"/><path fill="#fcf4d9" d="M68 42h8v4h-8z"/>
+<path fill="#d6cdb8" d="M74 39h9v-2h22v2h8v3h7v4h6v3h5v6h-5v3h-6v4h-7v3h-8v2H83v-2h-9z"/>
+<path fill="#fff6d9" d="M74 39h9v-2h22v2h8v3h7v4h6v3h5v3H74z"/>
+<path fill="#9d9589" d="M74 60h38v3h-7v4H83v-2h-9z"/>
+<path fill="#f4442e" d="M113 42h7v3h6v3h5v2h4v4h-4v2h-5v3h-6v3h-7z"/>
+<path fill="#aa241c" d="M113 57h7v-2h6v-3h9v2h-4v2h-5v3h-6v3h-7z"/>
+<path fill="#272521" d="M94 43h10v2h3v3h2v8h-2v3h-3v2H94v-2h-3v-3h-2v-8h2v-3h3z"/>
+<path fill="#7faca6" d="M95 46h8v2h3v8h-3v2h-8v-2h-3v-8h3z"/><path fill="#fffbe1" d="M95 48h5v2h-3v3h-3v-3h1z"/>
+<path fill="#f4442e" d="M61 50h19v-2h6v8h-6v-2H61z"/><path fill="#ad221d" d="M61 52h25v4h-6v-2H61z"/>
+</g>
+<rect width="160" height="106" fill="url(#lines)"/>
+</svg>
+</div>
+<div class="layout">
+<nav class="side" aria-label="In this article">
+<span class="label">In this article</span>
+<a href="#start"><span>01</span>The first profile</a>
+<a href="#clock"><span>02</span>Who’s watching?</a>
+<a href="#idle"><span>03</span>Waiting faster</a>
+<a href="#browser"><span>04</span>Four games to fifty</a>
+<a href="#rows"><span>05</span>The last big jump</a>
+<a href="#results"><span>06</span>Results by game</a>
+</nav>
+<article>
+<div id="start">
+<p class="lead">The first time we raced Bloodnes against JSNES in Chrome, we won by 17.7%. Then we expanded the test from four games to fifty. JSNES beat us in 48 of them.</p>
+<p>That was a useful way to lose. Two cartridges were forcing us to draw nearly everything one pixel at a time. A third game kept interrupting the renderer to ask the same question about 2,000 times a frame. We finally had a good list of things to fix.</p>
+<p>Bloodnes is an NES emulator written in Blood. A player needs about 60 frames per second for an NTSC game. With <a href="https://github.com/AZHenley/bloodnes/blob/73fe096/docs/agents.md#agent-control">one prediction request</a>, a bot can try 60 different ways to clear a jump and simulate 60 frames for each one. That’s 3,600 frames for a single decision. Our speed tests measure frames per second (FPS) with the speed limit off and picture and sound generation on.</p>
+<h3>Start with the picture</h3>
+<p>Early on, we assumed we’d spend a lot of time speeding up the CPU interpreter. Then we profiled <em>The Legend of Zelda</em> and <em>Mega Man</em>. In both, about 56% of our time went to the picture processing unit, or PPU. The NTSC video chip ticks three times for every CPU cycle. An extra operation in that inner loop gets expensive in a hurry.</p>
+<p>Our first renderer shifted four separate values to get the pattern and color of the next background pixel. We <a href="https://github.com/AZHenley/bloodnes/commit/d7663af6d169279213c82a0824b23571db520491">packed them into one 64-bit number</a>, four bits per pixel. That gave us sixteen pixels in one shift register. Fine scrolling became a single shift, and we could advance several video ticks together.</p>
+<h3>Draw eight pixels at a time</h3>
+<p>The NES builds its background out of eight-pixel-wide tiles. Even if scrolling starts us seven pixels into a tile, the next eight pixels all fit in the two tiles we already have. On simple cartridges we could <a href="https://github.com/AZHenley/bloodnes/commit/58430fbb9dbf35cd9a403c976e00dfc5306adff9">draw that whole strip at once</a>. If the CPU changed the picture midway through a strip, we drew the pending pixels before applying the change.</p>
+<p>We also gave the renderer a <a href="https://github.com/AZHenley/bloodnes/commit/f27691d3d91c06a722885062d466337599d657fe">bounded slice of the output buffer</a> to write into and grouped work on the moving objects, or sprites. Together with the cartridge work that came next and cheaper CPU reads, our early five-trial test went from 1,411 to 2,356 FPS on <em>Zelda</em> and from 1,308 to 2,244 on <em>Mega Man</em>.</p>
+</div>
+<section id="clock">
+<div class="tag">02 &nbsp; / &nbsp; Synchronization</div>
+<h2>Who’s watching the clock?</h2>
+<h3>Separate a cartridge signal from a pixel</h3>
+<p>Some NES cartridges contain a chip called the MMC3. It watches a wire called A12 on the video address bus. Changes on that wire can trigger an interrupt, a signal that tells the CPU to pause what it’s doing and run some game code. Delaying that signal until we’d drawn eight pixels could make a game change the scroll position too late.</p>
+<p>We began <a href="https://github.com/AZHenley/bloodnes/commit/03f665ddb8cc8ef0b82dde4a3e267ac2c9ebcceb">delivering the address changes on time</a> while letting the pixels wait. Later we <a href="https://github.com/AZHenley/bloodnes/commit/bd0895d19abb759ffc089a7dde3c92946a46a3f6">skipped idle checks</a> between sprite fetches. That second change helped <em>Super Mario Bros. 3</em> by 8.9% and <em>Mega Man III</em> by 10.1%. It also cost us 2.8% on <em>Zelda</em> and 1.7% on <em>Mega Man</em>. We kept all four in the test rotation.</p>
+<h3>Do the arithmetic on the sound chip</h3>
+<p>The sound chip spends much of its time counting down to something. Suppose a timer has 100 ticks left and we know nothing can disturb it for 30 ticks. We can subtract 30 once. For a repeating timer, we can also calculate how many times it fired and where the waveform ended up. Our <a href="https://github.com/AZHenley/bloodnes/commit/0c3e590b6dd2972e59b0044ef1b75c379a04ffa8">first audio scheduler</a> did that up to the next sample, volume change or memory request, then handled the event on its original clock.</p>
+<h3>Make an ordinary read cheap</h3>
+<p>Fetching an instruction from cartridge memory is common. Having the CPU stall while another device borrows the memory bus is relatively rare. We <a href="https://github.com/AZHenley/bloodnes/commit/55e7dff91b5a116fdb1b2672c25a371194433e87">moved the stall handling out of the common path</a> so the compiler could put the small, ordinary read directly where it was used. Later we <a href="https://github.com/AZHenley/bloodnes/commit/19e0376729b2b4b3cd9a7b6cf84571ee5ac995c0">precomputed how instructions find their operands</a> and let reads take that shortcut only until the next possible transfer.</p>
+<h3>Stop looking for invisible sprites</h3>
+<p>Why test each of eight pixels for a sprite if we already know the strip is empty? We <a href="https://github.com/AZHenley/bloodnes/commit/4ba2656dff1a87e89af06caa490efd38ffae4ee2">checked the whole strip</a>, handled left-edge clipping together, and ended searches once the sprite list was exhausted. On cartridges that couldn’t observe the unused fetches, we could <a href="https://github.com/AZHenley/bloodnes/commit/6fbe52890b4461a822a2bc87ee515b04d8d296a4">skip those clocks’ rendering work</a> too. The combined audio, bus and sprite changes raised throughput 41.9% on <em>Zelda</em> and 45.7% on <em>Mega Man</em> in a fresh two-game comparison.</p>
+<p>Next we <a href="https://github.com/AZHenley/bloodnes/commit/60d600b1ff39763272e134f9955759082987ea2e">rejected groups of four off-screen sprites</a> together. We also reused the memory page lookup for a background tile when fetching its color information, and <a href="https://github.com/AZHenley/bloodnes/commit/d8bf2b06f6b29a83fb6aae31ef05496a0a2c0e45">updated controller latches</a> only when the relevant signal changed. Together those small savings added another 12.9% across the four-game suite.</p>
+<h3>Give the CPU a deadline</h3>
+<p>We were repeatedly asking each device whether it wanted the CPU’s attention. Once a device tells us the earliest clock when its answer could change, we can <a href="https://github.com/AZHenley/bloodnes/commit/7a338fae6659efc76598566e8bb1f11b847a2947">reuse the answer until then</a>. An intervening register access can still cut the run short. Knowing how long we had also let us <a href="https://github.com/AZHenley/bloodnes/commit/0d40385ff6b67ed58fe1d76eb74d59e8903ada20">advance through quiet stretches</a> after sprite fetches and between frames.</p>
+<p>We replaced the bit-shuffling work of unpacking each graphics byte with a table of its 256 possible results. With the scheduling changes that brought the four-game average to 3,890 FPS, up 10%. Nestopia measured 3,871 in that run. We called it a tie. <a href="https://github.com/AZHenley/bloodnes/commit/569983a591cc7c630fa7e12d45d7cb48a0bdf95d">Putting the instruction interpreter directly inside the frame loop</a> bought another 2.4% in a later comparison.</p>
+</section>
+<section id="idle">
+<div class="tag">03 &nbsp; / &nbsp; The interpreter</div>
+<h2>How fast can you wait?</h2>
+<h3>Let Zelda jump to itself</h3>
+<p>Sometimes <em>Zelda</em> finishes its work and jumps to the very instruction it’s executing, over and over, until an interrupt arrives. We knew when that might happen. We could <a href="https://github.com/AZHenley/bloodnes/commit/eb7b9f7529a01a693096bfc3d0c81cbf88ff648f">count three-cycle jumps</a> up to that deadline and advance the other devices. The ordinary interpreter took over at the edge. Single-stepping still showed each instruction.</p>
+<p><em>Ninja Gaiden</em> got 1.6% slower in a repeat test. It was checking a byte of RAM with instructions our detector didn’t recognize, so we paid for the checks and missed the savings. We <a href="https://github.com/AZHenley/bloodnes/commit/52489fc2fc3f3bf2aeafe6ce64dfbffd6bd5688f">added those instructions</a> and checked that the register values, flags, next instruction and last byte on the bus all matched. The slowdown turned into a 12.5% gain. <em>Mega Man III</em> actually computes through much of that time, so there was little waiting to eliminate.</p>
+<h3>Keep the last few pixels together</h3>
+<p>One awkward bit of arithmetic kept turning up in the profile. A CPU clock covers three video ticks, called dots. A tile covers eight. When a clock straddled the end of a visible row, we could end up drawing most of the last tile one dot at a time.</p>
+<figure>
+<div class="captiontop">24 video dots · 8 CPU clocks</div>
+<div aria-hidden="true">
+<div class="track cpu"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div>
+<div class="dots"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<div class="track tiles"><span>Tile 1</span><span>Tile 2</span><span>Tile 3</span></div>
+</div>
+<figcaption><strong>Three dots per clock, eight pixels per tile.</strong> Clock 3 covers the last two pixels of the first tile and the first pixel of the next one. The boundaries line up again after 24 dots.</figcaption>
+</figure>
+<p>We <a href="https://github.com/AZHenley/bloodnes/commit/11a784c0f4210b0ae227900226eb6e8d9a2708fc">queued just the visible dots</a> of a split clock. The CPU still sampled interrupts on the first dot, and the renderer finished the row before the hardware reloaded the horizontal scroll position on dot 257. Fixing the edges alone gave us 5.3% across twelve games.</p>
+<h3>Show the compiler a game in progress</h3>
+<p>For an optional <a href="https://github.com/AZHenley/bloodnes/commit/67337e3d00bec8c398be7739d5462adf6604a974">profile-guided build</a>, we recorded which code actually ran while playing four games. The compiler used those counts to decide where to spend space on speed. Throughput rose another 13.7% across the twelve games, from 4,373 to 4,974 FPS. The eight outside the final training set benefited too. We left this option off for the later 50-game comparisons so anyone could build the same executable without training it on a set of cartridges.</p>
+<aside class="experiment">
+<h3>The shortcut we threw away</h3>
+<p>Across <a href="https://github.com/AZHenley/bloodnes/commit/11278616b712a8594ebf3fdd1284e5a80fea443b">117.7 million instruction steps</a>, the most common pair was <code>INX</code> followed by <code>INX</code>. That increments the X register twice. We tried combining runs into one operation. Of 4.21 pairs per 100 steps, only 2.60 fit before a device deadline. The extra checks left the pilot 0.5% slower overall. We dropped it. We also considered compiling NES code as it runs. A just-in-time compiler would still have to stop for those device deadlines. We stuck with the interpreter.</p>
+</aside>
+</section>
+<section id="browser">
+<div class="tag">04 &nbsp; / &nbsp; WebAssembly</div>
+<h2>Four games to fifty</h2>
+<h3>Take the same core into Chrome</h3>
+<p>We <a href="https://github.com/AZHenley/bloodnes/commit/7e97b6511ad545173ae9ee333881d673221cd09c">compiled the Blood code to WebAssembly</a> and let JavaScript read the picture and audio buffers directly through typed arrays. That gave the browser player the same CPU, renderer and sound code as the desktop version. A faster tile renderer could pay off twice.</p>
+<p>By then we’d learned how easy it is to benchmark the wrong thing. One early host configuration had <a href="https://github.com/AZHenley/bloodnes/commit/0d8c1b03552c0b74b7276e735cb4f0fc7b1d6c91">left Mesen 2 drawing a blank picture</a>. Nestopia’s default composite filter produced a 602×224 image. We <a href="https://github.com/AZHenley/bloodnes/commit/d95e245896c2c8faccd3f9b08838a26ac2067cd7">standardized the desktop output</a> at 256×240, and the Chrome harness checked that scripted inputs changed the picture compared with leaving the controller alone. We warmed up both emulators in Chrome before starting the stopwatch.</p>
+<h3>Chase the biggest losses first</h3>
+<p>Here’s where that 17.7% Chrome lead vanished. On the <a href="https://github.com/AZHenley/bloodnes/commit/9d7dada587e828beb370fe06fcde243b70fb7479">first 50-game run</a> we got 2,890 FPS to JSNES’s 5,038. On desktop we trailed Nestopia by just over 1%. We’d changed the game mix and rerun on AC power. Both browser emulators reproduced their earlier picture checksums and audio counts on the original four games. We couldn’t tell how much of the reversal came from power conditions.</p>
+<p>We sorted the games by the size of the gap on either platform. The worst two desktop losses were <em>Castlevania III</em> and <em>Mike Tyson’s Punch-Out!!</em>. Both had cartridge hardware that made us turn off the eight-pixel renderer. That was a much better clue than the average.</p>
+<h3>Switch graphics banks one byte later</h3>
+<p>The chip in <em>Punch-Out!!</em> can switch which chunk of graphics memory is visible when the renderer reads a particular address. The crucial detail is which chunk supplies the byte that triggers the switch. We <a href="https://github.com/AZHenley/bloodnes/commit/89097d75cab55e75538d680c80d86a4af01fcbf6">read that byte from the old bank</a>, then switched in time for the next tile. That let us batch tiles on both MMC2 and MMC4 cartridges. <em>Punch-Out!!</em> ran about 3.2 times as fast in the first short test.</p>
+<h3>Recognize the start of a row</h3>
+<p>The MMC5 in <em>Castlevania III</em> identifies a new scanline by spotting repeated reads of the same video address. We kept the reads that could complete that sequence precise. Once a graphics read broke the sequence, we could draw in groups again. The first pilot made the game about 1.9 times as fast. It would take several more changes to get from 1,156 to 4,344 FPS.</p>
+<h3>Use the gap between rows</h3>
+<p>The NES uses the time just beyond the right edge of the screen to prepare sprites and fetch background data for the next row. We <a href="https://github.com/AZHenley/bloodnes/commit/44c2997a28c970b1ad520497734994b0073b35e8">grouped those fetches</a> while keeping cartridge interrupts on schedule. <em>Balloon Fight</em> and <em>Tetris</em> each gained over 20% in a pilot. <em>Gradius</em> got slower.</p>
+<p><em>Gradius</em> was reading the PPU status register about 2,000 times per frame. Every read made us finish a partly drawn tile. The game could see whether the first sprite had touched the background or too many sprites had appeared on a line. If the remaining pixels couldn’t change either answer, we could leave them queued. The next pilot was 39% ahead of the original build on <em>Gradius</em>.</p>
+<h3>Convert 64 colors once</h3>
+<p>For the browser we had been converting NES colors into red, green, blue and alpha values for every one of the 61,440 pixels on screen. On an ordinary NTSC frame we now <a href="https://github.com/AZHenley/bloodnes/blob/73fe096/web/main.blood">convert the 64 palette entries once</a>. Each pixel just picks a packed color. We kept the more general path for PAL cropping and for games that change color emphasis while drawing.</p>
+<h3>Let the mixer keep its own time</h3>
+<p>At 48,000 samples a second we owe the speaker a sample about every 37 NTSC CPU clocks. Our first audio optimization still stopped the CPU scheduler at every one. But the game can’t observe the moment we fill an output buffer. We <a href="https://github.com/AZHenley/bloodnes/commit/64e2e2e35d99bd6c97bf8a6ef186481216b44d34">moved those stops inside the mixer</a>, which generates each sample at the same instant in emulated time. Interrupts, memory transfers and extra sound chips on cartridges still get their deadlines.</p>
+</section>
+<section id="rows">
+<div class="tag">05 &nbsp; / &nbsp; Reusing work</div>
+<h2>What if we already drew this row?</h2>
+<p>Our next full Chrome pass reached 4,686 FPS. We’d gained 62% and still trailed JSNES by about 6% in that run. Meanwhile, in a separate build, a simple observation had roughly doubled throughput on <em>Tetris</em>. Much of a typical frame looks exactly like the one before it.</p>
+<h3>Prove that a row will be identical</h3>
+<p>Comparing two finished images would save us nothing. We needed to know <em>before</em> drawing. For several common cartridge types, we <a href="https://github.com/AZHenley/bloodnes/commit/d81446f222c6dc39648c1eb2e07758f1682e2f8a">remembered the inputs to each complete row</a>. Did the scroll position, pending pixels, graphics banks or rendering controls change? Had the game written to picture memory? Were the sprite pixels exactly the same? If all the checks passed, we could leave last frame’s pixels in place.</p>
+<p>Even a perfectly still picture can hide new work. The NES is already choosing sprites for the next line. We checked that separately, preserved the effects of drawing on the video chip, and kept running the CPU, audio and interrupt logic. A partial row breaks reuse. Loading a save clears the cache. The cost is a 60 KiB sprite buffer and 240 small records per console. That memory buys us more on a still menu than in a rapidly scrolling level.</p>
+<h3>Try to catch the first wrong pixel</h3>
+<p>An earlier timing change had taught us a lesson. In <em>Zelda</em>, the CPU’s position, memory and cycle counts agreed for all 1,500 frames. Yet row 64, at the edge of the status bar, differed in 37 of them. We needed to look at what the player actually saw and heard.</p>
+<p>We <a href="https://github.com/AZHenley/bloodnes/commit/5cffb7deb553ee7feb8c67e6f9da79b1e7565082">compared the old and new Wasm builds</a> over 75,000 frames. Every pixel, all 59,898,106 audio samples and 250 intermediate save states matched. Native runs matched sampled video and full audio checksums, plus state checks on 735 cartridges and replays of 33 reviewed endings. Bloodnes also passed 147 of 147 AccuracyCoin checks. Matching the older build tells us what we preserved. A bug shared by both builds can still slip through.</p>
+</section>
+<section id="results">
+<div class="tag">06 &nbsp; / &nbsp; Results by game</div>
+<h2>Back to the fifty</h2>
+<p>Every game in the suite got faster on both platforms. In the final round of optimizations alone, desktop throughput rose <strong>90.2%</strong> and Chrome throughput rose <strong>110.1%</strong>. The biggest swings show up in the individual games.</p>
+<figure id="bench" aria-label="Benchmark comparison">
+<div id="picker" hidden>
+<label for="game">Game or full suite</label>
+<select id="game">
+<option>All 50 games · geometric mean</option>
+<option>Adventure Island</option>
+<option>Balloon Fight</option>
+<option>Baseball Stars</option>
+<option>Batman</option>
+<option>Battletoads</option>
+<option>Bionic Commando</option>
+<option>Blaster Master</option>
+<option>Bubble Bobble</option>
+<option>Castlevania</option>
+<option>Castlevania III: Dracula&#x27;s Curse</option>
+<option>Chip &#x27;n Dale: Rescue Rangers</option>
+<option>Contra</option>
+<option>Crystalis</option>
+<option>Donkey Kong</option>
+<option>Double Dragon II: The Revenge</option>
+<option>Dr. Mario</option>
+<option>Dragon Warrior</option>
+<option>DuckTales</option>
+<option>Excitebike</option>
+<option>Final Fantasy</option>
+<option>Golf</option>
+<option>Gradius</option>
+<option>Ice Climber</option>
+<option>Kid Icarus</option>
+<option>Kirby&#x27;s Adventure</option>
+<option>Kung Fu</option>
+<option>Life Force</option>
+<option>Marble Madness</option>
+<option>Mega Man</option>
+<option>Mega Man II</option>
+<option>Mega Man III</option>
+<option>Metal Gear</option>
+<option>Metroid</option>
+<option>Mike Tyson&#x27;s Punch-Out!!</option>
+<option>Ninja Gaiden</option>
+<option>Paperboy</option>
+<option>R.C. Pro-Am</option>
+<option>Rad Racer</option>
+<option>River City Ransom</option>
+<option>Rygar</option>
+<option>StarTropics</option>
+<option>Super Mario Bros.</option>
+<option>Super Mario Bros. 2</option>
+<option>Super Mario Bros. 3</option>
+<option>Tecmo Super Bowl</option>
+<option>Teenage Mutant Ninja Turtles</option>
+<option>Tetris</option>
+<option>The Legend of Zelda</option>
+<option>Wizards &amp; Warriors</option>
+<option>Zelda II: The Adventure of Link</option>
+</select>
+<div class="suggest">
+<button type="button" data-match="" aria-pressed="true">All 50</button>
+<button type="button" data-match="Punch-Out" aria-pressed="false">Punch-Out!!</button>
+<button type="button" data-match="Castlevania III" aria-pressed="false">Castlevania III</button>
+<button type="button" data-match="Gradius" aria-pressed="false">Gradius</button>
+<button type="button" data-match="Tetris" aria-pressed="false">Tetris</button>
+</div>
+</div>
+<div id="chart" aria-live="polite" aria-atomic="true">
+<div class="panel">
+<div class="charthead">Desktop · FPS <span class="gain">+90.2%</span></div>
+<div class="row"><span>Before</span><div class="bar"><i style="width:52.59%"></i></div><b>4,333</b></div>
+<div class="row after"><span>After</span><div class="bar"><i style="width:100%"></i></div><b>8,239</b></div>
+<div class="row other"><span>Nestopia</span><div class="bar"><i style="width:53.1%"></i></div><b>4,375</b></div>
+</div>
+<div class="panel">
+<div class="charthead">Chrome · FPS <span class="gain">+110.1%</span></div>
+<div class="row"><span>Before</span><div class="bar"><i style="width:47.6%"></i></div><b>2,890</b></div>
+<div class="row after"><span>After</span><div class="bar"><i style="width:100%"></i></div><b>6,071</b></div>
+<div class="row other"><span>JSNES</span><div class="bar"><i style="width:81.35%"></i></div><b>4,939</b></div>
+</div>
+</div>
+<figcaption><strong id="selection">All 50 games · geometric mean.</strong> Before and after compare Bloodnes <a href="https://github.com/AZHenley/bloodnes/tree/dd6a9b5" class="hash">dd6a9b5</a> and <a href="https://github.com/AZHenley/bloodnes/tree/d81446f" class="hash">d81446f</a>. Each panel has its own scale. The other emulators’ numbers come from the final run.</figcaption>
+</figure>
+<p>Bloodnes beat Nestopia in 49 games on desktop. The one holdout was <em>Castlevania III</em>, where Nestopia reached 4,759 FPS. FCEUmm still led the desktop field by a wide margin at 18,109 FPS overall.</p>
+<p>In Chrome we went from winning two games to winning 36. We finished 23% ahead of JSNES overall. And the game I’d put at the top of the next profiling session? <em>Gradius</em>. Even after a 79.5% improvement in Chrome, we managed 4,340 FPS to JSNES’s 6,948. I’d like to know what else it’s asking us 2,000 times a frame.</p>
+</section>
+<div class="sources">
+<h3>How to read the numbers</h3>
+<p>Both 50-game sessions ran on the same Apple M5 Max on AC power, without profile-guided optimization. We used each game’s median of four 1,500-frame runs and took the geometric mean across games. Native timings include process startup and teardown after a separate 120-frame warmup. Chrome 159 ran two warmups per core and excluded compilation, disk access, display and speaker playback.</p>
+<p>Each game used the same scripted controller input across builds. Different emulators can reach different scenes. These short runs include time spent on menus. Earlier experiments used smaller sets and different baselines, so their gains don’t add up to the final percentages.</p>
+<ul>
+<li><a href="https://github.com/AZHenley/bloodnes/blob/73fe096/docs/speed.md">All six builds, game by game</a> · <a href="https://github.com/AZHenley/bloodnes/blob/73fe096/tests/speed_games.csv">Cartridge and script identifiers</a></li>
+<li>Native trials · <a href="https://github.com/AZHenley/bloodnes/blob/9d7dada/docs/head-to-head.csv">Before</a> / <a href="https://github.com/AZHenley/bloodnes/blob/73fe096/docs/head-to-head.csv">After</a></li>
+<li>Chrome trials · <a href="https://github.com/AZHenley/bloodnes/blob/9d7dada/docs/browser-rates.json">Before</a> / <a href="https://github.com/AZHenley/bloodnes/blob/73fe096/docs/browser-rates.json">After</a></li>
+<li><a href="https://github.com/AZHenley/bloodnes/blob/73fe096/RESUME.md">Development log</a> · <a href="https://github.com/AZHenley/bloodnes/blob/73fe096/docs/performance.md">Compiler and CPU experiments</a> · <a href="https://github.com/AZHenley/bloodnes/blob/73fe096/docs/testing.md#verify-an-optimization">Reproducing the checks</a></li>
+</ul>
+</div>
+</article>
+</div>
+</main>
+<footer><a href="https://github.com/AZHenley/bloodnes">Bloodnes on GitHub ↗</a><a href="#top">Back to top ↑</a></footer>
+</div>
+<script>
+// Native before, after, Nestopia, then Chrome before, after, JSNES.
+// Aggregate first, then games in the order shown by the selector.
+const rates = [[4332.812,8239.145,4374.754,2889.606,6071.032,4938.989],[5306.622,11440.843,4646.891,3486.757,8501.047,7841.096],[5955.763,15574.246,4683.325,3870.468,11686.796,10277.493],[4478.15,8383.079,4858.536,3056.55,6199.66,4943.45],[5569.205,12090.254,3955.983,3671.522,9227.931,6643.052],[4277.911,7047.122,4916.464,2791.478,5017.562,3536.914],[4300.242,7788.617,4612.37,2966.484,5610.625,6366.426],[4943.446,8376.49,4382.945,3337.434,6230.532,2803.739],[4040.261,6382.744,4092.938,2765.234,4832.479,6629.842],[3761.843,6305.209,4095.242,2502.921,4545.455,3244.296],[1155.588,4343.912,4758.742,777.566,2886.286,203.964],[4190.523,7690.195,4547.731,2716.161,5347.596,4062.288],[3836.352,5506.851,4242.207,2581.538,4047.501,4046.948],[4903.735,9258.705,3499.738,3296.703,7129.284,5384.063],[4463.339,8318.255,5149.625,2899.112,5909.002,5866.253],[4014.279,6541.508,3657.835,2695.903,4853.594,6448.844],[4607.924,9188.569,4222.717,3218.884,6888.634,6983.254],[5842.398,13603.627,5166.53,3782.16,10334.148,5540.885],[3849.796,6706.802,4260.496,2611.652,4714.028,4352.743],[3930.135,6296.986,4593.307,2643.173,4493.036,4969.357],[6320.318,15081.374,5332.601,4043.127,11591.97,8000.0],[4388.494,8195.997,4453.304,2960.624,5965.407,7545.274],[3643.404,5871.798,4427.088,2417.028,4339.65,6947.667],[4393.702,7663.287,4994.911,2817.96,5360.014,5381.166],[3958.302,6899.648,4531.21,2642.025,4987.538,4167.747],[3767.733,5482.289,2781.489,2597.856,4154.559,2810.044],[4246.021,8071.917,4450.256,2804.869,5783.69,5845.675],[3749.523,5925.281,4578.415,2512.142,4311.664,5517.451],[6304.474,13613.748,5443.568,4192.896,10427.53,7326.018],[5154.053,10267.618,4500.156,3426.24,7526.342,5012.538],[5844.827,13057.458,4901.362,3769.815,9696.19,6521.847],[3836.504,5758.215,2952.425,2566.736,4223.013,3370.031],[4887.968,9532.126,5044.731,3273.347,7097.236,4152.256],[4190.07,6825.422,4689.549,2732.988,4931.778,6151.329],[1669.674,8165.733,4294.607,1143.991,5990.415,2626.97],[4187.226,7657.813,4487.597,2798.848,5626.407,4354.771],[5656.069,12290.942,5173.167,3710.577,9475.683,8920.614],[3820.717,6357.642,4142.856,2540.239,4708.837,6212.479],[6015.364,13663.502,5164.642,3904.725,10369.86,9137.984],[4052.25,6431.962,3850.977,2778.564,4610.428,4172.462],[5579.469,11753.937,5188.493,3790.751,8883.625,5601.804],[4995.596,10427.947,3421.019,3475.888,7855.464,6397.204],[5573.669,12931.856,5336.871,3573.578,9557.193,8736.171],[3232.124,4446.454,3385.066,2272.557,3350.087,4826.255],[4357.743,6974.237,3184.351,2910.648,5331.438,3933.91],[3666.782,5767.676,2878.723,2467.106,4298.003,3955.176],[3876.655,6250.429,4311.321,2643.405,4581.562,2873.015],[6346.547,16701.428,5338.802,4001.067,12610.45,10493.181],[5080.93,9451.582,4967.342,3409.116,6949.301,3858.211],[4044.404,6574.838,4392.491,2674.989,4811.549,3227.544],[4049.817,7006.772,4519.135,2706.36,5192.114,6242.202]];
+const game = document.getElementById('game');
+const buttons = document.querySelectorAll('[data-match]');
+const panels = document.querySelectorAll('.panel');
+const number = new Intl.NumberFormat('en-US', {maximumFractionDigits:0});
+function draw() {
+  const values = rates[game.selectedIndex];
+  const name = game.selectedOptions[0].textContent;
+  document.getElementById('selection').textContent = name + (/[!.?]$/.test(name) ? '' : '.');
+  for (const button of buttons) {
+    const match = button.dataset.match;
+    button.setAttribute('aria-pressed', match ? name.includes(match) : game.selectedIndex === 0);
+  }
+  panels.forEach((panel, index) => {
+    const points = values.slice(index * 3, index * 3 + 3);
+    const gain = (points[1] / points[0] - 1) * 100;
+    panel.querySelector('.gain').textContent = '+' + gain.toFixed(1) + '%';
+    panel.querySelectorAll('.row').forEach((row, i) => {
+      row.querySelector('b').textContent = number.format(points[i]);
+      row.querySelector('i').style.width = (100 * points[i] / Math.max(...points)) + '%';
+    });
+  });
+}
+for (const button of buttons) {
+  button.addEventListener('click', () => {
+    game.selectedIndex = Array.from(game.options).findIndex(option => option.text.includes(button.dataset.match));
+    draw();
+  });
+}
+game.addEventListener('change', draw);
+document.getElementById('picker').hidden = false;
+draw();
+const nav = [...document.querySelectorAll('.side a')];
+const sections = nav.map(link => document.querySelector(link.hash));
+const progress = document.getElementById('progress');
+function track() {
+  const height = document.documentElement.scrollHeight - innerHeight;
+  progress.style.transform = 'scaleX(' + (height > 0 ? scrollY / height : 0) + ')';
+  const current = sections.filter(section => section.getBoundingClientRect().top <= innerHeight * .26).length - 1;
+  nav.forEach((link, i) => {
+    if (i === Math.max(0, current)) link.setAttribute('aria-current','location');
+    else link.removeAttribute('aria-current');
+  });
+}
+addEventListener('scroll',track,{passive:true});
+addEventListener('resize',track);
+track();
+</script>
+</body>
+</html>

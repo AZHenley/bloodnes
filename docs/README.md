@@ -26,7 +26,7 @@ Run the commands in these guides from the repository root.
 | Which games have reached a known outcome? | [Ten best-selling games](top-ten.md) · [Reviewed endings](../RESUME.md#reviewed-game-endings) |
 | Which cartridges were tested? | [Licensed catalog](compatibility.md) · [Regional gameplay](pal-play.md) |
 | What's missing from the catalog run? | [Missing revisions](cartridge-search.md) · [Identify unmatched files](catalog-triage.md) |
-| How fast is the emulator? | [50-game comparisons](speed.md) · [Performance experiments](performance.md) · [Raw measurements](performance.csv) |
+| How fast is the emulator? | [Making Bloodnes faster (offline HTML)](performance.html) · [50-game comparisons](speed.md) · [Performance experiments](performance.md) · [Raw measurements](performance.csv) |
 | How can I reproduce the checks? | [Diagnostics and benchmarks](testing.md) · [Seeded fuzzing](fuzzing.md) |
 
 For implementation details, see the [project layout and development plan](../PLAN.md)
