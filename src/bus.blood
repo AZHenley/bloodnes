@@ -551,6 +551,17 @@ fn frame(mut c: Console) {
 // During the interrupt-like stack accesses writes are inhibited.
 @overflow(wrap)
 fn reset_button(mut c: Console) {
+    if c.bus.board.id==37 || c.bus.board.id==105 {
+        c.bus.board.extra_banks[0]=0
+        if c.bus.board.id==105 {
+            c.bus.board.low_since=0
+            c.bus.board.running=false
+            c.bus.board.irq=false
+            c.bus.board.serial=16
+            c.bus.board.control |= 12
+        }
+        layout(mut c.bus.board)
+    }
     if c.bus.board.id==5 {
         c.bus.board.m5=Mmc5 { ram_bytes:c.bus.board.m5.ram_bytes }
         c.bus.board.irq=false

@@ -7,7 +7,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 from agent import Bloodnes
 
 
-BOARDS = (0,1,2,3,4,5,7,9,10,11,13,19,21,22,23,24,25,26,28,31,34,47,64,66,69,71,78,79,87,101,113,118,119,140,180,184,232)
+BOARDS = (0,1,2,3,4,5,7,9,10,11,13,19,21,22,23,24,25,26,28,31,34,37,47,64,66,69,71,78,79,87,101,105,113,118,119,140,180,184,206,232)
 
 
 def probe(mapper=0):
@@ -18,8 +18,10 @@ def probe(mapper=0):
                        'ad 16 40 4a 66 01 ad 17 40 4a 66 02 ca d0 f1 e6 00 4c 00 80')
     page[:len(code)]=code
     page[-6:]=b'\x00\x80'*3
-    if mapper == 47:
-        return b'NES\x1a'+bytes([16,32,240,32])+bytes(8)+page*32+bytes(262144)
+    if mapper == 105:
+        return b'NES\x1a'+bytes([16,0,144,96])+bytes(8)+page*32
+    if mapper in (37,47):
+        return b'NES\x1a'+bytes([16,32,(mapper&15)<<4,32])+bytes(8)+page*32+bytes(262144)
     return b'NES\x1a'+bytes([2,int(mapper==119),(mapper&15)<<4,mapper&240])+bytes(8)+page*4+bytes(8192 if mapper==119 else 0)
 
 
