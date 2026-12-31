@@ -35,7 +35,7 @@ and CATALOG.tsv. Without an override, it looks for a populated
 
 ## Latest validation scope
 
-Build `6fbe528` passed the following replay, agent and device tests.
+Build `d8bf2b0` passed the following replay, agent and device tests.
 Run them with local copies of the named standalone games.
 
 ```sh
@@ -43,22 +43,24 @@ python3 tools/state_codec.py --check
 python3 tests/states.py "$GAMES"
 python3 tests/explore_checks.py
 python3 tests/lightgun.py "$DUCK_HUNT"
-python3 tests/power_pad.py "$ATHLETIC_WORLD" "$DANCE_AEROBICS" "$TRACK_MEET"
+python3 tests/power_pad.py "$ATHLETIC_WORLD" "$DANCE_AEROBICS" "$TRACK_MEET" --stadium-events "$STADIUM_EVENTS"
 ```
 
-All 706 cartridges matched after migration to a second process and replay,
-including the halted cartridge. State tests cover four previous BNS2 layouts,
+All 706 cartridges matched after migration to a second process and replay.
+State tests cover four previous BNS2 layouts,
 including the one before the delayed PPU operations were saved.
 New trailing fields start at zero on import. BNS1 files must be recreated.
 A Zapper agent completed Game A round one with 10 hits, testing each aimed shot against an off-screen
 control. Three Power Pad games responded to sensor sequences, confirmed
 by comparing against idle branches and inspecting the resulting screens.
+The fourth test checks a full 100 m race, compares with a stationary
+control, checks the finish screen and replays from a saved start.
 Native tests exhaust the 4,096 sensor combinations. Mapper 47 currently
 has synthetic coverage only. The available two-game archive contains
 half the payload size of the [documented board](https://nesdir.github.io/407D6FFD_USA.html)
 and declares mapper 4. Do not override it without a verified dump.
 
-The first bot pass explored 618 games, flagged 87 and found one CPU halt.
+Before the replacement, the first bot pass explored 618 games, flagged 87 and found one CPU halt.
 The longer review pass cleared 76 flags. One of the 11 remaining cases had
 scrambled graphics. Both chip checksums matched [a CNROM cartridge](https://nesdir.github.io/02CC3973_USA.html).
 Replaying the same 1500 frames after correcting copier header detection
@@ -72,8 +74,8 @@ All five light gun and mat games produced responsive, changing screens.
 Longer warmup helped a two-pad bot reach the basketball court. One sports
 game still needed manual menu choices and a two-game archive halted on
 frame 170 when both players pressed Start. The same input also halted
-on the previous build. This is a different case from the single halt
-in the fixed 482-frame smoke test. Preserve the two failures separately.
+on the previous build. This separate two-player halt remains open. The damaged cartridge
+that halted in the fixed 482-frame smoke test has been replaced.
 
 Replaying on the older `98a2b16` build produced two timing differences
 associated with cancelled DMC reads and delayed reloads. Verify against
@@ -83,7 +85,7 @@ hardware before drawing conclusions about those games.
 
 | Test | Result |
 | --- | --- |
-| Native tests | 74 passed, zero lint findings |
+| Native tests | 76 passed, zero lint findings |
 | [NES6502 vectors](https://github.com/SingleStepTests/65x02/tree/main/nes6502) | 2,560,000 passed with the default CPU model |
 | [nestest](https://github.com/christopherpow/nes-test-roms/tree/master/other) | 8,991 instruction boundaries matched |
 | Native agent | 256 pad masks, branching, restores, breakpoints, 23 mapper IDs |
@@ -133,6 +135,76 @@ bytes. They cannot verify within-instruction transitions or analog output.
 `tests/diagnostic_checks.py` exercises malformed checksums and a deliberate
 fault in each trace. A failed probe makes the suite exit nonzero.
 
+## Cross-core accuracy
+
+`tests/coin_compare.py` used the same pinned AccuracyCoin, two neutral
+controllers, a one-frame Start pulse on frame 90 and 5,400 total frames.
+Each external core ran in a separate process. System RAM was available
+from every tested core. The external results use RAM only. Bloodnes
+also checks the on-screen total.
+
+| Build | Result |
+| --- | --- |
+| Bloodnes | 147/147 |
+| Nestopia 2.0.0 f7f5868 | 147/147 |
+| Mesen2 2.0.0 Libretro | 143/147 |
+| Mesen 0.9.9 Libretro | 110/147 |
+| FCEUmm SVN dac51b8 | Incomplete, 75 passes, 6 failures and 66 unresolved |
+
+The FCEUmm result block was unchanged after 16,200 frames. The Mesen2
+failures were at $0491, $0492, $0493 and $0497. Results apply to these
+specific core builds and settings. The suite does not rank cartridge
+support, regional timing, audio fidelity or full-game compatibility.
+
+## Current speed comparison
+
+Build `d8bf2b0` shares page selection between tile and attribute reads,
+skips off-screen sprites in groups of four and avoids redundant controller
+latch work. The geometric mean of the four median frame rates increased
+**12.9%** against `d571af5` in five rotating trials.
+
+| Game | Previous fps | Current fps | Gain |
+| --- | ---: | ---: | ---: |
+| Zelda | 3,276.3 | 3,685.6 | 12.5% |
+| Mega Man | 3,159.4 | 3,577.0 | 13.2% |
+| Super Mario Bros. 3 | 3,039.2 | 3,389.0 | 11.5% |
+| Mega Man III | 2,972.5 | 3,398.1 | 14.3% |
+
+In this run Nestopia's defaults produced filtered 602×224 video.
+Mesen2 and FCEUmm produced 256×224. Bloodnes produced 256×240.
+A separate run with `tests/compare.py --native-video --trials 4`
+disabled cropping and NTSC filters and required 256×240 across
+all four cores. Median fps in this second run are shown below.
+
+| Game | Bloodnes | Mesen2 | Nestopia | FCEUmm |
+| --- | ---: | ---: | ---: | ---: |
+| Zelda | 3,874.4 | 1,009.0 | 5,138.5 | 18,035.6 |
+| Mega Man | 3,712.8 | 922.9 | 4,688.2 | 21,041.3 |
+| Super Mario Bros. 3 | 3,471.6 | 894.0 | 3,314.2 | 17,222.1 |
+| Mega Man III | 3,454.0 | 908.2 | 3,064.1 | 14,447.8 |
+| Geometric mean | 3,624.0 | 932.5 | 3,954.9 | 17,529.6 |
+
+Nestopia averaged 9.1% more frames per second than Bloodnes, with
+its lead concentrated on the first two games. FCEUmm averaged 4.84
+times Bloodnes throughput. Bloodnes averaged 3.89 times Mesen2 throughput.
+These comparisons use the Libretro builds listed above.
+
+Both runs used an Apple M5 Max, a separate 120-frame warmup per
+program and game, then 1,500 frames per trial with video and PCM.
+The first and third games used input script 0, the others script 1.
+Order rotated each trial. Timings include startup and shutdown.
+Every core gave repeatable results and a different sampled video
+hash with neutral input. Equal dimensions and controller inputs
+still allow different scenes, sound processing and emulation settings.
+
+The two Bloodnes builds matched sampled video and, in separate
+`--check-pcm` trials, rolling hashes over 1,197,962 samples per game.
+All 706 smoke reports, serialized state comparisons across 20 mappers
+and 376 additional diagnostic reports matched. The initial replay
+set retained 705 prior movies and used a recording from `d571af5`
+for the verified replacement cartridge. All 706 initial and 87 longer
+movies matched over 11,875 checkpoints and 439,728 frames.
+
 ## External catalog and private benchmarks
 
 The local catalog has 544 distinct diagnostic cartridges. The separate
@@ -160,8 +232,9 @@ Three unscored raster and color demos also changed their image hashes.
 Other diagnostics returned 34 zero result codes, 1 failure, 173 run-only
 and 25 rejected headers. Audio probes still require listening checks.
 The private smoke test applies 240 neutral frames, 2 Start frames and
-240 neutral frames. 705 of 706 archives completed, one halted and none
-were rejected. This only measures execution. Both scripted gameplay checks
+240 neutral frames. All 706 archives completed after a damaged image
+was replaced with a [verified dump](https://nesdir.github.io/FCE71311_USA.html). The previous build also completed
+706 with the corrected library. This only measures execution. Both scripted gameplay checks
 also reached playable scenes, verified visually. Physical controllers and
 speaker output remain unverified. The SDL loop was tested with dummy drivers.
 
@@ -254,8 +327,8 @@ With `86c4b56` as the reference, serialized states and replay results
 matched across all 706 cartridges and 20 mappers. All 706 smoke reports
 and 376 additional diagnostic reports matched their prior baselines.
 All 11,863 recorded checkpoints over 439,295 frames matched, including
-the previous halt. Its cartridge program checksum differs from the
-published dump. Keep it in the results pending verification.
+the historical halt. Its cartridge program checksum differed from the
+published dump. The newer results use the verified cartridge.
 
 ### Earlier batch rendering validation
 
@@ -303,7 +376,11 @@ script. The timing runs omit this optional audio checksum.
 python3 tests/compare.py "$ZELDA" "$MEGAMAN" --reference "$PCM_REFERENCE" --check-pcm --trials 2
 ```
 
-### Headless video and audio benchmark
+### Earlier headless video and audio benchmark
+
+This older host ignored v1 and v2 core options. Compare these numbers
+only within this table. The newer host applies the registered defaults
+and supports explicit 256×240 output.
 
 `tests/compare.py` ran five rotating trials on the same Mac, with a
 120-frame warmup followed by 1,500-frame scripts. Each process loaded
@@ -345,6 +422,6 @@ establish an overall speed or accuracy ranking.
    hardware. The current timer is an approximation.
 4. Compare sprites and IRQ timing against hardware during mid-scanline
    rendering changes, including 8x16 sprites on MMC3 games. Profile
-   the smaller regressions on the two non-MMC3 scripts. Keep the
+   the remaining gap to Nestopia at 256×240. Keep the
    per-dot and per-clock comparisons, check PCM with `--check-pcm` and
    run the cartridge suite with `--exact` for speed changes.

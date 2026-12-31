@@ -22,6 +22,19 @@ screen to `.cache/accuracy.png` and exits nonzero on an incomplete run
 or any missed test. The [validation notes](RESUME.md) cover other suites,
 known failures, game checks and benchmark conditions.
 
+To compare the same pinned test against locally installed Libretro cores,
+use the host described in the benchmarking section. Pass one `--core`
+per native library.
+
+```sh
+python3 tests/coin_compare.py --include "$HEADERS" --core "$MESEN2" --core "$NESTOPIA" --core "$FCEUMM"
+```
+
+The runner reads the 147 result slots from system RAM and skips six
+unused addresses. It retries an incomplete external run with three times
+the frame budget. A core without exposed RAM is marked unavailable.
+The Bloodnes check also verifies the score on screen.
+
 Power-on palette RAM defaults to [a measured NTSC sample](https://github.com/christopherpow/nes-test-roms/blob/95d8f621ae55cee0d09b91519a8989ae0e64753b/blargg_ppu_tests_2005.09.15b/source/power_up_palette.asm).
 Real units can differ. Use `BLOODNES_POWER_PALETTE=zero` to replay movies
 recorded with the old startup colors. Reset preserves palette RAM.
@@ -310,12 +323,18 @@ Use the optional [Libretro API](https://docs.libretro.com/development/cores/deve
 frontend to benchmark locally supplied cores. Provide the directory
 containing `libretro.h` and a trusted native library for each core.
 The harness links and runs native code. Use only libraries you trust.
+It applies the default values registered with the Libretro v1 and v2
+core options APIs. This matters for cores that rely on the frontend
+to initialize their palette.
 
 ```sh
 python3 tests/compare.py "$ZELDA" "$MEGAMAN" --include "$HEADERS" \
-  --core "$MESEN" --core "$NESTOPIA" --core "$FCEUMM" --trials 4
+  --core "$MESEN2" --core "$NESTOPIA" --core "$FCEUMM" --trials 4 --native-video
 ```
 
+The `--native-video` flag disables NTSC filtering and overscan cropping
+on the tested Mesen2, Nestopia and FCEUmm cores. It checks for 256×240
+output on each run. Omit it to benchmark each core with its defaults.
 You can combine `--reference` and `--core` in the same run.
 The script extracts each private cartridge into a temporary directory.
 It alternates execution order, checks frame counts and within-core
