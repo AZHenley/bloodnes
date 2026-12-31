@@ -1,5 +1,5 @@
 """Synthetic coverage checks. No downloaded metadata or cartridge files required."""
-from hashlib import sha1
+from hashlib import sha1, sha256
 import json
 from pathlib import Path
 import tempfile
@@ -13,6 +13,7 @@ from compatibility import OVERDUMPS, changed, evidence, identify, inventory, par
 from protocol import probe
 from compatibility import soak_replay
 from soak_movies import movies
+from soak_review import followup
 
 
 class CatalogTests(unittest.TestCase):
@@ -126,6 +127,24 @@ class CatalogTests(unittest.TestCase):
             broken.import_state=lambda frame: None
             with self.assertRaisesRegex(ValueError,'late replay diverged'):
                 soak_replay(broken,broken.run,region)
+
+    def test_followup_requires_original_timeline(self):
+        profile=dict(host='host',window=2,cores=['one','two'])
+        case=dict(status='replayed',region='ntsc',mapper=0,archive='a',payload='game',
+                  labels=[dict(name='test')],reference_profile=profile,active=dict(frame=540),
+                  exact_frames=[],soak=dict(samples=[dict(frame=840+i*300) for i in range(12)]))
+        movie,=movies([case],'ntsc',review_only=True)
+        actions=[s['moves'] for s in movie['steps']]
+        digest=sha256(json.dumps(actions,separators=(',',':')).encode()).hexdigest()
+        samples=[dict(frame=s['end']['frame'],cores=[dict(error=0),dict(error=0)],
+                      between=dict(error=0)) for s in movie['steps']]
+        ref=dict(profile,mapper=0,movie=digest,status='COMPARED',samples=samples)
+        result=followup(case,ref,True,profile['cores'])
+        self.assertEqual(len(result['both']),13)
+        self.assertEqual(case['exact_frames'],[])
+        for field in (dict(movie='other'),dict(samples=samples[:-1]),dict(mapper=1),dict(cores=['one','x'])):
+            with self.assertRaises(ValueError):
+                followup(case,dict(ref,**field),True,profile['cores'])
 
     def test_separate_board_and_accessory_evidence(self):
         with tempfile.TemporaryDirectory() as td:
