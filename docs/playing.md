@@ -42,6 +42,7 @@ agent inputs preserve every button combination.
 | Key | Action |
 | --- | --- |
 | I | Show or hide the [info panel](#info-panel) |
+| C | Pause for [memory search and cheats](#memory-search-and-cheats) or return to the game |
 | Space | Pause or resume |
 | Period | Advance one frame while paused |
 | Tab | Fast-forward |
@@ -72,6 +73,45 @@ again to hide it. To start with the panel open, run
   **Rewind** shows how many seconds you can go back. Race mode disables rewind.
 - **Hardware** shows the region, mapper number, audio status and port two device.
   The pad rows highlight the last emulated inputs. `-` means Select and `+` means Start.
+
+### Memory search and cheats
+
+Press **C** during normal play. The panel pauses emulation and searches
+the 2,048 bytes of internal CPU RAM (`$0000`–`$07FF`). **C** or **Escape**
+returns to the previous play or pause state. Race mode disables cheats.
+
+**Find a value** such as lives or health.
+
+1. Press **N** to start a new search. If you know the current number,
+   press **S**, type it and press **Return**. Otherwise keep all addresses.
+2. Press **C**, change the value in the game, then press **C** again.
+3. Press **D** if it decreased, **U** if it increased, **X** if it changed
+   either way or **T** if it stayed the same. **S** filters by an exact
+   value. Each scan narrows the hits and updates the baseline.
+4. Repeat until a few addresses remain. Compare **BASE** (last scan) with
+   **NOW** (current value). The **HEX** column shows the same byte in hexadecimal.
+
+Click a row or use the arrow keys to select a byte. Left and Right page
+through the list. Click the tabs or press **Tab** to switch between search
+hits, all RAM and frozen bytes. **G** jumps to a hexadecimal address.
+
+- **E** or double-click edits the selected byte. Enter a decimal value
+  from 0 to 255, or press **X** first for hex. **Return** confirms and
+  **Escape** cancels. Editing a frozen byte updates its locked value.
+- **F** freezes or releases the selected byte. **L** releases all locks.
+  Starting a new search keeps existing locks. Releasing a byte leaves
+  its current value in place until the game changes it.
+
+**Mega Man II example.** In Air Man's stage on the tested NTSC cartridge,
+press **C**, **G**, type `06C0` and press **Return**. Press **E**, type
+`28` and press **Return** to refill health. Press **F** to freeze it,
+then **C** to play.
+
+Locks apply at frame boundaries, including after rewind and loading a
+checkpoint. A game can still react to a change within a frame. Locks
+and searches end when you quit. A checkpoint includes the edited RAM
+itself. Save a checkpoint with **F5** before experimenting. If an edit
+breaks the game, release all locks before restoring with **F8**.
 
 ### Port two accessories
 

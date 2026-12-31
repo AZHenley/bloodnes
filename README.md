@@ -56,6 +56,7 @@ Supply your own `.nes` file or [single-game ZIP](docs/playing.md#build-and-play)
 Use **arrows** to move, **X / Z** for A / B and **Return** for Start.
 Press **Space** to pause, then **period** to step one frame. Hold **Backspace** to rewind.
 Press **I** to toggle the [info panel](docs/playing.md#info-panel) with live FPS, playback state and controller inputs.
+Press **C** to [search RAM, edit values and freeze cheats](docs/playing.md#memory-search-and-cheats).
 
 [All controls and saves](docs/playing.md#controls) · [Supported hardware](docs/hardware.md) · [Headless commands](docs/playing.md#headless-commands)
 
