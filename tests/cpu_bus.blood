@@ -36,7 +36,9 @@ fn state(data: [u8], i: u64) -> Registers {
 pub fn main() fails { std.sys.IoError } {
     provide { std.sys.Host } {
         let total: u64=0
-        let model=std.os.env("BLOODNES_LXA") ?? DEFAULT_LXA
+        // SingleStepTests nes6502/v1 was generated with the EE variant
+        // of $AB. Keep one explicit model for all 256 vector files.
+        let model=std.os.env("BLOODNES_LXA") ?? "EE"
         let mask=lxa_model(model) ?? return std.sys.Process.exit(2)
         let bad: u64=0
         for file in std.os.args() {

@@ -14,6 +14,13 @@ fn pcm_hash(samples: [i16], seed: u32) -> u32 {
     hash
 }
 
+fn configure_cpu(mut c: Console) -> bool needs { std.sys.Env } {
+    let model=std.os.env("BLOODNES_LXA") ?? return true
+    c.cpu.lxa_mask=lxa_model(model) ?? return false
+    c.lxa_pinned=true
+    true
+}
+
 pub fn main() fails { std.sys.IoError } {
     provide { std.sys.Host, Desktop } {
         let args = std.os.args()
@@ -29,8 +36,7 @@ pub fn main() fails { std.sys.IoError } {
         let palette=std.os.env("BLOODNES_POWER_PALETTE") ?? "measured"
         if palette=="zero" { machine.bus.video.colors=zeros(32) }
         else if palette!="measured" { return fatal("BLOODNES_POWER_PALETTE must be measured or zero") }
-        let model=std.os.env("BLOODNES_LXA") ?? DEFAULT_LXA
-        machine.cpu.lxa_mask=lxa_model(model) ?? return fatal("BLOODNES_LXA must be EE or FF")
+        if !configure_cpu(mut machine) { return fatal("BLOODNES_LXA must be EE or FF") }
         if args[0]=="replay" {
             if args.len()!=6 { return fatal("replay ROM pads.bin max_frames tail_frames screen.png") }
             let limit=std.num.parse_u64(args[3]) ?? 0

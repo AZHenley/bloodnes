@@ -48,8 +48,8 @@ Both new builds reproduced the previous 706 cartridge startup reports,
 reviewed endpoints. All 12 benchmark games matched across the three
 builds on sampled RGB, sample count and a rolling checksum over every
 PCM sample. AccuracyCoin scored 147/147 with both LXA settings. The
-extended suite retained its five known failures on EE and passed all
-162 checks on FF. See [validation details](../RESUME.md#test-results).
+extended suite passed all 162 checks on FF, which became the console
+default after these benchmarks. See [validation details](../RESUME.md#test-results).
 
 ## What the CPU spends time on
 

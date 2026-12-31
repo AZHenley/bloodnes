@@ -11,12 +11,10 @@ struct Registers {
     y: u8 = 0
     p: u8 = 36
     halt: bool = false
-    // Default immediate LAX mask matches the nes6502 single-step corpus.
-    lxa_mask: u8 = 0xee
+    // Immediate LAX ($AB) is chip-dependent. The console ROMs expect
+    // the operand in both A and X, independent of the old accumulator.
+    lxa_mask: u8 = 0xff
 }
-
-// Keep the command line and the single-step harness on the same model.
-const DEFAULT_LXA:str="EE"
 
 fn lxa_model(name: str) -> Option<u8> {
     if name=="EE" { return .Some(0xee) }

@@ -98,7 +98,7 @@ class Bloodnes:
         return base64.b64decode(self.request('export'), validate=True)
 
     def import_state(self, data):
-        """Restore a snapshot from the same cartridge, CPU model and schema."""
+        """Restore a cartridge snapshot with its saved CPU model unless explicitly pinned."""
         return self.request('import', state=base64.b64encode(data).decode('ascii'))
 
     def image(self):

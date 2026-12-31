@@ -496,6 +496,8 @@ fn wr(mut b: Bus, a: u16, value: u8) {
 struct Console {
     cpu: Registers
     bus: Bus
+    // An explicit host override also constrains snapshot imports.
+    lxa_pinned: bool = false
 }
 
 fn power(move board: Board) -> Console {

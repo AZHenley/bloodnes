@@ -35,13 +35,19 @@ unused addresses. It retries an incomplete external run with three times
 the frame budget. A core without exposed RAM is marked unavailable.
 The Bloodnes check also verifies the score on screen.
 
-Immediate LAX ($AB) defaults to EE to reproduce every supplied
-[single-step trace](https://github.com/SingleStepTests/65x02/tree/main/nes6502).
-Use `BLOODNES_LXA=FF` for snapshots made under the previous FF default
-or the five instruction ROMs that expect FF. The two models disagree
-on one unstable instruction. Snapshots require the same model for import.
-`tests/cpu.sh` uses the selected model for the entire suite and fails
-on any mismatch, including those with FF.
+Normal play uses the FF behavior of immediate LAX ($AB). This
+undocumented instruction loads the supplied byte into both A and X.
+[Reported hardware behavior](https://www.nesdev.org/wiki/Talk%3AProgramming_with_unofficial_opcodes)
+can vary. Snapshots automatically resume with their saved behavior.
+Setting `BLOODNES_LXA=EE` or `BLOODNES_LXA=FF` explicitly locks the
+session to that model and rejects incompatible snapshots.
+
+The [single-step traces](https://github.com/SingleStepTests/65x02/tree/main/nes6502)
+expect EE. `tests/cpu.sh` uses that model for all 256 files by default.
+For a direct comparison with the console, `BLOODNES_LXA=FF tests/cpu.sh`
+reports 4,422 differences confined to $AB. Neither run skips any cases.
+The native tests independently check the console behavior for all
+65,536 accumulator and operand combinations.
 
 Power-on palette RAM defaults to [a measured NTSC sample](https://github.com/christopherpow/nes-test-roms/blob/95d8f621ae55cee0d09b91519a8989ae0e64753b/blargg_ppu_tests_2005.09.15b/source/power_up_palette.asm).
 Real units can differ. Use `BLOODNES_POWER_PALETTE=zero` to replay movies

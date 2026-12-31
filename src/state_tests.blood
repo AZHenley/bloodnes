@@ -24,18 +24,48 @@ test "snapshot retains sound phase, pipeline and RAM but discards queued audio" 
     assert pcm.len()>0 && c.bus.synth.pcm==pcm
 }
 
-test "immediate LAX distinguishes console and trace models and states stay model specific" {
+test "immediate LAX snapshots retain their model and respect explicit overrides" {
     let b=cartridge(board_fixture(0)) ?? return assert false
     let c=power(move b)
     c.bus.memory[0]=0xab
     c.bus.memory[1]=17
     c.cpu.pc=0
-    let saved=freeze(c)
-    advance(mut c)
-    assert c.cpu.a==0 && c.cpu.x==0 && c.cpu.p & 130 == 2
-    assert thaw(mut c,saved)
-    c.cpu.lxa_mask=0xff
-    assert !thaw(mut c,saved)
+    let console=freeze(c)
+    assert console[12]==0xff
+    c.cpu.lxa_mask=0xee
+    let old=freeze(c)
+    assert thaw(mut c,console)
     advance(mut c)
     assert c.cpu.a==17 && c.cpu.x==17 && c.cpu.p & 130 == 0
+    assert thaw(mut c,old) && freeze(c)==old
+    advance(mut c)
+    assert c.cpu.a==0 && c.cpu.x==0 && c.cpu.p & 130 == 2
+    c.lxa_pinned=true
+    assert !thaw(mut c,console)
+    assert thaw(mut c,old) && c.lxa_pinned
+    c.cpu.lxa_mask=0xff
+    assert !thaw(mut c,old)
+    assert thaw(mut c,console) && c.lxa_pinned
+}
+
+test "console LAX immediate loads the operand for every accumulator and operand byte" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.memory[0]=0xab
+    for a in 0u16..256 {
+        for operand in 0u16..256 {
+            let value=operand.to_u8()
+            c.cpu.pc=0
+            c.cpu.a=a.to_u8()
+            c.cpu.x=~value
+            c.cpu.p=if a & 1 == 0 { 0x26 } else { 0xed }
+            let preserved=c.cpu.p & 0x7d
+            c.bus.memory[1]=value
+            let before=c.bus.cycles
+            advance(mut c)
+            let flags:u8=if value==0 { 2 } else if value>=128 { 128 } else { 0 }
+            assert c.cpu.a==value && c.cpu.x==value && c.cpu.p==(preserved | flags)
+            assert c.cpu.pc==2 && c.bus.cycles==before+2 && c.bus.latch==value
+        }
+    }
 }

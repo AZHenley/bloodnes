@@ -19,23 +19,31 @@ python3 tests/expansion.py
 python3 tests/mmc5_ram.py
 uv run tests/mcp_stdio.py
 python3 tests/diagnostics.py --accuracycoin
-BLOODNES_LXA=FF python3 tests/diagnostics.py --accuracycoin
+BLOODNES_LXA=EE python3 tests/diagnostics.py --accuracycoin
 python3 tests/diagnostics.py
-BLOODNES_LXA=FF python3 tests/diagnostics.py
+BLOODNES_LXA=EE python3 tests/diagnostics.py
 python3 tests/diagnostic_checks.py
 python3 tests/diagnostics.py --extended
 python3 tests/diagnostics.py --extended --as-dumped
-BLOODNES_LXA=FF python3 tests/diagnostics.py --extended --as-dumped
-BLOODNES_LXA=FF python3 tests/diagnostics.py --extended
+BLOODNES_LXA=EE python3 tests/diagnostics.py --extended --as-dumped
+BLOODNES_LXA=EE python3 tests/diagnostics.py --extended
 ```
 
-The default EE and as-dumped extended runs exit nonzero for known failures. The
+The optional EE and as-dumped extended runs exit nonzero for the differences described below. The
 diagnostic runner downloads missing pinned tests with checksum validation.
 Set `BLOODNES_ROMS` to an external NES library containing Diagnostics
 and CATALOG.tsv. Without an override, it looks for a populated
 `~/Dropbox/ROMs/NES/Diagnostics` and falls back to .cache/library.
 
 ## Latest validation scope
+
+Console startup now defaults to FF. All five previously failing CPU
+ROMs pass without overrides, including the combined and individual
+immediate instruction checks. Across the 706 local games, loading
+snapshots from `1127861` retained the original EE state byte for byte
+after 173 CPU steps and replay. Fresh startup states after 242 frames
+differed only in the CPU model byte and checksum. The saved model is
+restored unless the session has an explicit environment override.
 
 The 37-mapper build matches `ab52a63` on all 706 local games across
 20 mapper IDs for serialized states after 242 frames, 173 additional
@@ -288,14 +296,14 @@ No cartridge or screenshot is included.
 
 | Test | Result |
 | --- | --- |
-| Native tests | 123 passed, zero lint findings |
+| Native tests | 124 passed, zero lint findings |
 | [NES6502 vectors](https://github.com/SingleStepTests/65x02/tree/main/nes6502) | 2,560,000 passed with EE, 4,422 disagreements with FF |
 | [nestest](https://github.com/christopherpow/nes-test-roms/tree/master/other) | 8,991 instruction boundaries matched |
 | Native agent | 256 pad masks, branching, restores, breakpoints, 37 mapper IDs |
 | MCP | 16 tools exercised by two concurrent isolated clients |
-| Core diagnostic ROMs | 53/54 default, 54/54 with FF |
-| Extended with EE (default) | 157 passed, 5 failed, 4 behavioral probes matched |
-| Extended including core, FF | 162 passed, 0 failed, 4 behavioral probes matched |
+| Core diagnostic ROMs | 54/54 default, 53/54 with EE |
+| Extended with EE (trace model) | 157 passed, 5 failed, 4 behavioral probes matched |
+| Extended including core, FF (default) | 162 passed, 0 failed, 4 behavioral probes matched |
 | [AccuracyCoin](https://github.com/100thCoin/AccuracyCoin) | 147/147 in both modes |
 
 The CPU driver supplies trace read values and checks final registers,
@@ -307,12 +315,19 @@ and individual result codes to agree. On the earlier build it correctly
 returned a failure with results at $048E, $0491 and $0492. Suites overlap,
 so avoid combining counts.
 
-Immediate LAX ($AB) uses EE by default to reproduce the single-step
-traces. The [hardware discussion](https://www.nesdev.org/wiki/Talk%3AProgramming_with_unofficial_opcodes)
-describes possible chip variation. The harness now applies one model
-to all 256 opcodes and requires 10,000 cases for each. Running it with
-`BLOODNES_LXA=FF` fails on 4,422 of the 10,000 $AB vectors. The five
-diagnostic ROM failures on EE reflect the same model difference.
+The five instruction ROMs all exercise immediate LAX ($AB). In the
+default FF model both registers receive the operand. The EE variant
+uses `(A | $EE) & operand`. With A initially zero and operand $11, the
+two variants produce $11 and $00 respectively. The [hardware discussion](https://www.nesdev.org/wiki/Talk%3AProgramming_with_unofficial_opcodes)
+reports FF and cautions that chips can vary. The native suite exercises
+all 65,536 accumulator and operand pairs, flags, cycles and the final
+bus byte under the console default. No ROM identity selects the model.
+
+The single-step harness selects EE explicitly for the entire external
+trace corpus. `BLOODNES_LXA=FF tests/cpu.sh` compares the console
+model directly against the same corpus and returns nonzero for 4,422
+of the 10,000 $AB vectors. The other 255 opcode files match in full.
+
 The extended counts above include three revision-specific tests run
 with temporary NES 2.0 mapper 4.4 headers for
 [NEC MMC3](https://www.nesdev.org/wiki/Submapper). The runner also prints
@@ -699,9 +714,9 @@ preserves the low byte already on the address latch. For a simultaneous
 read and latch enable the emulator uses the preceding data byte. This
 deterministic choice cannot reproduce all analog feedback outcomes.
 Three unscored raster and color demos also changed their image hashes.
-With the default EE model, other catalog diagnostics yield 43 passes
-(including nine VRC reports), 180 run-only results, one instruction
-failure and nine rejected headers. Three are VRC7 audio probes and
+With the default FF model, other catalog diagnostics yield 44 passes
+(including nine VRC reports), 180 run-only results and nine rejected
+headers. Three are VRC7 audio probes and
 six request more than 128 KiB of MMC5 work RAM. The 35 Holy Mapperel
 probes above are outside this catalog. Audio probes still require
 listening checks.
@@ -779,7 +794,7 @@ two-trial `--check-pcm` run.
 
 All 706 smoke reports, serialized state comparisons and 376 additional
 diagnostic reports matched. AccuracyCoin held at 147/147 in both modes.
-The extended suite retained its five default CPU-model failures.
+These historical measurements used the earlier EE default.
 
 ### CPU bus, video and audio performance checks
 

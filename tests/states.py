@@ -1,9 +1,11 @@
 """Check exact checkpoint migration across processes, without writing any saves."""
 import argparse
+import os
 from functools import partial
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import tempfile
+from unittest.mock import patch
 import zlib
 
 from protocol import BOARDS, Bloodnes, probe, expect_error
@@ -32,6 +34,38 @@ def exercise(rom, reference=None):
 
 def checked(body):
     return body + zlib.crc32(body).to_bytes(4, 'little')
+
+
+def cpu_models(rom):
+    # LDA #0, LAX #$11. Use the same program and file for every model.
+    image = bytearray(probe())
+    image[16:20] = bytes.fromhex('a9 00 ab 11')
+    rom.write_bytes(image)
+    saved = {}
+    with patch.dict(os.environ):
+        for model in ('EE', 'FF'):
+            os.environ['BLOODNES_LXA'] = model
+            with Bloodnes(rom) as nes:
+                saved[model] = nes.export_state()
+                assert saved[model][12] == int(model, 16)
+        del os.environ['BLOODNES_LXA']
+        with Bloodnes(rom) as nes:
+            assert nes.export_state() == saved['FF']
+            for model, value in [('EE', 0), ('FF', 17)]:
+                nes.import_state(saved[model])
+                assert nes.export_state() == saved[model]
+                result = nes.request('cpu', steps=2)
+                assert (result['a'], result['x']) == (value, value)
+        for model, other in [('EE', 'FF'), ('FF', 'EE')]:
+            os.environ['BLOODNES_LXA'] = model
+            with Bloodnes(rom) as nes:
+                nes.import_state(saved[model])
+                try:
+                    nes.import_state(saved[other])
+                except ValueError:
+                    assert nes.export_state() == saved[model]
+                else:
+                    raise AssertionError('Explicit CPU override lost on import')
 
 
 def rejection(rom):
@@ -83,6 +117,7 @@ if __name__ == '__main__':
     check = partial(exercise, reference=args.reference.resolve() if args.reference else None)
     with tempfile.TemporaryDirectory() as directory:
         rom = Path(directory) / 'fixture.nes'
+        cpu_models(rom)
         rejection(rom)
         for mapper in BOARDS:
             rom.write_bytes(probe(mapper))

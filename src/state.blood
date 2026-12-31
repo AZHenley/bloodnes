@@ -72,16 +72,19 @@ fn remap_state(mut b: Board) -> bool {
 
 fn thaw(mut c: Console, data: [u8]) -> bool {
     if data.len()<18 || data.len()>STATE_LIMIT || le32(data,0)!=0x32534e42 ||
-        le32(data,8)!=c.bus.board.fingerprint ||
-        data[12]!=c.cpu.lxa_mask || data[13]!=c.bus.board.id { return false }
+        le32(data,8)!=c.bus.board.fingerprint || data[13]!=c.bus.board.id { return false }
+    // Older snapshots may have been created under the EE default.
+    // Continue their exact execution unless the host requested a specific CPU.
+    let mask=data[12]
+    if (mask!=0xee && mask!=0xff) || (c.lxa_pinned && mask!=c.cpu.lxa_mask) { return false }
     let end=data.len()-4
     if std.hash.crc32(data[0..end])!=le32(data,end) { return false }
     let schema=board_schema(c.bus.board.id)
     if le32(data,4)==(schema ^ TINT_FLAG) {
         if end<61454 { return false }
-        return restore_payload(mut c,data[14..end-61440],data[end-61440..end])
+        return restore_payload(mut c,data[14..end-61440],data[end-61440..end],mask)
     }
-    if le32(data,4)==schema { return restore_payload(mut c,data[14..end],data[0..0]) }
+    if le32(data,4)==schema { return restore_payload(mut c,data[14..end],data[0..0],mask) }
     if schema!=STATE_SCHEMA { return false }
     // Previous schemas lack one or more trailing device and video fields.
     let missing:u64=match le32(data,4) {
@@ -94,12 +97,13 @@ fn thaw(mut c: Console, data: [u8]) -> bool {
     }
     let payload=data[14..end].to_vec()
     for _ in 0u64..missing { payload.push(0) }
-    restore_payload(mut c,payload,data[0..0])
+    restore_payload(mut c,payload,data[0..0],mask)
 }
 
-fn restore_payload(mut c: Console, payload: [u8], tint: [u8]) -> bool {
+fn restore_payload(mut c: Console, payload: [u8], tint: [u8], mask: u8) -> bool {
     // Never install a partially decoded state, even on a valid checksum.
     let copy=c.clone()
+    copy.cpu.lxa_mask=mask
     let r=std.bytes.Reader.new(payload)
     let _=unpack_Console(mut r,mut copy) ?? return false
     if copy.bus.board.id==19 {
