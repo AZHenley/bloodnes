@@ -51,6 +51,8 @@ def benchmark(args, folder):
         if args.native_video:
             cmd.append('--native-video')
         programs.append((cmd,core_env))
+    if args.jsnes:
+        programs.append((['node',ROOT/'tests/jsnes.mjs',args.jsnes.resolve(strict=True)],env))
     rom = folder / 'cart.nes'
     pad = folder / 'inputs.bin'
     pairs=[(args.zelda,args.mega),*args.pair]
@@ -135,6 +137,7 @@ if __name__ == '__main__':
     parser.add_argument('--check-pcm', action='store_true', help='compare every sample via rolling hash across Bloodnes builds')
     parser.add_argument('--native-video', action='store_true', help='disable NTSC filtering and cropping on supported cores and require 256x240')
     parser.add_argument('--include', type=Path, help='directory containing libretro.h')
+    parser.add_argument('--jsnes',type=Path,help='unpacked jsnes npm package directory, requires Node.js')
     parser.add_argument('--core', type=Path, action='append', default=[])
     parser.add_argument('--exe', type=Path, default=ROOT/'bin/bloodnes')
     parser.add_argument('--frames', type=int, default=1500)
@@ -142,10 +145,10 @@ if __name__ == '__main__':
     args = parser.parse_args()
     if args.variant and not args.reference:
         parser.error('--variant requires --reference')
-    if args.check_pcm and (not args.reference or args.core):
+    if args.check_pcm and (not args.reference or args.core or args.jsnes):
         parser.error('--check-pcm requires --reference and no external cores')
-    if not args.core and not args.reference:
-        parser.error('provide --reference or --core')
+    if not args.core and not args.reference and not args.jsnes:
+        parser.error('provide --reference, --core or --jsnes')
     if args.core and not args.include:
         parser.error('--core requires --include')
     binaries = [args.exe, *args.variant]
