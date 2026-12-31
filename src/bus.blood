@@ -49,6 +49,9 @@ fn take_edge(mut b: Bus) -> bool {
 @inline(always)
 @overflow(wrap)
 fn finish(mut b: Bus) {
+    // PAL clocks 16 PPU dots every five CPU cycles. Derive the fractional
+    // phase from the saved M2 clock so state restores cannot drift.
+    if b.video.last_line==311 && b.cycles%5==4 { dot(mut b.video,mut b.board) }
     b.cycles+=1
     if b.board.running || b.board.irq_delay!=0 { board_tick(mut b.board) }
     if b.polling!=b.strobe && b.cycles & 1 == 0 {
@@ -273,7 +276,7 @@ fn sample_due(b: Bus) -> bool {
 fn rd(mut b: Bus, a: u16) -> u8 {
     if b.cycles<b.stable_until { stable_clock(mut b) }
     else {
-        if b.dma<256 || b.cycles>=b.synth.request_at { return dma_rd(mut b,a) }
+        if b.dma<256 || (b.cycles>=b.synth.request_at && (!b.board.pal || b.synth.aborted)) { return dma_rd(mut b,a) }
         resume_devices(mut b)
     }
     // Instruction fetches and internal RAM dominate ordinary reads.
@@ -502,7 +505,10 @@ struct Console {
 
 fn power(move board: Board) -> Console {
     let start = word(program(board,0xfffc),program(board,0xfffd))
-    Console { cpu: Registers { pc:start },bus:Bus { board, synth:Synth {pcm:[]}, video:display(), memory:zeros(2048) } }
+    let video=display()
+    let pal=board.pal
+    if pal { video.last_line=311; video.dot=22; video.ticks=22 }
+    Console { cpu: Registers { pc:start },bus:Bus { board, synth:Synth {pcm:[],pal,countdown:if pal { 398 } else { 428 }}, video, memory:zeros(2048) } }
 }
 
 // Keep instruction dispatch in the frame loop so register saves and
@@ -510,6 +516,11 @@ fn power(move board: Board) -> Console {
 @inline(always)
 fn advance(mut c: Console) {
     if c.cpu.halt { clock_bus(mut c.bus); return }
+    // The PAL 2A07 synchronizes DMC stalls to opcode fetches. A pad
+    // read in the middle of an instruction must not shift twice.
+    if c.bus.board.pal && c.bus.dma==256 && sample_due(c.bus) {
+        transfer(mut c.bus,c.cpu.pc)
+    }
     if (c.bus.edge && !c.bus.defer_nmi) || c.bus.irq {
         let nmi=take_edge(mut c.bus)
         c.bus.irq=false
@@ -531,7 +542,7 @@ fn frame(mut c: Console) {
     // patterns mid-fetch. VRC6 and N163 can source nametables from CHR.
     // Keep these and instruction stepping on dots.
     let id=c.bus.board.id
-    c.bus.batch=id!=5 && id!=9 && id!=10 && id!=19 && !vrc6(id)
+    c.bus.batch=!c.bus.board.pal && id!=5 && id!=9 && id!=10 && id!=19 && !vrc6(id)
     plan_audio(mut c.bus)
     while at==c.bus.video.frames {
         let pc=c.cpu.pc

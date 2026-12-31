@@ -10,12 +10,12 @@ OUTPUT = SRC / 'state_fields.blood'
 # from registers. Audio delivery belongs to the host.
 SKIP = {
     'Console': ['lxa_pinned'],  # Host policy. The snapshot header stores the active mask.
-    'Board': 'fingerprint id sub v6 n163 battery split_save prg nina mmc3 rom_size ram_bytes code tiles name_pages'.split(),
+    'Board': 'pal fingerprint id sub v6 n163 battery split_save prg nina mmc3 rom_size ram_bytes code tiles name_pages'.split(),
     'Mmc5': 'ram_bytes pages backgrounds'.split(),
     # CLI movie playback is separate from the agent and desktop snapshot APIs.
     'Bus': ['movie', 'movie_at', 'movie_cycle', 'accessory', 'batch', 'queued', 'stable_until', 'audio_at', 'audio_due'],
-    'Video': ['tint'],  # Optional plane appended after the fixed-size payload.
-    'Synth': ['pcm', 'audible'],
+    'Video': ['last_line', 'tint'],  # Optional plane appended after the fixed-size payload.
+    'Synth': ['pal', 'pcm', 'audible'],
     'Registers': ['lxa_mask'],
 }
 SCALARS = {'u8':'byte', 'u16':'u16_le', 'u32':'u32_le', 'u64':'u64_le'}

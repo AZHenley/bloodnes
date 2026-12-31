@@ -5,6 +5,11 @@ const STATE_LIMIT:u64=300000
 // retain the existing wire format and size.
 const TINT_FLAG:u32=0x54494e54
 
+fn timing_schema(c: Console) -> u32 {
+    let schema=board_schema(c.bus.board.id)
+    if c.bus.board.pal { schema ^ 0x50414c00 } else { schema }
+}
+
 fn board_schema(id: u8) -> u32 {
     if id==19 { return NAMCO_SCHEMA }
     if vrc6(id) { return VRC6_SCHEMA }
@@ -16,7 +21,7 @@ fn board_schema(id: u8) -> u32 {
 fn freeze(c: Console) -> Vec<u8> {
     let w=std.bytes.Bytes.with_capacity(71000+c.bus.video.tint.len()+c.bus.board.work.len()+c.bus.board.chr.len()-c.bus.board.rom_size)
     w.push_str("BNS2")
-    let schema=board_schema(c.bus.board.id)
+    let schema=timing_schema(c)
     w.push_u32_le(if c.bus.video.tint.len()!=0 { schema ^ TINT_FLAG } else { schema })
     w.push_u32_le(c.bus.board.fingerprint)
     w.push_byte(c.cpu.lxa_mask)
@@ -44,16 +49,16 @@ fn unpack_bytes(mut r: std.bytes.Reader, mut target: Vec<u8>, start: u64) -> Opt
 }
 
 fn valid_pipeline(p: Video) -> bool {
-    p.port<=7 && p.line<=261 && p.dot<=340 && p.fine<8 && p.count<=8 && p.scan<=511 && p.oam_row<32 &&
+    p.port<=7 && p.line<=p.last_line && p.dot<=340 && p.fine<8 && p.count<=8 && p.scan<=511 && p.oam_row<32 &&
         p.skip<=3 && p.scan>=p.skip.to_u64() && p.quad<=3 &&
         p.v<32768 && p.t<32768 && p.refreshed<=p.ticks && p.ticks<0x8000000000000000 &&
         p.frames<=p.ticks
 }
 
 fn valid_sound(a: Synth) -> bool {
-    if a.phase>=1789773 || !(a.dc>=0.0 && a.dc<=1.1) || a.dac>127 ||
+    if a.phase>=sample_clock(a) || !(a.dc>=0.0 && a.dc<=1.1) || a.dac>127 ||
         a.countdown==0 || a.countdown>428 || a.bits==0 || a.bits>8 ||
-        a.seq>37281 || a.location<32768 || a.start<49152 || a.size==0 || a.size>4081 ||
+        a.seq>five_end(a) || a.location<32768 || a.start<49152 || a.size==0 || a.size>4081 ||
         a.left>4081 || a.voices[2].phase>=32 { return false }
     for i in 0u64..4 {
         let v=a.voices[i]
@@ -79,7 +84,7 @@ fn thaw(mut c: Console, data: [u8]) -> bool {
     if (mask!=0xee && mask!=0xff) || (c.lxa_pinned && mask!=c.cpu.lxa_mask) { return false }
     let end=data.len()-4
     if std.hash.crc32(data[0..end])!=le32(data,end) { return false }
-    let schema=board_schema(c.bus.board.id)
+    let schema=timing_schema(c)
     if le32(data,4)==(schema ^ TINT_FLAG) {
         if end<61454 { return false }
         return restore_payload(mut c,data[14..end-61440],data[end-61440..end],mask)

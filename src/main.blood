@@ -28,8 +28,13 @@ pub fn main() fails { std.sys.IoError } {
         let bytes = std.sys.Fs.read(args[1])?
         let data = unpack(move bytes) ?? return fatal("invalid or unsupported ZIP")
         let board = cartridge(data) ?? return fatal("invalid header, unsupported mapper or truncated data")
+        let mode=std.os.env("BLOODNES_REGION") ?? "auto"
+        if mode=="pal" { board.pal=true }
+        else if mode=="ntsc" { board.pal=false }
+        else if mode!="auto" { return fatal("BLOODNES_REGION must be auto, ntsc or pal") }
         if args[0]=="info" {
-            std.sys.Stdio.write_out("{\"mapper\":${board.id},\"battery\":${board.battery},\"prg\":${board.prg.len()},\"chr\":${board.chr.len()}}\n")?
+            let timing=if board.pal { "pal" } else { "ntsc" }
+            std.sys.Stdio.write_out("{\"region\":\"${timing}\",\"mapper\":${board.id},\"battery\":${board.battery},\"prg\":${board.prg.len()},\"chr\":${board.chr.len()}}\n")?
             return
         }
         let machine=power(move board)

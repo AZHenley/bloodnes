@@ -4,7 +4,7 @@ extern service Desktop {
     fn open() -> i32 = "bn_open"
     fn poll() -> u32 = "bn_poll"
     fn measure(@ptr pix: [u8], tint: [u8], @ptr rgb: [u32], hash: u32) -> u32 = "bn_measure"
-    fn show(@ptr pix: [u8], tint: [u8], @ptr rgb: [u32], sound: [i16], fast: i32) = "bn_show"
+    fn show(@ptr pix: [u8], tint: [u8], @ptr rgb: [u32], sound: [i16], fast: i32, pal: i32) = "bn_show"
     fn accessory() -> u32 = "bn_accessory"
     fn flush() = "bn_flush"
     fn close() = "bn_close"
@@ -80,7 +80,7 @@ fn play(move c: Console, path: str, limit: u64) needs { Desktop, std.sys.Fs, std
             frame(mut c)
             c.bus.accessory=0
         }
-        Desktop.show(c.bus.video.frame,c.bus.video.tint,DISPLAY,c.bus.synth.pcm,if fast { 1 } else { 0 })
+        Desktop.show(c.bus.video.frame,c.bus.video.tint,DISPLAY,c.bus.synth.pcm,if fast { 1 } else { 0 },if c.bus.board.pal { 1 } else { 0 })
         c.bus.synth.pcm.clear()
         shown+=1
     }

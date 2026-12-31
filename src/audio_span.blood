@@ -4,7 +4,7 @@ namespace bloodnes
 // clock an envelope or emit PCM. Leave that clock to audio_tick, including
 // the ordering of sequencer changes relative to divider reloads.
 fn audio_distance(a: Synth) -> u16 {
-    if a.pending!=0 || a.clear_irq { return 1 }
+    if a.pal || a.pending!=0 || a.clear_irq { return 1 }
     let seq=a.seq
     let until=if seq<7457 { 7457u16-seq }
         else if seq<14913 { 14913u16-seq }

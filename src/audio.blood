@@ -3,6 +3,8 @@ namespace bloodnes
 // NTSC divider periods in CPU clocks, including the terminal clock.
 const DELTA: [u16;16]=[428,380,340,320,286,254,226,214,190,160,142,128,106,84,72,54]
 const NOISE: [u16;16]=[4,8,16,32,64,96,128,160,202,254,380,508,762,1016,2034,4068]
+const PAL_DELTA: [u16;16]=[398,354,316,298,276,236,210,198,176,148,132,118,98,78,66,50]
+const PAL_NOISE: [u16;16]=[4,8,14,30,60,88,118,148,188,236,354,472,708,944,1890,3778]
 const LENGTH: [u8;32]=[10,254,20,2,40,4,80,6,160,8,60,10,14,12,26,14,
     12,16,24,18,48,20,96,22,192,24,72,26,16,28,32,30]
 const DUTY: [u8;4]=[2,6,30,249]
@@ -29,6 +31,7 @@ struct Voice {
 const NO_DMA:u64=0xffffffffffffffff
 
 struct Synth {
+    pal: bool = false
     voices: [Voice;4] = [Voice {},Voice {},Voice {},Voice {}]
     enable: u8 = 0
     frame_irq: bool = false
@@ -62,6 +65,14 @@ struct Synth {
     pcm: Vec<i16>
 }
 
+fn sample_clock(a: Synth) -> u32 { if a.pal { 1662607 } else { 1789773 } }
+fn four_irq(a: Synth) -> u16 { if a.pal { 33252 } else { 29828 } }
+fn five_end(a: Synth) -> u16 { if a.pal { 41565 } else { 37281 } }
+fn noise_period(a: Synth, setting: u16) -> u16 {
+    let i=(setting & 15).to_u64()
+    if a.pal { PAL_NOISE[i] } else { NOISE[i] }
+}
+
 fn status(mut a: Synth) -> u8 {
     let value:u8=0
     for i in 0u64..4 {
@@ -70,7 +81,7 @@ fn status(mut a: Synth) -> u8 {
     if a.left!=0 { value |= 16 }
     // Inhibit prevents the IRQ latch from setting. The two-cycle
     // sequencer pulse is still observable through the status register.
-    if a.frame_irq || (a.blocked && !a.five && a.seq>=29828) { value |= 64 }
+    if a.frame_irq || (a.blocked && !a.five && a.seq>=four_irq(a)) { value |= 64 }
     if a.dmc_irq { value |= 128 }
     a.clear_irq=true
     value
@@ -235,14 +246,16 @@ fn mixed_tick(mut a: Synth, cycle: u64, expansion: f64, scale: f64) {
             if a.five { envelope(mut a,true,cycle) }
         }
     }
-    if a.seq==7457 || a.seq==22371 { envelope(mut a,false,cycle) }
-    else if a.seq==14913 { envelope(mut a,true,cycle) }
-    else if !a.five && a.seq>=29828 {
+    let quarter=if a.pal { a.seq==8313 || a.seq==24939 } else { a.seq==7457 || a.seq==22371 }
+    let half=if a.pal { a.seq==16627 } else { a.seq==14913 }
+    if quarter { envelope(mut a,false,cycle) }
+    else if half { envelope(mut a,true,cycle) }
+    else if !a.five && a.seq>=four_irq(a) {
         if !a.blocked { a.frame_irq=true }
-        if a.seq==29829 { envelope(mut a,true,cycle) }
-        if a.seq==29830 { a.seq=0 }
-    } else if a.five && a.seq>=37281 {
-        if a.seq==37281 { envelope(mut a,true,cycle) } else { a.seq=0 }
+        if a.seq==four_irq(a)+1 { envelope(mut a,true,cycle) }
+        if a.seq==four_irq(a)+2 { a.seq=0 }
+    } else if a.five && a.seq>=five_end(a) {
+        if a.seq==five_end(a) { envelope(mut a,true,cycle) } else { a.seq=0 }
     }
     if cycle & 1 == 0 {
         for i in 0u64..2 {
@@ -260,13 +273,14 @@ fn mixed_tick(mut a: Synth, cycle: u64, expansion: f64, scale: f64) {
     } else { a.voices[2].divider-=1 }
     if a.voices[3].divider==0 {
         let setting=a.voices[3].period
-        a.voices[3].divider=NOISE[(setting & 15).to_u64()]-1
+        a.voices[3].divider=noise_period(a,setting)-1
         let tap:u16=if setting & 128 != 0 { 6 } else { 1 }
         a.lfsr=(a.lfsr>>1) | (((a.lfsr ^ (a.lfsr>>tap)) & 1)<<14)
     } else { a.voices[3].divider-=1 }
     a.countdown-=1
     if a.countdown==0 {
-        a.countdown=DELTA[(a.rate & 15).to_u64()]
+        let i=(a.rate & 15).to_u64()
+        a.countdown=if a.pal { PAL_DELTA[i] } else { DELTA[i] }
         if !a.quiet {
             if a.shift & 1 != 0 {
                 if a.dac<126 { a.dac+=2 }
@@ -286,8 +300,8 @@ fn mixed_tick(mut a: Synth, cycle: u64, expansion: f64, scale: f64) {
     }
     if a.audible {
         a.phase+=48000
-        if a.phase>=1789773 {
-            a.phase-=1789773
+        if a.phase>=sample_clock(a) {
+            a.phase-=sample_clock(a)
             mix_audio(mut a,expansion,scale)
         }
     }

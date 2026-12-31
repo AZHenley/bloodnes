@@ -3,6 +3,7 @@ namespace bloodnes
 // RP2C02 pipeline. Time is the next dot to execute. A complete visible
 // picture is available when the vertical blank flag rises.
 struct Video {
+    last_line: u16 = 261
     line: u16 = 0
     dot: u16 = 21
     frames: u64 = 0
@@ -57,7 +58,7 @@ const COMPLETE_READ:u8=4
 const NO_LATCH:u16=256
 
 fn rendering(p: Video) -> bool {
-    (p.line<240 || p.line==261) && p.mask & 24 != 0
+    (p.line<240 || p.line==p.last_line) && p.mask & 24 != 0
 }
 
 // One repeatable cold-start sample measured on an NTSC NES by blargg.
@@ -189,7 +190,7 @@ fn down(mut p: Video) {
 
 @overflow(wrap)
 fn after_data(mut p: Video, mut b: Board) {
-    if (p.line < 240 || p.line == 261) && p.mask & 24 != 0 {
+    if (p.line < 240 || p.line == p.last_line) && p.mask & 24 != 0 {
         across(mut p)
         down(mut p)
     } else {
@@ -216,7 +217,7 @@ fn sprite_steps(d: u16) -> u8 {
 }
 
 fn rendering_edge(mut p: Video, enabled: bool) {
-    if p.line>=240 && p.line!=261 { return }
+    if p.line>=240 && p.line!=p.last_line { return }
     // The OAM address generator responds after the mask write.
     let d=p.dot+3
     if !enabled {
@@ -291,7 +292,7 @@ fn video_read(mut p: Video, reg: u16) -> u8 {
         2 => {
             // M2 latches vblank at the start of a status read. The
             // sprite outputs remain live until the end of the read.
-            let sprites=if p.line==261 && p.dot==1 { 0 } else { p.flags & 96 }
+            let sprites=if p.line==p.last_line && p.dot==1 { 0 } else { p.flags & 96 }
             p.io = (p.io & 31) | (p.flags & 128) | sprites
             if p.line == 241 && p.dot == 1 { p.inhibit=true }
             p.flags &= 127
@@ -335,7 +336,8 @@ fn video_write(mut p: Video, mut b: Board, reg: u16, v: u8) {
         }
         3 => { p.pointer=v }
         4 => {
-            if (p.line<240 || p.line==261) && p.mask & 24 != 0 {
+            if p.line>=265 && p.line<311 { return }
+            if (p.line<240 || p.line==p.last_line) && p.mask & 24 != 0 {
                 p.pointer=(p.pointer+4) & 252
             } else {
                 p.oam[p.pointer.to_u64()] = if p.pointer & 3 == 2 { v & 227 } else { v }
@@ -538,7 +540,7 @@ fn object_cycle(mut p: Video, mut b: Board, latch: u16) {
     if phase==5 { address_line(mut b,address,p.ticks); return }
     // Empty slots still drive A12 during the pattern address phase.
     if !valid { return }
-    if shifted || p.line==261 {
+    if shifted || p.line==p.last_line {
         let line=p.line & 255
         if y>line || line-y.to_u16()>=if p.control & 32 == 0 { 8 } else { 16 } { return }
     }
@@ -624,6 +626,8 @@ fn tint_span(mut p: Video, length: u64) {
     let at=p.line.to_u64()*256+p.dot.to_u64()-1
     let dest=p.tint.items.slice_mut(at,at+length)
     let bank=p.mask>>5
+    // On the 2C07 the red and green emphasis pins are reversed.
+    if p.last_line==311 { bank=(bank & 4) | ((bank & 1)<<1) | ((bank & 2)>>1) }
     for i in 0u64..length { dest[i]=bank }
 }
 
@@ -649,7 +653,7 @@ fn dot(mut p: Video, mut b: Board) {
 @overflow(wrap)
 fn dot_latched(mut p: Video, mut b: Board, latch: u16) {
     let d=p.dot
-    let pre=p.line==261
+    let pre=p.line==p.last_line
     let visible=p.line<240
     let on=p.mask & 24 != 0
     if visible && d>0 && d<=256 {
@@ -696,8 +700,11 @@ fn dot_latched(mut p: Video, mut b: Board, latch: u16) {
             // The short-frame decision sees the mask latch before
             // the pixel pipeline responds to an enable change.
             let mask=if p.pending_mask==0 { p.mask } else { (p.pending_mask & 255).to_u8() }
-            p.odd_skip=mask & 24 != 0 && p.frames & 1 == 1
+            p.odd_skip=p.last_line==261 && mask & 24 != 0 && p.frames & 1 == 1
         }
+    } else if p.line>=265 && d!=0 && d & 1 == 0 {
+        // PAL refreshes dynamic OAM during the extra vblank lines.
+        p.pointer+=1
     } else if p.line==241 && d==1 {
         if b.id==5 { b.m5.in_frame=false }
         // Drop the plane after the last tinted pixel has been overwritten.

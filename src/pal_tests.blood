@@ -1,0 +1,85 @@
+namespace bloodnes
+
+fn pal_fixture() -> Option<Board> {
+    let raw=board_fixture(0)
+    raw[7]=8
+    raw[12]=1
+    cartridge(raw)
+}
+
+test "PAL cadence holds across CPU, port and DMA clocks without a short frame" {
+    let b=pal_fixture() ?? return assert false
+    let c=power(move b)
+    assert c.bus.board.pal && c.bus.synth.pal && c.bus.video.last_line==311
+    c.bus.video.mask=24
+    for i in 0u64..66495 {
+        if i%29==0 { wr(mut c.bus,0x2000,0) }
+        else { clock_bus(mut c.bus) }
+    }
+    assert c.bus.video.frames==2 && c.bus.video.line==0 && c.bus.video.dot==22
+    assert c.bus.video.ticks==c.bus.cycles*16/5
+    wr(mut c.bus,0x4014,2)
+    let _=rd(mut c.bus,0)
+    assert c.bus.video.ticks==c.bus.cycles*16/5 && c.bus.dma==256
+}
+
+test "PAL states retain late vblank and reject NTSC clock changes" {
+    let raw=board_fixture(0)
+    raw[9]=1
+    let b=cartridge(raw) ?? return assert false
+    assert b.pal
+    let c=power(move b)
+    while c.bus.video.line<300 { clock_bus(mut c.bus) }
+    let saved=freeze(c)
+    let tick=c.bus.video.ticks
+    frame(mut c)
+    let ending=c.bus.video.ticks
+    assert thaw(mut c,saved) && c.bus.video.ticks==tick
+    frame(mut c)
+    assert c.bus.video.ticks==ending
+    let other=cartridge(raw) ?? return assert false
+    other.pal=false
+    let n=power(move other)
+    assert !thaw(mut n,saved)
+    raw[7]=8
+    raw[9]=0
+    raw[12]=2
+    let dual=cartridge(raw) ?? return assert false
+    assert !dual.pal
+}
+
+test "2A07 sample clock, frame IRQ, noise and delta periods" {
+    let a=Synth { pal:true, pcm:[], audible:true, seq:0, countdown:1, rate:15 }
+    audio_tick(mut a,1)
+    assert a.countdown==50 && noise_period(a,15)==3778
+    for i in 2u64..33252 { audio_tick(mut a,i) }
+    assert !a.frame_irq
+    audio_tick(mut a,33252)
+    assert a.frame_irq
+    for i in 33253u64..1662608 { audio_tick(mut a,i) }
+    assert a.pcm.len()==48000 && a.phase==0
+}
+
+test "PAL defers DMC until fetch, refreshes OAM and swaps red and green" {
+    let b=pal_fixture() ?? return assert false
+    let c=power(move b)
+    c.bus.serial[0]=5
+    c.bus.synth.left=1
+    c.bus.synth.request_at=c.bus.cycles
+    assert rd(mut c.bus,0x4016) & 1 == 1
+    assert c.bus.serial[0]==130 && c.bus.synth.left==1
+    advance(mut c)
+    assert c.bus.synth.left==0
+    c.bus.video.line=265
+    c.bus.video.dot=2
+    c.bus.video.pointer=9
+    dot(mut c.bus.video,mut c.bus.board)
+    assert c.bus.video.pointer==10
+    video_write(mut c.bus.video,mut c.bus.board,4,255)
+    assert c.bus.video.oam[10]!=227
+    c.bus.video.line=0
+    c.bus.video.dot=1
+    c.bus.video.mask=32
+    tint_span(mut c.bus.video,1)
+    assert c.bus.video.tint[0]==2
+}

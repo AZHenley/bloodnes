@@ -144,7 +144,7 @@ uint32_t bn_measure(const uint8_t *pixels,const uint8_t *tint,size_t n,const uin
     return hash;
 }
 
-void bn_show(const uint8_t *pixels,const uint8_t *tint,size_t n,const uint32_t *rgb,const int16_t *pcm,size_t samples,int fast) {
+void bn_show(const uint8_t *pixels,const uint8_t *tint,size_t n,const uint32_t *rgb,const int16_t *pcm,size_t samples,int fast,int pal) {
     void *raw;
     int pitch;
     if (SDL_LockTexture(texture,NULL,&raw,&pitch)) {
@@ -156,7 +156,7 @@ void bn_show(const uint8_t *pixels,const uint8_t *tint,size_t n,const uint32_t *
     SDL_RenderPresent(renderer);
     if (speaker && !fast && !muted && samples && SDL_GetAudioStreamQueued(speaker)<9600)
         SDL_PutAudioStreamData(speaker,pcm,(int)(samples*sizeof(*pcm)));
-    deadline+=16639267;
+    deadline+=pal ? 19997209 : 16639267;
     Uint64 now=SDL_GetTicksNS();
     if (fast || now>deadline+50000000) deadline=now;
     else if (deadline>now) SDL_DelayPrecise(deadline-now);

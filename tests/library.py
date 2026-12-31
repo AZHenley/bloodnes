@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 import csv
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 from diagnostics import library
@@ -23,6 +24,19 @@ def check(row,frames):
         raise ValueError('checksum mismatch')
     address = row['result_address']
     expected=vrc.EXPECTED.get(row['sha256'])
+    # The TetaNES copies of the ten blargg PAL APU tests have old
+    # regionless iNES headers and report results on-screen.
+    if row['path'].startswith('TetaNES/apu/pal_'):
+        commands=[dict(op='run',moves=[[frames,0,0]]),dict(op='nametables')]
+        reply=subprocess.check_output(['bin/bloodnes','serve',rom],text=True,timeout=30,
+            input=''.join(json.dumps(c)+'\n' for c in commands),env=dict(os.environ,BLOODNES_REGION='pal'))
+        state,tiles=map(json.loads,reply.splitlines())
+        if state['jammed']:
+            return 'HALT',state['pc']
+        picture=bytes(tiles[:960]).upper()
+        if b'FAILED' in picture:
+            return 'FAIL','PAL APU'
+        return ('PASS' if b'PASSED' in picture else 'PENDING'),'PAL APU'
     if address or expected:
         query = dict(op='run', moves=[[frames,0,0]], watch=vrc.SLOTS if expected else [int(address)])
         command = ['bin/bloodnes','serve',rom]
@@ -93,7 +107,7 @@ if __name__=='__main__':
             print('CHANGED INPUT',name)
         if not old or status!=before:
             print(before+' ->' if before else '',status,name,entry.get('value',''))
-        if status in ('ERROR','HALT') or (before=='PASS' and status!='PASS') or (before=='RAN' and status=='REJECT'):
+        if (entry.get('value')=='PAL APU' and status!='PASS') or status in ('ERROR','HALT') or (before=='PASS' and status!='PASS') or (before=='RAN' and status=='REJECT'):
             bad=True
     if args.output:
         args.output.write_text(json.dumps(results,indent=2,sort_keys=True)+'\n')

@@ -1,6 +1,6 @@
 # Bloodnes
 
-Bloodnes is an independent NTSC NES emulator written in [Blood](https://github.com/anomalyco/blood).
+Bloodnes is an independent NES emulator written in [Blood](https://github.com/anomalyco/blood).
 It has a desktop player, a headless runner, and an agent interface for
 observing, branching and replaying deterministic sessions. SDL3 host IO
 lives in a small C shim. The CPU, PPU, APU and cartridge hardware run in Blood.
@@ -157,7 +157,13 @@ timing, video and RAM. Inspect the PNG files under `.cache/endings/screens`
 when a result changes.
 
 Implemented mapper IDs are 0, 1, 2, 3, 4, 5, 7, 9, 10, 11, 13, 19, 21, 22, 23, 24, 25, 26, 28, 31,
-34, 47, 64, 66, 69, 71, 78, 79, 87, 101, 113, 118, 119, 140, 180, 184 and 232.
+34, 37, 47, 64, 66, 69, 71, 78, 79, 87, 101, 105, 113, 118, 119, 140, 180, 184, 206 and 232.
+[PAL-ZZ](https://www.nesdev.org/wiki/INES_Mapper_037) and
+[NES-EVENT](https://www.nesdev.org/wiki/INES_Mapper_105) have synthetic bank and reset tests.
+The tournament timer uses the 375-second setting. For [DxROM](https://www.nesdev.org/wiki/INES_Mapper_206)
+the loader recognizes specific legacy MMC3 dumps by checksum, including R.B.I. Baseball
+and Ring King. Their old mapper 4 snapshots are incompatible. Gauntlet shipped
+on both boards with identical data, so its declared mapper takes precedence.
 Board support varies. [Jaleco 87 and 101](https://www.nesdev.org/wiki/INES_Mapper_087),
 [Jaleco 140](https://www.nesdev.org/wiki/INES_Mapper_066) and
 [Sunsoft-1](https://www.nesdev.org/wiki/Sunsoft_1) have synthetic coverage
@@ -208,8 +214,21 @@ For legacy mapper 4 headers, the two known US HKROM payloads select
 MMC6 by combined PRG and CHR checksum. Explicit NES 2.0 submappers take
 precedence. Old MMC3 snapshots of these two games are incompatible.
 MMC5 has bank switching, ExRAM, fill mode, extended attributes, a
-multiplier and approximate scanline IRQs. MMC5 split screen and audio,
-PAL timing and most specialty controllers are still missing.
+multiplier and approximate scanline IRQs. MMC5 split screen and audio
+and most specialty controllers are still missing.
+
+### Regional timing
+
+Bloodnes uses NTSC by default. It reads PAL from NES 2.0 byte 12 and
+clean iNES byte 9. Use `BLOODNES_REGION=pal` or `BLOODNES_REGION=ntsc`
+for a regionless or dual-region game. `bin/bloodnes info FILE` shows the selected
+region. Snapshots require the same region on restore.
+
+PAL mode uses [312 lines and 16 PPU dots per five CPU cycles](https://www.nesdev.org/wiki/Cycle_reference_chart),
+50 Hz pacing, PAL emphasis bits, audio periods and frame interrupts. The
+library runner scores ten PAL APU programs from their displayed verdicts.
+PAL video, OAM refresh, DMA edge cases and startup alignment still need
+comparison with physical consoles. Dendy timing is unsupported.
 
 ## Agent control
 
