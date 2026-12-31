@@ -28,6 +28,8 @@ static void notify_player(const char *message) {
     notice_until=SDL_GetTicks()+1800;
 }
 
+#include "settings.h"
+
 void bn_slot(uint32_t number,uint32_t status) {
     static const char *messages[]={"selected","saved","save failed","loaded",
                                     "saved, no preview","empty or invalid"};
@@ -86,7 +88,7 @@ static void resize_view(int old) {
         SDL_SetWindowSize(window,width,h);
         if (restore) SDL_SetWindowPosition(window,before_editor.x,before_editor.y);
     }
-    SDL_SetRenderLogicalPresentation(renderer,view_width(),view_height(),SDL_LOGICAL_PRESENTATION_LETTERBOX);
+    SDL_SetRenderLogicalPresentation(renderer,view_width(),view_height(),presentation());
     update_title();
 }
 
@@ -101,6 +103,7 @@ void bn_close(void) {
 
 int bn_open(int race_mode,int pal_mode,uint32_t board) {
     race=race_mode!=0;
+    read_settings();
     pal=pal_mode!=0;
     mapper=board;
     const char *setting=getenv("BLOODNES_TIMING");
@@ -114,12 +117,12 @@ int bn_open(int race_mode,int pal_mode,uint32_t board) {
     update_title();
     texture=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_XRGB8888,SDL_TEXTUREACCESS_STREAMING,256,240);
     if (!texture) goto error;
-    SDL_SetTextureScaleMode(texture,SDL_SCALEMODE_NEAREST);
-    SDL_SetRenderLogicalPresentation(renderer,view_width(),view_height(),SDL_LOGICAL_PRESENTATION_LETTERBOX);
+    SDL_SetTextureScaleMode(texture,smooth ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
+    SDL_SetRenderLogicalPresentation(renderer,view_width(),view_height(),presentation());
     SDL_AudioSpec spec={.format=SDL_AUDIO_S16,.channels=1,.freq=48000};
     if (SDL_InitSubSystem(SDL_INIT_AUDIO))
         speaker=SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,&spec,NULL,NULL);
-    if (speaker) SDL_ResumeAudioStreamDevice(speaker);
+    if (speaker) { set_audio(); SDL_ResumeAudioStreamDevice(speaker); }
     else fprintf(stderr,"No audio device: %s\n",SDL_GetError());
     deadline=SDL_GetTicksNS();
     return 1;
@@ -183,25 +186,18 @@ uint32_t bn_poll(void) {
             update_title();
             break;
         case SDL_SCANCODE_F8: keys |= 1u<<19; break;
-        case SDL_SCANCODE_M: muted=!muted; break;
+        case SDL_SCANCODE_M: muted=!muted; set_audio(); break;
+        case SDL_SCANCODE_MINUS: change_rate(rate-1); break;
+        case SDL_SCANCODE_EQUALS: change_rate(rate+1); break;
+        case SDL_SCANCODE_0: change_rate(2); break;
         case SDL_SCANCODE_F11: SDL_SetWindowFullscreen(window,!(SDL_GetWindowFlags(window)&SDL_WINDOW_FULLSCREEN)); break;
         default: break;
         }
     }
     if (timing) sampled=SDL_GetTicksNS();
     const bool *down=SDL_GetKeyboardState(NULL);
-    static const SDL_Scancode map[]={
-        SDL_SCANCODE_X,SDL_SCANCODE_Z,SDL_SCANCODE_RSHIFT,SDL_SCANCODE_RETURN,
-        SDL_SCANCODE_UP,SDL_SCANCODE_DOWN,SDL_SCANCODE_LEFT,SDL_SCANCODE_RIGHT,
-        SDL_SCANCODE_H,SDL_SCANCODE_G,SDL_SCANCODE_Q,SDL_SCANCODE_E,
-        SDL_SCANCODE_W,SDL_SCANCODE_S,SDL_SCANCODE_A,SDL_SCANCODE_D
-    };
-    static const SDL_GamepadButton buttons[]={
-        SDL_GAMEPAD_BUTTON_SOUTH,SDL_GAMEPAD_BUTTON_WEST,SDL_GAMEPAD_BUTTON_BACK,SDL_GAMEPAD_BUTTON_START,
-        SDL_GAMEPAD_BUTTON_DPAD_UP,SDL_GAMEPAD_BUTTON_DPAD_DOWN,SDL_GAMEPAD_BUTTON_DPAD_LEFT,SDL_GAMEPAD_BUTTON_DPAD_RIGHT
-    };
     for (int i=0;i<16;i++)
-        if (down[map[i]] || (pad[i/8] && SDL_GetGamepadButton(pad[i/8],buttons[i%8]))) keys|=1u<<i;
+        if (down[keymap[i]] || (pad[i/8] && SDL_GetGamepadButton(pad[i/8],padmap[i]))) keys|=1u<<i;
     if (down[SDL_SCANCODE_TAB]) keys|=1u<<20;
     if (down[SDL_SCANCODE_BACKSPACE]) keys|=1u<<21;
     return keys;
@@ -365,7 +361,7 @@ static void draw_info(int mode,uint32_t period,uint32_t pads,uint64_t frame,uint
     SDL_snprintf(text,sizeof text,"MAP %03u",mapper);
     label(56,134,dim,text);
     label(8,148,dim,"AUDIO");
-    const char *audio=!speaker ? "OFF" : muted ? "MUTED" : mode==PLAY ? "ON" : "IDLE";
+    const char *audio=!speaker ? "OFF" : (muted || !volume) ? "MUTED" : mode==PLAY ? "ON" : "IDLE";
     label(112-8*(int)strlen(audio),148,muted ? gold : white,audio);
     label(8,162,dim,"PORT 2");
     const char *port=zapper ? "ZAPPER" : mat ? "MAT" : paddle ? "PADDLE" : "PAD";
@@ -394,7 +390,7 @@ static void draw_info(int mode,uint32_t period,uint32_t pads,uint64_t frame,uint
 }
 
 void bn_show(const uint8_t *pixels,const uint8_t *tint,size_t n,const uint32_t *rgb,const int16_t *pcm,size_t samples,int mode,uint32_t period,uint32_t pads,uint64_t frame,uint32_t history) {
-    int fast=mode==FAST;
+    int fast=mode==FAST || (mode==PLAY && !speeds[rate]);
     void *raw;
     int pitch;
     if (SDL_LockTexture(texture,NULL,&raw,&pitch)) {
@@ -405,7 +401,7 @@ void bn_show(const uint8_t *pixels,const uint8_t *tint,size_t n,const uint32_t *
     SDL_FRect picture={0,0,256,240};
     SDL_RenderTexture(renderer,texture,NULL,&picture);
     if (race) draw_pads(pads);
-    if (info) draw_info(mode,period,pads,frame,history);
+    if (info) draw_info(fast ? FAST : mode,period,pads,frame,history);
     if (!race && notice_until && SDL_GetTicks()<notice_until) {
         SDL_FRect toast={5,219,12+8*strlen(notice),16};
         ink(0x151721);
@@ -421,9 +417,11 @@ void bn_show(const uint8_t *pixels,const uint8_t *tint,size_t n,const uint32_t *
         fprintf(stderr,"bloodnes-timing %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 " %u %u %d %d\n",
                 sampled,submit,done,deadline,period,pads,fast,presented);
     }
-    if (speaker && !fast && !muted && samples && SDL_GetAudioStreamQueued(speaker)<9600)
+    if (speaker && !fast && !muted && volume && samples && SDL_GetAudioStreamQueued(speaker)<9600)
         SDL_PutAudioStreamData(speaker,pcm,(int)(samples*sizeof(*pcm)));
-    deadline+=period;
+    // Pacing changes wall time only. Keep original periods for the HUD,
+    // race traces, audio generation and the emulated hardware.
+    deadline+=mode==PLAY && speeds[rate] ? (uint64_t)period*100/speeds[rate] : period;
     Uint64 now=SDL_GetTicksNS();
     if (fast || now>deadline+50000000) deadline=now;
     else if (deadline>now) SDL_DelayPrecise(deadline-now);

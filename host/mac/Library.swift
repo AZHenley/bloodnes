@@ -62,6 +62,9 @@ struct Slot: Identifiable {
     @Published var busy = false
     @Published var query = ""
     @Published var filter = 0
+    @Published var settings = PlayerSettings.load() {
+        didSet { prefs.set(try? JSONEncoder().encode(settings), forKey: "playerSettings") }
+    }
     private var player: Process?
     var current: Game? { games.first { $0.id == selected } }
     var visible: [Game] {
@@ -124,6 +127,7 @@ struct Slot: Identifiable {
         var env = ProcessInfo.processInfo.environment
         env["BLOODNES_SLOT"] = String(slot)
         env["BLOODNES_RESUME"] = resume ? "1" : "0"
+        env.merge(settings.environment) { _, setting in setting }
         proc.environment = env
         proc.terminationHandler = { child in
             Task { @MainActor in
@@ -173,6 +177,7 @@ struct SlotTile: View {
 
 struct Browser: View {
     @ObservedObject var library: Library
+    @State private var showSettings = false
     private var sidebar: some View {
         VStack(spacing: 0) {
             VStack(spacing: 10) {
@@ -263,7 +268,10 @@ struct Browser: View {
         }
         .navigationTitle("Bloodnes")
         .navigationSubtitle(library.root?.lastPathComponent ?? "Library")
+        .sheet(isPresented:$showSettings) { SettingsSheet(settings:$library.settings) }
         .toolbar {
+            Button("Settings",systemImage:"slider.horizontal.3") { showSettings = true }
+                .keyboardShortcut(",")
             Button("Open Folder",systemImage: "folder",action: library.chooseFolder)
                 .keyboardShortcut("o").disabled(library.busy)
         }

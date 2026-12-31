@@ -28,6 +28,12 @@ import Foundation
         model.recent = [games[1].id,games[0].id]
         model.filter = 2
         precondition(model.visible == [games[1],games[0]])
+        var options = PlayerSettings()
+        options.bind(0, 29, pad: false)
+        options.bind(8, 1, pad: true)
+        precondition(options.keys[0] == 29 && options.keys[1] == 27)
+        precondition(options.buttons[8] == 1 && options.buttons[0] == 0)
+        precondition(options.environment["BLOODNES_BINDINGS"]!.split(separator:",").count == 32)
         print("PASS library scanning, search, favorites, recent order and slot selection")
     }
 }
