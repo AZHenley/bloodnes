@@ -128,23 +128,41 @@ to return to the ordinary release.
 The separate [JSNES comparison](jsnes.md) measures fresh and warmed-up Node
 runs, hardware diagnostics and licensed NTSC cartridge checks.
 
-The [head-to-head table](../README.md#speed-and-compatibility) uses the standard
-Bloodnes release at `995ae4a` (Blood 0.0.25) and three Libretro cores on an
-Apple M5 Max. The [individual trials](head-to-head.csv) include the core
-versions and all four timed runs per game. Each emulator ran first once,
-after a separate 120-frame warmup. The table takes the geometric mean of
-the four game medians. Timing includes startup, 256×240 video and audio.
-Audio settings and game progress can differ between cores.
+The [native table](../README.md#speed-and-compatibility) and
+[Chrome comparison](web.md#speed) use the same [50 NES games](../tests/speed_games.csv)
+and [controller inputs](../tests/gameplay.py). The selection spans eight
+cartridge mapper IDs. We ran the suites separately on an Apple M5 Max
+plugged into AC power, with the standard Bloodnes builds from `dd6a9b5`
+(Blood 0.0.25). The speed sample covers selected games only. See the
+[licensed catalog](compatibility.md) for broader replay coverage.
 
-Set the four game paths in order to The Legend of Zelda, Mega Man,
-Super Mario Bros. 3 and Mega Man III. See the [host setup](#headless-performance-comparison)
+For each game, every native emulator ran a 120-frame warmup and four
+timed trials of 1,500 frames. We rotated the starting order so each
+emulator ran in every position once. The [800 timed trials](head-to-head.csv)
+include process startup and teardown, 256×240 video and audio generation.
+The harness checks for repeatable output and verifies that scripted input
+changes the sampled video compared with an idle run. Audio settings and
+game progress can differ between cores. We take each game's median FPS,
+then the geometric mean of those 50 medians so every game has equal weight.
+
+Set `GAMES` to the directory containing your cartridges. Both runners
+ignore filenames and match the SHA-256 of the uncompressed `.nes` file,
+including its header. They accept individual files and single-game ZIPs
+and stop if any revision is missing. See the [host setup](#headless-performance-comparison)
 for the core paths and header directory.
 
 ```sh
 ./dev build
+mkdir -p .cache
 set -- --include "$HEADERS" --core "$MESEN2" --core "$NESTOPIA" --core "$FCEUMM"
-python3 tests/compare.py "$ZELDA" "$MEGAMAN" --pair "$SMB3" "$MEGAMAN3" \
-  --native-video --frames 1500 --trials 4 "$@"
+python3 tests/speed_suite.py "$GAMES" "$@" --revision "$(git rev-parse --short HEAD)" \
+  --output .cache/head-to-head.csv
+```
+
+The hardware scores come from a separate diagnostic run. To repeat it
+with the same core paths, run the following in the same shell.
+
+```sh
 python3 tests/coin_compare.py "$@"
 python3 tests/mapperel.py --dir "$HOLY_MAPPEREL" "$@"
 python3 tests/vrc.py --dir "$VRC_TESTS" "$@"
@@ -155,7 +173,10 @@ The three suites check [hardware behavior](#accuracy-checks),
 [Konami VRC2/VRC4 wiring and interrupts](../RESUME.md#vrc2-and-vrc4).
 FCEUmm's AccuracyCoin run still had 66 unresolved checks after 16,200
 frames, with 75 passes and six failures. We mark that run incomplete.
-The [licensed catalog](compatibility.md) tracks actual game replay coverage separately.
+
+For the separate Node and command-line examples, set `ZELDA`, `MEGAMAN`,
+`SMB3` and `MEGAMAN3` to the paths of The Legend of Zelda, Mega Man,
+Super Mario Bros. 3 and Mega Man III, respectively.
 
 ## Headless performance comparison
 

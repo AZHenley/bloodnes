@@ -29,18 +29,18 @@ on desktop and WebAssembly. That covers [646 of 675 titles in our catalog](docs/
 Across **33 playthroughs of 24 games**, the final video and RAM checksums
 matched [visually reviewed endings](RESUME.md#reviewed-game-endings).
 
-Bloodnes was the only emulator in this run to pass **all 191 hardware and
-cartridge checks**. Across four games, it delivered **5× the FPS of Mesen 2**
-and **17% more FPS than Nestopia**.
+Bloodnes was the only emulator here to pass **all 191 hardware and cartridge
+checks**. Across [50 games](tests/speed_games.csv), it delivered **4.7× the FPS
+of Mesen 2** and finished 1.1% behind Nestopia.
 
 | Emulator | Headless FPS | [AccuracyCoin](docs/testing.md#accuracy-checks) | [Cartridge memory](RESUME.md#holy-mapperel) | [Konami chips](RESUME.md#vrc2-and-vrc4) |
 | --- | ---: | ---: | ---: | ---: |
-| **Bloodnes** | 4,738 | **147/147** | **35/35** | **9/9** |
-| Nestopia | 4,041 | **147/147** | 26/35 | 1/9 |
-| Mesen 2 | 941 | 143/147 | **35/35** | **9/9** |
-| FCEUmm | **17,797** | 75/147 | 21/35 | **9/9** |
+| **Bloodnes** | 4,333 | **147/147** | **35/35** | **9/9** |
+| Nestopia | 4,383 | **147/147** | 26/35 | 1/9 |
+| Mesen 2 | 917 | 143/147 | **35/35** | **9/9** |
+| FCEUmm | **18,118** | 75/147 | 21/35 | **9/9** |
 
-FPS is the geometric mean of four game medians on an Apple M5 Max.<br>
+Headless FPS is the geometric mean of 50 per-game medians on an Apple M5 Max.<br>
 [Builds and test method](docs/testing.md#readme-comparison) · [Raw timings](docs/head-to-head.csv) · [Game replay coverage](docs/compatibility.md)
 
 ## Build and play
