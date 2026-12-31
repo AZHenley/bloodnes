@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 from io import BytesIO
 import json
+import os
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -76,7 +77,7 @@ def reference(host,env,rom,pads,frames,root):
         return result
 
 
-def exercise(path,record,hosts,exe,window):
+def exercise(path,record,hosts,exe,window,check_phase=False):
     steps=record['steps']
     if any(len(m)!=3 for s in steps for m in s['moves']):
         return dict(status='ACCESSORY')
@@ -122,12 +123,25 @@ def exercise(path,record,hosts,exe,window):
         pads=folder/'movie.bin'
         pads.write_bytes(inputs)
         refs=[reference(cmd,env,rom,pads,frames,folder) for cmd,env in hosts]
+        earlier=[]
+        if check_phase and len(hosts)==2:
+            # Bloodnes switches inputs at vblank. A frontend boundary
+            # can land on the other side of a game's controller poll.
+            # Shift only the two controller columns, never capture flags.
+            shifted=bytearray(inputs)
+            for i in (0,1):
+                shifted[i::3]=inputs[i+3::3]+bytes(1)
+            pads.write_bytes(shifted)
+            earlier=[reference(cmd,env,rom,pads,frames,folder) for cmd,env in hosts]
     samples=[]
     for f,image in images.items():
         scores=[best(image,{i-f:r[i] for i in frames if abs(i-f)<=window}) for r in refs]
         sample=dict(frame=f,cores=scores)
         if len(refs)==2:
             sample['between']=best(refs[0][f],{i-f:refs[1][i] for i in frames if abs(i-f)<=window})
+        if earlier and review(sample):
+            sample['one_frame_earlier']=[best(image,{i-f:r[i] for i in frames if abs(i-f)<=window})
+                                         for r in earlier]
         samples.append(sample)
     return dict(status='COMPARED',mapper=state['mapper'],samples=samples)
 
@@ -141,24 +155,40 @@ def main():
     parser.add_argument('--exe',type=Path,default=EXE)
     parser.add_argument('--jobs',type=int,default=6)
     parser.add_argument('--window',type=int,choices=range(6),default=2)
+    parser.add_argument('--cases',type=Path,help='restrict movies to replayed cartridges in a compatibility JSON report')
+    parser.add_argument('--check-input-phase',action='store_true',help='also try inputs one frame earlier on two reference cores')
+    parser.add_argument('--pal',action='store_true',help='request PAL timing on all cores and verify their reported region')
     parser.add_argument('--output',type=Path,required=True)
     args=parser.parse_args()
     if len(args.core)>2 or args.jobs<1:
         parser.error('use one or two cores and positive jobs')
+    if args.check_input_phase and len(args.core)!=2:
+        parser.error('input phase checks require two reference cores')
+    timing='pal' if args.pal else 'ntsc'
+    os.environ['BLOODNES_REGION']=timing
+    build=sha256(args.exe.read_bytes()).hexdigest()
+    cores=[sha256(core.read_bytes()).hexdigest() for core in args.core]
     records=[json.loads(line) for line in args.movies.read_text().splitlines()]
+    if args.cases:
+        include={r['archive'] for r in json.loads(args.cases.read_text())['cases']
+                 if r['region']==timing and r['status']=='replayed' and not r.get('alternate_header')}
+        records=[r for r in records if r['sha256'] in include]
     files={sha256(f.read_bytes()).hexdigest():f for f in args.folder.rglob('*')
            if f.is_file() and f.suffix.lower() in ('.nes','.zip')}
     if not records or any(r['sha256'] not in files for r in records):
         parser.error('missing movie or cartridge')
     with TemporaryDirectory() as td:
         hosts=list(core_hosts(args,Path(td).resolve()))
+        if args.pal:
+            for command,_ in hosts:
+                command.append('--pal')
         def check(record):
             key=record['sha256']
             try:
-                row=exercise(files[key],record,hosts,args.exe,args.window)
+                row=exercise(files[key],record,hosts,args.exe,args.window,args.check_input_phase)
             except (OSError,ValueError,RuntimeError,subprocess.SubprocessError,zipfile.BadZipFile) as exc:
                 row=dict(status='ERROR',reason=type(exc).__name__,code=getattr(exc,'returncode',None))
-            return dict(sha256=key,**row)
+            return dict(sha256=key,region=timing,build=build,cores=cores,window=args.window,**row)
         counts=Counter()
         with args.output.open('x') as out,ThreadPoolExecutor(args.jobs) as pool:
             for row in pool.map(check,records):
@@ -172,6 +202,8 @@ def main():
                         if review(sample):
                             print('REVIEW',row['sha256'],sample['frame'])
                             counts['review samples']+=1
+                            if sample.get('one_frame_earlier') and all(x['error']==0 for x in sample['one_frame_earlier']):
+                                counts['review samples matching earlier input']+=1
         print(dict(counts))
         return int(bool(counts['ERROR'] or counts['HALT']))
 

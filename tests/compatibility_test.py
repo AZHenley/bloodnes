@@ -1,0 +1,86 @@
+"""Synthetic coverage checks. No downloaded metadata or cartridge files required."""
+from hashlib import sha1
+import json
+from pathlib import Path
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+from zipfile import ZipFile
+
+from compatibility import changed, evidence, identify, inventory, parts, releases
+from protocol import probe
+
+
+class CatalogTests(unittest.TestCase):
+    def test_revisions_boards_and_regional_variants(self):
+        root=ET.Element('database')
+        def case(name,timing='NES-NTSC',digest='A',mapper='4',kind='',quality='ok'):
+            game=ET.SubElement(root,'game',{'name':name,'class':'Licensed','subclass':kind})
+            c=ET.SubElement(game,'cartridge',system=timing,sha1=digest,dump=quality)
+            ET.SubElement(c,'board',mapper=mapper)
+        case('original')
+        case('revision',digest='B')
+        case('alternate',mapper='206')
+        case('europe','NES-PAL-A')
+        case('europe','NES-PAL-B')
+        case('unreleased',kind='Unreleased')
+        case('bad',quality='bad')
+        case('service',kind='Test Cart')
+        case('Japan','Famicom')
+        cases=releases(root)
+        self.assertEqual(set(cases),{('A','ntsc',4),('A','ntsc',206),('B','ntsc',4),('A','pal',4)})
+        self.assertEqual(len(cases['A','pal',4]),2)
+        self.assertEqual(len(cases['A','ntsc',4]),1)
+
+    def test_trainer_footer_and_exact_before_mirrors(self):
+        original=probe()
+        header=bytearray(original[:16])
+        header[6]|=4
+        data=header+bytes(512)+original[16:]+bytes(128)
+        self.assertEqual(parts(data),parts(original))
+        with self.assertRaises(ValueError):
+            parts(data[:-129])
+        full=sha1(original[16:]).hexdigest().upper()
+        half=sha1(original[16:16+16384]).hexdigest().upper()
+        self.assertEqual(identify(data,{full,half}),(full,'exact'))
+        self.assertEqual(identify(data,{half}),(half,'mirrored'))
+        data[529]^=1
+        self.assertEqual(identify(data,{half})[1],'unmatched')
+
+    def test_duplicate_files_and_invalid_archives(self):
+        with tempfile.TemporaryDirectory() as td:
+            folder=Path(td)
+            data=probe()
+            digest=sha1(data[16:]).hexdigest().upper()
+            (folder/'plain.nes').write_bytes(data)
+            with ZipFile(folder/'other.zip','w') as z:
+                z.writestr('different-name.nes',data)
+            (folder/'bad.zip').write_bytes(b'bad')
+            index,counts,_=inventory(folder,{digest})
+            self.assertEqual(len(index),1)
+            self.assertEqual(counts,{'exact':2,'invalid':1})
+
+    def test_comparison_rejects_losses_and_new_disagreements(self):
+        base=dict(status='replayed',active=1,idle=2,start=3)
+        reviewed=dict(base,comparison='COMPARED',review_frames=[150])
+        self.assertFalse(changed(base,reviewed))
+        self.assertTrue(changed(reviewed,base))
+        self.assertTrue(changed(base,dict(base,status='missing')))
+        self.assertTrue(changed(base,dict(base,active=2)))
+        self.assertTrue(changed(reviewed,dict(reviewed,review_frames=[150,250])))
+        self.assertFalse(changed(reviewed,dict(reviewed,review_frames=[])))
+
+    def test_evidence_scope(self):
+        with tempfile.TemporaryDirectory() as td:
+            path=Path(td)/'scores'
+            row=dict(sha256='cart',build='build',cores=['a','b'])
+            path.write_text(''.join(json.dumps(dict(row,region=r))+'\n' for r in ['pal','ntsc']))
+            self.assertEqual(len(evidence([path],'build')),2)
+            with self.assertRaises(ValueError):
+                evidence([path],'stale')
+            with self.assertRaises(ValueError):
+                evidence([path,path],'build')
+
+
+if __name__=='__main__':
+    unittest.main()

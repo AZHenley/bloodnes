@@ -52,9 +52,9 @@ def moves(steps):
 class Bloodnes:
     """Owns one isolated emulator. Use as a context manager."""
 
-    def __init__(self, rom, *, executable=EXE):
+    def __init__(self, rom, *, executable=EXE, env=None):
         self.proc = subprocess.Popen([executable,'serve',rom], stdin=subprocess.PIPE,
-                                     stdout=subprocess.PIPE, text=True)
+                                     stdout=subprocess.PIPE, text=True, env=env)
 
     def __enter__(self):
         return self

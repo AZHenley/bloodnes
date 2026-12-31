@@ -18,11 +18,18 @@ static struct retro_variable *defaults;
 static size_t count;
 static bool native_video;
 static bool capture;
+static bool pal;
 static FILE *screens;
 
 // Explicit comparison profile for the tested NES cores. Preserve all
 // other settings and only request values advertised by the core.
 static const char *video_setting(const char *key) {
+    if (pal) {
+        if (!strcmp(key,"mesen_region")) return "PAL";
+        if (!strcmp(key,"fceumm_region")) return "PAL";
+        if (!strcmp(key,"nestopia_favored_system")) return "pal";
+        if (!strcmp(key,"nestopia_force_system")) return "pal";
+    }
     if (!strcmp(key,"nestopia_blargg_ntsc_filter") || !strcmp(key,"fceumm_ntsc_filter"))
         return "disabled";
     if (!strcmp(key,"mesen_ntsc_filter")) return "Disabled";
@@ -159,6 +166,11 @@ static int16_t input(unsigned port,unsigned device,unsigned index,unsigned id) {
 }
 
 int main(int argc,char **argv) {
+    if (argc==5 && !strcmp(argv[1],"--pal")) {
+        pal=true;
+        --argc;
+        ++argv;
+    }
     if (argc==4 && (!strcmp(argv[1],"--native-video") || !strcmp(argv[1],"--capture"))) {
         if (!strcmp(argv[1],"--capture")) {
             screens=fopen("screens.bin","wbx");
@@ -190,7 +202,7 @@ int main(int argc,char **argv) {
     retro_set_input_poll(poll);
     retro_set_input_state(input);
     struct retro_game_info game={.path=argv[1],.data=bytes,.size=(size_t)size};
-    if (!retro_load_game(&game) || retro_get_region()!=RETRO_REGION_NTSC) return 3;
+    if (!retro_load_game(&game) || retro_get_region()!=(pal ? RETRO_REGION_PAL : RETRO_REGION_NTSC)) return 3;
     for (unsigned i=0;i<2;i++) retro_set_controller_port_device(i,RETRO_DEVICE_JOYPAD);
     while (fread(pads,1,2,movie)==2) {
         // Capture movies have a third byte selecting individual frames.
