@@ -8,6 +8,7 @@ from zipfile import ZipFile
 
 from playthroughs import FIELDS, HERE, traces, validate
 from route_inputs import decode, unpack
+from playthrough_report import summarize
 
 
 FM2 = b'version 3\npalFlag 0\nport0 1\nport1 1\nport2 0\nfourscore 0\n'
@@ -22,7 +23,34 @@ def bk2(rows):
     return data.getvalue()
 
 
+def fcm(events, frames=4):
+    data = bytearray(52)
+    data[:4] = b'FCM\x1a'
+    for pos, value in ((4, 2), (8, 2), (12, frames), (20, len(events)), (28, 52)):
+        data[pos:pos+4] = value.to_bytes(4, 'little')
+    return bytes(data) + events
+
+
 class ControllerTests(unittest.TestCase):
+    def test_fcm(self):
+        # Cold reset and A at boot, then player two holds Right from frame 3.
+        movie = fcm(bytes([0x81, 0, 0x2f, 2, 0xa0, 2]))
+        self.assertEqual(decode(movie, 0), (bytes([0,1,0]*2+[0,1,128]*2), True))
+        with self.assertRaises(ValueError):
+            decode(movie, 1)
+        # Mid-run reset and a button released on the same frame.
+        movie = fcm(bytes([1, 0xa1, 2, 1]))
+        self.assertEqual(decode(movie, 0)[0], bytes([0,2,0]*2+[1,0,0,0,0,0]))
+        movie = fcm(bytes([0x20, 0, 1]), 257)
+        self.assertEqual(decode(movie, 0)[0], bytes(3*256)+bytes([0,1,0]))
+
+    def test_fcm_rejects_bad_events(self):
+        for events in ([16], [0x20], [0x20, 5], [0xa2, 1], [0x83]):
+            with self.subTest(events=events), self.assertRaises(ValueError):
+                decode(fcm(bytes(events)), 0)
+        with self.assertRaises(ValueError):
+            decode(fcm(bytes([0]))[:-1], 0)
+
     def test_two_pads(self):
         movie = FM2+b'|2|........|........||\n|0|R......A|.L..T...||\n|1|..D.....|.....S..||'
         self.assertEqual(decode(movie, 1), (bytes([0,129,72,1,32,4]), True))
@@ -61,6 +89,7 @@ class ControllerTests(unittest.TestCase):
     def test_manifest(self):
         with (HERE/'playthroughs.csv').open() as f:
             cases = list(csv.DictReader(f))
+        self.assertIn(summarize(cases), (HERE.parent/'docs/playthroughs.md').read_text())
         old = {row['movie']:row for row in json.loads((HERE/'endings.json').read_text())}
         checks = traces(HERE/'route_checks.csv')
         self.assertEqual({row['route'] for row in cases}, checks.keys())

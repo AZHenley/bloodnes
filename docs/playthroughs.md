@@ -1,8 +1,8 @@
 # Full-length playthroughs
 
-The first batch tried 324 distinct controller recordings on 254 games.
-We reviewed endings in 50 games and match, race or score outcomes in eight more.
-Nineteen other games missed a target, one halted and 176 still need review.
+We tried 337 distinct controller recordings on 264 games.
+We reviewed endings in 52 games and match, race or score outcomes in 8 more.
+Of the rest, 27 missed a target, 1 halted and 176 still need review.
 We count each game once by its strongest observed outcome. A game with a
 successful route can still have other routes that fail. These are selected
 paths, including tool-assisted shortcuts and glitches.
@@ -26,6 +26,7 @@ Use a new output folder for each run. Without an output folder the runner
 discards images and inputs after verification.
 
 ```sh
+python3 tests/playthrough_report.py
 python3 tests/survey_test.py
 python3 tests/playthrough_checks.py
 python3 tests/playthroughs.py "$GAMES" --route tas4946 --fetch --output .cache/battleship
