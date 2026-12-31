@@ -41,10 +41,9 @@ def catalog(path, fetch, scope='nes'):
     return releases(ET.fromstring(data),scope)
 
 
-def releases(root,scope='nes'):
+def cartridges(root,scope='nes'):
     # Separate inventories. A shared chip can legitimately occur in both.
     systems={'nes':SYSTEMS,'famicom':{'Famicom':'ntsc'}}[scope]
-    result=defaultdict(list)
     for game in root:
         if game.get('class')!='Licensed' or game.get('subclass') in ('Unreleased','Test Cart'):
             continue
@@ -54,13 +53,20 @@ def releases(root,scope='nes'):
                 continue
             board=cart.find('board')
             key=(cart.attrib['sha1'].upper(),timing,int(board.attrib['mapper']))
-            label={k:game.get(k) for k in ('name','region','catalog','subclass')}
-            pad=board.find('pad')
-            if pad is not None:
-                label['mirror']=int(pad.attrib['h'])
-            label.update(system=cart.get('system'),board=board.get('type'))
-            if label not in result[key]:
-                result[key].append(label)
+            yield key,game,cart
+
+
+def releases(root,scope='nes'):
+    result=defaultdict(list)
+    for key,game,cart in cartridges(root,scope):
+        board=cart.find('board')
+        label={k:game.get(k) for k in ('name','region','catalog','subclass')}
+        pad=board.find('pad')
+        if pad is not None:
+            label['mirror']=int(pad.attrib['h'])
+        label.update(system=cart.get('system'),board=board.get('type'))
+        if label not in result[key]:
+            result[key].append(label)
     return result
 
 
