@@ -8,6 +8,7 @@ from zipfile import ZipFile
 
 from playthroughs import FIELDS, HERE, goal_status, traces, validate
 from route_inputs import decode, unpack
+from route_evidence import counts
 from playthrough_report import summarize
 
 
@@ -100,6 +101,35 @@ class ControllerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate([failed], [failed])
         validate([failed], [failed], True)
+
+    def test_reference_summary(self):
+        frames = ['1800','3600','5400','7200','9000']
+        a = [0,0,0.2,None,0.4]
+        b = [0,0.1,0,0.2,0.3]
+        samples = [{n:dict(error=e) for n,e in zip(frames, errors)} for errors in (a,b)]
+        self.assertEqual(counts(samples, frames),
+                         dict(checkpoints=5, both=1, fceumm_only=1, nestopia_only=1,
+                              neither=1, inconclusive=1, first_neither='9000'))
+        with self.assertRaises(ValueError):
+            counts(samples, frames[:-1])
+
+    def test_reference_file(self):
+        checks = traces(HERE/'route_checks.csv')
+        seen = set()
+        with (HERE.parent/'docs/route-comparisons.csv').open() as file:
+            for r in csv.DictReader(file):
+                key = r['route']
+                self.assertNotIn(key, seen)
+                seen.add(key)
+                total = sum(int(r[k]) for k in ('both','fceumm_only','nestopia_only',
+                                                'neither','inconclusive'))
+                self.assertEqual(total, len(checks[key]))
+                self.assertEqual(total, int(r['checkpoints']))
+                if int(r['neither']):
+                    self.assertIn(int(r['first_neither']), [x['frames'] for x in checks[key]])
+                else:
+                    self.assertEqual(r['first_neither'], '')
+        self.assertTrue(seen)
 
     def test_strict_goals(self):
         goals = [dict(status=s) for s in ('ending', 'result', 'milestone')]

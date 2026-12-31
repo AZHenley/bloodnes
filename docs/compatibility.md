@@ -52,7 +52,7 @@ For its second case the runner builds a temporary header for the other board.
 | US title labels with at least one revision replayed | 646 / 677 |
 | Cartridge mapper IDs exercised with catalog games | 17 / 18 |
 | Configurations with a separate two-core comparison | 671 / 671 |
-| Reviewed ending recordings matched | 33 / 33 across 24 games |
+| Original ending recordings matched | 33 / 33 across 24 games |
 
 Of 735 local files, 634 matched directly, six repeated identical chips and
 ten contained extra copier data. The latter ten include Donkey Kong
@@ -140,9 +140,10 @@ launch, prediction and rewind. Paddle conversion time remains approximate.
 All 735 local files completed save-state migration checks. All 735
 short and 87 extended input movies replayed exactly. The
 [seeded fuzzers](fuzzing.md) also test state and timing equivalence.
-The [reviewed end scenes](../RESUME.md#reviewed-game-endings)
+The original [reviewed end scenes](../RESUME.md#reviewed-game-endings)
 covered 1,792,228 frames. Another Super Mario Bros. 3 recording still
-desynchronizes.
+desynchronizes. The [expanded playthrough log](playthroughs.md) tracks full
+recordings, individual milestones, misses and unresolved cases separately.
 
 ## Visual disagreements
 

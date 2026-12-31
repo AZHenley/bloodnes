@@ -45,7 +45,8 @@ poll mode only. A trim of 1 removes a neutral startup frame. A trim of
 
 A MATCH means the trace repeated, including known misses. Use
 `--require-goals` to return status 2 for missed targets, unresolved routes or
-a reproduced halt. This checks the recorded goal for each selected route. A missing recording or changed checkpoint returns status 1.
+a reproduced halt. This checks the recorded goal for each selected route.
+A missing recording or changed checkpoint returns status 1.
 A milestone such as the Tetris score cap is distinct from an ending.
 
 ## Findings to reproduce
@@ -64,8 +65,6 @@ A milestone such as the Tetris score cap is distinct from an ending.
   Ghosts ’n Goblins (tas7456) reached the illusion message after the
   first loop at frame 29,402, then returned to the graveyard. Neither
   counts as a complete game ending.
-
-
 - **Treasure Master, tas2635.** The untrimmed recording
   uses one connected pad. The CPU halted on frame 61,141 with PC 41204
   after visible corruption. Repeating with zeroed or striped RAM and
@@ -86,6 +85,21 @@ A milestone such as the Tetris score cap is distinct from an ending.
 
 ## Compare independent cores
 
+The [comparison log](route-comparisons.csv) covers 132 recordings across
+114 games. Of 5,131 sampled pictures, 1,035 matched both cores, 1,271
+matched only FCEUmm, 357 matched only Nestopia, 2,364 differed from both
+and 104 were inconclusive. The sample includes 61 missed routes and
+favors recordings with reviewed outcomes. Longer routes contribute more
+samples. These totals do not estimate the percentage of games that work.
+
+Bubble Bobble matched FCEUmm at all 56 checkpoints, including credits.
+Puzznic matched it at all 63. The Karate Kid and Uninvited matched **both**
+references at all 11 and 21 checkpoints respectively while missing their
+goals. A recording can also drift early and give thousands of different
+pictures from one changed input poll. Use `first_neither` to locate the
+first sampled disagreement with both cores, then investigate earlier
+frames before attributing it to a specific emulator.
+
 With trusted Libretro builds, use the capture directory from a frame-based
 run. This replays the original controller stream on each core, accounts for
 the recorded startup adjustment when sampling, and reports the closest
@@ -96,6 +110,15 @@ reference host uses two pads even for a recording with an empty second port.
 ```sh
 uv run tests/route_compare.py "$GAMES" .cache/battleship --include "$HEADERS" \
   --core "$FCEUMM" --core "$NESTOPIA" --output .cache/battleship-cores.jsonl
+python3 tests/route_evidence.py .cache/battleship-cores.jsonl
+```
+
+Pass FCEUmm first and Nestopia second. The two binary SHA-256 values for
+the comparison log, in order, were
+
+```text
+11b97c93b521b24bf014238ded87247c4e532108514b8be8dab648290404a0a3
+f8fddaa498df010c2220255d1cb0aad9188e2e7122c63e85922f5fbab93e5cef
 ```
 
 The route parser uses a restricted set of controller formats. See

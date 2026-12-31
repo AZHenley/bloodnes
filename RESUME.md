@@ -6,6 +6,22 @@ This log records individual experiments and the work that remains. Earlier
 entries describe the builds, cartridge sets and test limits at the time of
 each run. Use the linked reports for current coverage and reproduction steps.
 
+## Full-length recording campaign on December 31, 2026
+
+See the [playthrough tracker](docs/playthroughs.md) for commands, current
+totals and individual findings. All 369 selected recordings reproduced
+13,243 checkpoints over 21,550,990 frames. The [independent comparison](docs/route-comparisons.csv)
+covers 132 of them. Run `python3 tests/playthrough_report.py` for counts
+by game. Keep unsuccessful routes in the suite and run
+`tests/playthroughs.py` with `--require-goals` to check recorded outcomes.
+
+For breadth, start with the [US checklist](docs/playthrough-coverage.csv).
+373 available US titles still need input routes and 29 have no matching
+local image. For depth, prioritize first divergences in the comparison
+log and the Treasure Master halt. Include startup settings and observe
+the lead-up to the last input as well as the neutral tail. Count a
+different recording for the same game as extra depth only.
+
 ## Ten best-selling games and MMC5 on December 31, 2026
 
 Use [the playthrough report](docs/top-ten.md) for the commands,
