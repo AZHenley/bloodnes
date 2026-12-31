@@ -1,0 +1,192 @@
+# Testing and benchmarking
+
+[Bloodnes](../README.md) · [All guides](README.md)
+
+[Accuracy](#accuracy-checks) · [Regression tests](#check-a-cartridge-library-for-changes) · [Optimized builds](#profile-guided-builds) · [Benchmarks](#headless-performance-comparison)
+
+Run these commands from the repository root after [building Bloodnes](playing.md#build-and-play).
+Start with the native tests and the agent protocol tests. Both run without a game library.
+
+```sh
+./dev test
+python3 tests/protocol.py
+```
+
+For game tests, set `GAMES` to the directory containing your cartridges.
+The [hardware guide](hardware.md#cpu-and-power-on-settings) covers CPU test
+vectors, power-on settings and differences between recordings.
+
+## Accuracy checks
+
+Bloodnes passed all 147 tests in the pinned [AccuracyCoin](https://github.com/100thCoin/AccuracyCoin)
+suite in both CPU modes. The first command uses the default FF model.
+The second uses EE. The runner downloads the pinned test if it is missing.
+
+```sh
+python3 tests/diagnostics.py --accuracycoin
+BLOODNES_LXA=EE python3 tests/diagnostics.py --accuracycoin
+```
+
+The runner verifies the ROM checksum and checks the displayed score
+against the individual results in emulated RAM. It saves the result
+screen to `.cache/accuracy.png` and exits nonzero on an incomplete run
+or any missed test. The [validation notes](../RESUME.md) cover other suites,
+known failures, game checks and benchmark conditions.
+
+To compare the same pinned test against locally installed Libretro cores,
+use the host described in the [benchmarking section](#headless-performance-comparison). Pass one `--core`
+per native library.
+
+```sh
+python3 tests/coin_compare.py --include "$HEADERS" --core "$MESEN2" --core "$NESTOPIA" --core "$FCEUMM"
+```
+
+The runner reads the 147 result slots from system RAM and skips six
+unused addresses. It retries an incomplete external run with three times
+the frame budget. A core without exposed RAM is marked unavailable.
+The Bloodnes check also verifies the score on screen.
+
+## Check a cartridge library for changes
+
+Run a fixed input sequence before and after changing the emulator. These
+commands use two video checkpoints and record final RAM and PC. Each
+report uses SHA-256 keys so it can stay independent of local filenames.
+
+```sh
+python3 tests/cartridges.py "$GAMES" --frames 1800 --start --require-all
+python3 tests/cartridges.py "$GAMES" --frames 240 --start --output .cache/before.json
+python3 tests/cartridges.py "$GAMES" --frames 240 --start --compare .cache/before.json \
+  --output .cache/after.json --differences .cache/changes.json
+```
+
+The longer run requires every cartridge to reach frame 3,602. This catches
+late startup halts even without a baseline. The changes file for the
+shorter comparison contains only differing fields, each with a pair of
+old and new values. The video values are lists of image checksums in
+checkpoint order. An empty object means all reports matched. The default
+comparison fails on lost runs, missing files and execution errors.
+Add `--exact` to fail on any difference. Use that mode for performance
+work. For timing changes, review the affected games and compare against
+independent evidence before accepting a new baseline.
+
+For changes that should preserve behavior, run a deeper comparison with
+a saved executable from the same state schema.
+
+```sh
+python3 tests/states.py "$GAMES" --reference "$OLD_BINARY"
+```
+
+This compares complete serialized states after a movie from power-on,
+after CPU stepping, and after transferring a checkpoint between builds
+and replaying a second input sequence. Audio delivery buffers are excluded.
+
+## Profile-guided builds
+
+For a profile-guided build, install the matching LLVM `llvm-profdata`
+tool and pass representative local games to `./dev pgo`. On macOS the
+script uses `xcrun`. Set `LLVM_PROFDATA` to override the tool path.
+
+```sh
+./dev pgo "$GAME_A" "$GAME_B" "$GAME_C" "$GAME_D"
+```
+
+Training alternates the two controller scripts from `tests/gameplay.py`
+for 1,500 frames per cartridge. Use `--frames N` to change that duration.
+The script builds a fresh reference, collects temporary profiles, then
+checks frame counts, sampled video and every PCM sample by rolling hash
+before replacing `bin/bloodnes`. A warning about unprofiled functions is
+expected because the scripts exercise only part of the emulator.
+Benchmark on separate games to check generalization. Run `./dev build`
+to return to the ordinary release.
+
+## Headless performance comparison
+
+See the [performance experiments](performance.md) for the 12-game
+measurements, opcode pair profiles, and the tradeoffs between
+superinstructions, lookahead and a native JIT. Run
+`python3 tests/dispatch.py "$GAME_A" "$GAME_B"` to profile your own
+cartridges after building.
+
+`bin/bloodnes bench GAME.nes inputs.bin` runs one frame per pair of
+controller bytes, produces desktop RGB and 48 kHz PCM without opening a
+window, and reports a sampled video checksum and audio frame count.
+Compare release builds with the same `bench` command. This checks
+for matching benchmark reports, including the sampled image hash and
+audio sample count. For audio regressions, add `--check-pcm` when
+comparing Bloodnes builds from `86c4b56` onward. This also compares
+a rolling checksum of every signed sample, in playback order. Leave it
+off for timing runs and comparisons with external cores.
+
+```sh
+python3 tests/compare.py "$ZELDA" "$MEGAMAN" --reference "$OLD_BINARY" --trials 6
+```
+
+Add a pair to run the same two controller scripts on two more cartridges.
+Add `--variant FILE` for each extra Bloodnes build. All Bloodnes reports
+must agree. Use a multiple of the number of builds for `--trials` so
+each binary runs first equally often.
+The report gives the geometric mean of the per-game medians. The optional
+JSON file contains the individual rates, checksums and aggregate results
+in invocation order, without cartridge filenames.
+
+```sh
+python3 tests/compare.py "$ZELDA" "$MEGAMAN" --pair "$SMB3" "$MEGAMAN3" \
+  --reference "$OLD_BINARY" --trials 5 --output .cache/speed.json
+```
+
+Use the optional [Libretro API](https://docs.libretro.com/development/cores/developing-cores/)
+frontend to benchmark locally supplied cores. Provide the directory
+containing `libretro.h` and a trusted native library for each core.
+The harness links and runs native code. Use only libraries you trust.
+It applies the default values registered with the Libretro v1 and v2
+core options APIs. This matters for cores that rely on the frontend
+to initialize their palette.
+
+```sh
+python3 tests/compare.py "$ZELDA" "$MEGAMAN" --include "$HEADERS" \
+  --core "$MESEN2" --core "$NESTOPIA" --core "$FCEUMM" --trials 4 --native-video
+```
+
+The `--native-video` flag disables NTSC filtering and overscan cropping
+on the tested Mesen2, Nestopia and FCEUmm cores. It checks for 256×240
+output on each run. Omit it to benchmark each core with its defaults.
+You can combine `--reference` and `--core` in the same run.
+The script extracts each private cartridge into a temporary directory.
+It alternates execution order, checks frame counts and within-core
+repeatability, and compares each script to an idle run for tests of at
+least 600 frames. Process startup and teardown are timed. Different
+renderers, sound mixers, power-on states and default options affect the
+measurements. The script checks throughput, not identical game progress.
+
+### Compare bot movies across cores
+
+Replay a local JSONL movie set created by the [bot runner](agents.md#explore-a-library-with-bots). The
+comparison uses the same controller bytes on every core. Supply one
+or two trusted libraries as for the speed test.
+
+```sh
+uv run tests/differential.py "$GAMES" "$MOVIES" --include "$HEADERS" \
+  --core "$NESTOPIA" --core "$FCEUMM" --output .cache/edges.jsonl
+```
+
+The first, middle and last segment boundaries are sampled. Each
+256×240 screen becomes a map of horizontal and vertical color changes.
+This ignores palette substitutions that preserve pixel equality.
+For each external core the runner chooses the closest map within two
+frames, reporting the offset and the number of differing edges divided
+by the union. Set `--window 0` for strict frame alignment. Two solid
+pictures are inconclusive. Accessory movies are listed separately.
+
+For a closer look, use `--every-step` to check all segment boundaries or
+`--scan 619 738` to check frames 619 through 738 inclusive. A scan can
+cover up to 120 frames. Each selected movie must reach the last frame.
+The runner keeps all original input, including the frames following the
+scan, so that the comparison window still has the same inputs. Scan
+reports are for diagnosis and are excluded from catalog scores.
+
+With two references, `REVIEW` marks samples where their edge maps
+match exactly and each differs from Bloodnes by over 15%. Investigate
+input timing, startup state and board selection before drawing conclusions.
+JSONL results contain cartridge hashes and measurements. Raw captures
+are temporary. Run the metric checks with
+`uv run --with numpy --with pillow tests/differential_checks.py`.

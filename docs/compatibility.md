@@ -253,7 +253,7 @@ python3 tests/compatibility.py "$GAMES" --scope famicom --soak --output "$D/japa
 ```
 
 For independent comparisons use trusted libretro cores, their header
-directory and a movie set from [the agent explorer](../README.md#compare-bot-movies-across-cores).
+directory and a movie set from [the agent explorer](agents.md#explore-a-library-with-bots).
 Keep the binary fixed for all steps. The phase option runs the extra
 input experiment without replacing the primary score.
 

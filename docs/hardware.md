@@ -1,0 +1,158 @@
+# Hardware support
+
+[Bloodnes](../README.md) · [All guides](README.md)
+
+[Cartridges](#cartridges) · [Regional timing](#regional-timing) · [CPU and power-on settings](#cpu-and-power-on-settings) · [Video](#video)
+
+## Cartridges
+
+Use `bin/bloodnes info FILE` to identify the cartridge mapper, the hardware
+that controls which memory the NES can access. See the [compatibility report](compatibility.md)
+for which cartridges have been tested.
+
+Bloodnes implements 42 mapper IDs. Support varies by board.
+
+0, 1, 2, 3, 4, 5, 7, 9, 10, 11, 13, 19, 21, 22, 23, 24, 25, 26, 28, 31,
+32, 34, 37, 47, 64, 66, 69, 71, 75, 78, 79, 87, 101, 105, 113, 118, 119, 140, 180, 184, 206 and 232.
+
+### Board variants and bank switching
+
+[PAL-ZZ](https://www.nesdev.org/wiki/INES_Mapper_037) and
+[NES-EVENT](https://www.nesdev.org/wiki/INES_Mapper_105) have synthetic bank and reset tests.
+The tournament timer uses the 375-second setting. For [DxROM](https://www.nesdev.org/wiki/INES_Mapper_206)
+the loader recognizes specific legacy MMC3 dumps by checksum, including R.B.I. Baseball
+and Ring King. Their old mapper 4 snapshots are incompatible. Gauntlet shipped
+on both boards with identical data, so its declared mapper takes precedence.
+
+[Jaleco 87 and 101](https://www.nesdev.org/wiki/INES_Mapper_087),
+[Jaleco 140](https://www.nesdev.org/wiki/INES_Mapper_066) and
+[Sunsoft-1](https://www.nesdev.org/wiki/Sunsoft_1) have synthetic coverage
+of bank selection and the `$6000–$7FFF` register window.
+
+[Mapper 47](https://www.nesdev.org/wiki/INES_Mapper_047) uses a paired
+outer bank and MMC3 write protection. Both games on the US mapper 47
+cartridge and all three on the PAL mapper 37 cartridge have gameplay tests.
+
+[Irem G-101](https://www.nesdev.org/wiki/INES_Mapper_032) supports the two
+program layouts and [Major League's fixed wiring](https://www.nesdev.org/wiki/Submapper#032:_Irem_G101).
+[Konami VRC1](https://www.nesdev.org/wiki/VRC1) has three switchable
+program windows and two split graphics bank selectors. Both Famicom
+boards have synthetic checks in `tests/outer_banks.py`. Real cartridge
+verification is still pending.
+
+[VRC2 and VRC4](https://www.nesdev.org/wiki/INES_Mapper_023) support all
+nine documented wiring variants on 21, 22, 23 and 25. Use NES 2.0
+submappers for exact pin selection. Legacy headers combine address
+pairs where ambiguous. See the [VRC checks](../RESUME.md#vrc2-and-vrc4).
+
+### Expansion audio
+
+[Namco 163](https://www.nesdev.org/wiki/Namco_163) on mapper 19
+supports banked patterns and nametables, CPU cycle IRQs, protected
+external RAM and a shared 128-byte [wavetable and register file](https://www.nesdev.org/wiki/Namco_163_audio).
+For battery saves, use NES 2.0 to distinguish internal RAM from external
+RAM. Legacy images assume external RAM. Submappers 1 and 2 disable sound.
+The default gain assumes a 12 dB boost. The analog output, power-on
+contents and debug pins have no hardware validation here. Mixed CHR
+ROM and RAM on this mapper is unsupported.
+
+[VRC6](https://www.nesdev.org/wiki/VRC6) on 24 and 26 includes PRG,
+CHR and nametable banking, RAM enable, cycle and scanline IRQs and both
+[pulses plus the saw channel](https://www.nesdev.org/wiki/VRC6_audio).
+Analog mix levels are approximate. Run `python3 tests/expansion.py DIR`
+with the local [audio diagnostics](https://github.com/bbbradsmith/nes-audio-tests/tree/99ef107f3f3ffe19f72937507ca0820a4f5c34cd/build)
+to check pitch, silence, relative level and replay after state import.
+
+### Graphics and program banks
+
+[Action 53](https://www.nesdev.org/wiki/INES_Mapper_028) supports
+switchable 8 KiB CHR RAM pages and 16 or 32 KiB PRG windows.
+[Mapper 78](https://www.nesdev.org/wiki/INES_Mapper_078) implements
+both mirroring variants. Unspecified headers use single-screen
+mirroring unless the old alternative nametable flag selects H/V.
+[Inverted UNROM](https://www.nesdev.org/wiki/UxROM) switches the upper
+PRG window on mapper 180.
+
+### Cartridge RAM and saves
+
+NES 2.0 headers can specify absent or mirrored PRG RAM. [MMC1](https://www.nesdev.org/wiki/MMC1)
+supports SNROM RAM disable and banked 16 or 32 KiB work RAM. This
+assumes both CHR selectors agree on the shared address lines.
+FME-7 selects RAM pages through register 8. Old snapshots and battery
+files with 8 KiB of work RAM cannot be loaded for newly banked games
+that declare larger capacities. Mixed volatile and battery RAM generally
+share one save file. On [MMC5](https://www.nesdev.org/wiki/MMC5#PRG-RAM_configurations)
+boards with an explicit 8 KiB battery chip and 8 KiB volatile chip,
+the next desktop save writes only the first 8 KiB. Older combined saves
+load from their first half. Full snapshots still preserve both chips.
+Legacy MMC5 headers use a 64 KiB superset because they omit chip sizes.
+
+Mappers 3, 4, 11, 19, 24, 26, 66 and 78 use the NES 2.0 volatile CHR RAM size
+for banked pattern memory up to 128 KiB. Mapper 4 images over 512 KiB
+can use the [1 MiB flash board extension](https://forums.nesdev.org/viewtopic.php?p=206031).
+See the [board report tests](../RESUME.md#holy-mapperel) for coverage.
+
+### MMC6 detection and MMC5 limitations
+
+For legacy mapper 4 headers, the two known US HKROM payloads select
+MMC6 by combined PRG and CHR checksum. Explicit NES 2.0 submappers take
+precedence. Old MMC3 snapshots of these two games are incompatible.
+
+MMC5 has bank switching, ExRAM, fill mode, extended attributes, a
+multiplier and scanline interrupts. The [scanline detector](https://www.nesdev.org/wiki/MMC5#Scanline_detection_and_IRQ)
+watches three identical nametable reads and clocks on the next read,
+normally the attribute fetch at dot 4. MMC5 split screen and audio
+and most specialty controllers are still missing.
+
+## Regional timing
+
+Bloodnes uses NTSC by default. It reads PAL from NES 2.0 byte 12 and
+clean iNES byte 9. Known PAL-only legacy payloads also select PAL. Use `BLOODNES_REGION=pal` or `BLOODNES_REGION=ntsc`
+for a regionless or dual-region game. `bin/bloodnes info FILE` shows the selected
+region. Snapshots require the same region on restore.
+
+PAL mode uses [312 lines and 16 PPU dots per five CPU cycles](https://www.nesdev.org/wiki/Cycle_reference_chart),
+50 Hz pacing, PAL emphasis bits, audio periods and frame interrupts. The
+library runner scores ten PAL APU programs from their displayed verdicts.
+The desktop and Zapper use the [2C07 black border](https://www.nesdev.org/wiki/PPU_rendering#PAL).
+Use `nes.image(display=True)` or the `display` operation for that picture.
+The default `image` and frame hashes retain the raw 256×240 picture.
+PAL video, OAM refresh, DMA edge cases and startup alignment still need
+comparison with physical consoles. Dendy timing is unsupported.
+
+## CPU and power-on settings
+
+Normal play uses the FF behavior of immediate LAX ($AB). This
+undocumented instruction loads the supplied byte into both A and X.
+[Reported hardware behavior](https://www.nesdev.org/wiki/Talk%3AProgramming_with_unofficial_opcodes)
+can vary. Snapshots automatically resume with their saved behavior.
+Setting `BLOODNES_LXA=EE` or `BLOODNES_LXA=FF` explicitly locks the
+session to that model and rejects incompatible snapshots.
+
+The [single-step traces](https://github.com/SingleStepTests/65x02/tree/main/nes6502)
+expect EE. `tests/cpu.sh` uses that model for all 256 files by default.
+For a direct comparison with the console, `BLOODNES_LXA=FF tests/cpu.sh`
+reports 4,422 differences confined to $AB. Neither run skips any cases.
+The native tests independently check the console behavior for all
+65,536 accumulator and operand combinations.
+
+Power-on palette RAM defaults to [a measured NTSC sample](https://github.com/christopherpow/nes-test-roms/blob/95d8f621ae55cee0d09b91519a8989ae0e64753b/blargg_ppu_tests_2005.09.15b/source/power_up_palette.asm).
+Real units can differ. Use `BLOODNES_POWER_PALETTE=zero` to replay movies
+recorded with the old startup colors. Reset preserves palette RAM.
+
+CPU work RAM starts at zero. Set `BLOODNES_POWER_RAM=striped` to alternate
+four zero bytes and four $FF bytes throughout the 2 KiB at power-on.
+This reproduces the [replay archive's startup convention](https://github.com/alyosha-tas/NES_replay_files/tree/841749f770847cbcb5d3af38c3bb72cec46f2b48)
+for games such as Marble Madness and Rad Racer. For the Golf recording
+use `BLOODNES_POWER_RAM=ones` to fill all 2 KiB with $FF. Neither setting
+changes cartridge RAM or overwrites memory during a soft reset.
+
+## Video
+
+Bloodnes tracks NTSC [color emphasis](https://www.nesdev.org/wiki/Colour_emphasis)
+per pixel, including changes within a scanline. Desktop video, PNG
+captures and Zapper sensing share the same display colors. Frames with
+emphasis use RGB PNGs. Other frames keep the indexed format. Agent
+`image_crc` and the `run` and `replay` video checksums still cover the raw
+palette indices. Use the PNG when comparing tints. See the
+[color tests](../RESUME.md#ntsc-color-emphasis) for calibration limits.

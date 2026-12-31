@@ -1,8 +1,10 @@
-# Bloodnes validation and handoff
+# Bloodnes validation log
 
-See the latest validation scope below. Continue on main with small,
-tested commits. Keep cartridge images, private paths, saves and captures
-out of Git. Build the hardware independently from references and tests.
+[Guides](docs/README.md) · [Compatibility](docs/compatibility.md) · [Playthroughs](docs/top-ten.md) · [Game endings](#reviewed-game-endings) · [Run the checks](docs/testing.md)
+
+This log records individual experiments and the work that remains. Earlier
+entries describe the builds, cartridge sets and test limits at the time of
+each run. Use the linked reports for current coverage and reproduction steps.
 
 ## Ten best-selling games and MMC5 on December 31, 2026
 
