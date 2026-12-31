@@ -4,9 +4,35 @@ See the latest validation scope below. Continue on main with small,
 tested commits. Keep cartridge images, private paths, saves and captures
 out of Git. Build the hardware independently from references and tests.
 
+## Regional cartridges and Famicom boards on December 31, 2026
+
+The current production source is 5140d20. The optimized binary passed 147
+native tests, 42 protocol and save-state fixtures, 710 file migrations,
+136 synthetic NES board geometries and 797 input movies. The new Irem
+G-101 and VRC1 hardware paths passed three original 6502 diagnostics and
+1,024 timing programs. All 12 associated Famicom cases still lack local
+game data. Major League wiring needs hardware confirmation.
+
+Use `.cache/four/extended-final.json` with `--compare --soak` on NES and
+`current-jp.json` for Famicom. The previous binary's two-core benchmark
+is `results.json` with `coverage.csv` and `followup.json`. Every NES
+startup, input and extended replay result agreed on the new build.
+Refresh the reference runs when changing binaries. Use `all-short.jsonl`
+and `.cache/fuzz/release/new-long.jsonl` for the movie checks.
+
+The latest run replayed 647 of 1,127 NES cases and 26 of 922 Famicom
+cases. Baseball, Popeye Rev A and the two multicarts account for the
+six new NES cases. There are 53 outstanding US retail labels. See
+[cartridge search](docs/cartridge-search.md) and `.cache/four/remaining.csv`.
+[Regional gameplay tests](docs/pal-play.md) now cover all selections on
+both multicarts. Investigate the PAL Popeye opponent direction at frame
+679 of its extended path and the PAL World Cup kickoff around frame 1150.
+Use `--scan` for a consecutive frame range. Keep these results separate
+from primary scoring.
+
 ## Fuzzing and regional coverage on December 31, 2026
 
-The latest optimized binary was built from the production sources in
+The earlier optimized binary was built from the production sources in
 b3af38a. Use [the catalog report](docs/compatibility.md) and
 [fuzzing instructions](docs/fuzzing.md). Local outputs are under
 `.cache/fuzz/release/`. Use `native/results.json` with `--compare --soak`,

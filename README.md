@@ -9,14 +9,14 @@ lives in a small C shim. The CPU, PPU, APU and cartridge hardware run in Blood.
 
 ## Game compatibility
 
-The [licensed-cartridge benchmark](docs/compatibility.md) covered 641 of
-1,127 catalog configurations. All 641 completed the extended replay and had
+The [licensed-cartridge benchmark](docs/compatibility.md) covered 647 of
+1,127 catalog configurations. All 647 completed the extended replay and had
 video comparisons with two independent emulators. The [ending tests](RESUME.md#reviewed-game-endings)
 reproduced 29 reviewed routes across 21 games. Full gameplay and hardware
 timing remain unverified across the catalog.
 
 See [seeded fuzzing](docs/fuzzing.md) for timing and rewind tests and
-[PAL gameplay checks](docs/pal-play.md) for 20 reviewed gameplay outcomes.
+[regional gameplay checks](docs/pal-play.md) for 25 PAL and four NTSC outcomes.
 The catalog runner can also audit Japanese Famicom cartridges separately.
 
 ## Accuracy checks

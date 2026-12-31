@@ -1,43 +1,42 @@
 # Missing cartridges and revisions
 
-The December 31, 2026 [audit](compatibility.md) left **486 NES configurations**
+The December 31, 2026 [audit](compatibility.md) left **480 NES configurations**
 unavailable. A catalog match identifies which cartridge to look for. Only a
 successful replay can add test coverage.
 
 | Missing NES cases | NTSC | PAL | Total |
 | --- | ---: | ---: | ---: |
-| Retail | 109 | 353 | 462 |
+| Retail | 106 | 350 | 456 |
 | Prototype only | 17 | 6 | 23 |
 | Competition | 1 | 0 | 1 |
-| All | 127 | 359 | 486 |
+| All | 124 | 356 | 480 |
 
 We classified a case as retail when at least one eligible cartridge lacks
 both the prototype flag and the competition subclass. This is a proxy for
-retail status in the pinned 2016 catalog. US retail labels have 619 of 675
-represented. The original 619 of 677 includes two additional targets,
+retail status in the pinned 2016 catalog. US retail labels have 622 of 675
+represented. The original 622 of 677 includes two additional targets,
 [Virus](https://arcade.vastheman.com/minimaws/softwarelist/nes/virus) and
 [Nintendo World Championships 1990](https://arcade.vastheman.com/minimaws/softwarelist/nes/nwc90).
 
 ## Priorities
 
-* [Baseball](https://arcade.vastheman.com/minimaws/softwarelist/nes/baseball)
-  and [Popeye Rev A](https://arcade.vastheman.com/minimaws/softwarelist/nes/popeye)
-  each supply both an NTSC and a PAL case. The Japanese copies in the audit
-  have different payloads. [Soccer](https://arcade.vastheman.com/minimaws/softwarelist/nes/soccer1)
-  spans the NES and Famicom inventories.
-* [Super Spike V'Ball / Nintendo World Cup](https://nescartdb.com/profile/view/767/super-spike-vball-nintendo-world-cup)
-  is the only missing mapper 47 case. Look for NES-QJ-USA, 512 KiB,
-  CRC32 `407D6FFD`. The similarly named local file contains 256 KiB.
-* Super Mario Bros. / Tetris / Nintendo World Cup covers mapper 37. The
-  [first PAL version](https://arcade.vastheman.com/minimaws/softwarelist/nes/smbtnwca)
-  has CRC32 `73298C87`. [Revision A](https://nescartdb.com/profile/view/3809/super-mario-bros-tetris-nintendo-world-cup)
-  has `F46EF39A`. Both use 512 KiB. The German label NES-ZZ-FRG occurs on both.
-* The competition cartridge is the only mapper 105 case. Its CRC32 is
-  `0B0E128F`. All three mappers have synthetic tests.
+* [Soccer](https://arcade.vastheman.com/minimaws/softwarelist/nes/soccer1)
+  spans the NES and Famicom inventories. Its payload CRC32 is `657F7875`.
+* Super Mario Bros. / Tetris / Nintendo World Cup still lacks
+  [Revision A](https://nescartdb.com/profile/view/3809/super-mario-bros-tetris-nintendo-world-cup),
+  CRC32 `F46EF39A`. The [first PAL version](https://arcade.vastheman.com/minimaws/softwarelist/nes/smbtnwca)
+  with CRC32 `73298C87` passed the new tests. Both use 512 KiB. The
+  German label NES-ZZ-FRG occurs on both.
+* The competition cartridge is the only missing mapper 105 case. Its
+  CRC32 is `0B0E128F`. We have a synthetic test for the board.
+
+The latest run added Baseball and Popeye Rev A in both regions plus the
+US and PAL multicarts. The [gameplay checks](pal-play.md) exercise each
+selection on both cartridges.
 
 ## US retail titles without a replay
 
-These 56 titles account for 61 configurations. Five have two missing
+These 53 titles account for 58 configurations. Five have two missing
 revisions each. The table links checksums to cartridge records. CRC32 helps
 with quick identification. Verify the full headerless SHA-1 in the CSV.
 
@@ -45,7 +44,6 @@ with quick identification. Verify the full headerless SHA-1 in the CSV.
 | --- | --- | --- |
 | Athena | NES-AN-USA | [`27DDF227`](https://arcade.vastheman.com/minimaws/softwarelist/nes/athena) |
 | Bard's Tale, The: Tales of the Unknown | NES-ET-USA | [`9B821A83`](https://arcade.vastheman.com/minimaws/softwarelist/nes/brdtale) |
-| Baseball | NES-BA-USA | [`AFDCBD24`](https://arcade.vastheman.com/minimaws/softwarelist/nes/baseball) |
 | Battleship | NES-BH-USA | [`50CCC8ED`](https://arcade.vastheman.com/minimaws/softwarelist/nes/bshipu) |
 | Bigfoot | NES-A8-USA | [`C42E648A`](https://arcade.vastheman.com/minimaws/softwarelist/nes/bigfootu) |
 | Bomberman | NES-BM-USA | [`DB9DCF89`](https://arcade.vastheman.com/minimaws/softwarelist/nes/bombman) |
@@ -74,7 +72,6 @@ with quick identification. Verify the full headerless SHA-1 in the CSV.
 | Mighty Bomb Jack | NES-BJ-USA | [`AAC2E75E`](https://arcade.vastheman.com/minimaws/softwarelist/nes/mightybju) |
 | Miracle Piano Teaching System, The | NES-9M-USA | [`92C138E4`](https://arcade.vastheman.com/minimaws/softwarelist/nes/miraclep) |
 | Pipe Dream | NES-4P-USA | [`BCE77871`](https://arcade.vastheman.com/minimaws/softwarelist/nes/pipedrem) |
-| Popeye | NES-PP-USA | [Rev A `70860FCA`](https://arcade.vastheman.com/minimaws/softwarelist/nes/popeye) |
 | Punch-Out!! | NES-QP-USA | [`B95E9E7F`](https://arcade.vastheman.com/minimaws/softwarelist/nes/punchoutu) |
 | Rescue: The Embassy Mission | NES-HZ-USA | [`63FCC0DD`](https://arcade.vastheman.com/minimaws/softwarelist/nes/rescueu) |
 | RoboCop 2 | NES-2C-USA | [`B4CDF95F`](https://arcade.vastheman.com/minimaws/softwarelist/nes/robocop2ua), [Rev A `990985C0`](https://arcade.vastheman.com/minimaws/softwarelist/nes/robocop2u) |
@@ -91,7 +88,6 @@ with quick identification. Verify the full headerless SHA-1 in the CSV.
 | Spy Hunter | NES-HU-USA | [`C7197FB1`](https://arcade.vastheman.com/minimaws/softwarelist/nes/spyhunt) |
 | Spy vs. Spy | NES-SP-USA | [`C4A02712`](https://arcade.vastheman.com/minimaws/softwarelist/nes/spyvsspyu) |
 | Star Voyager | NES-SV-USA | [`B1723338`](https://arcade.vastheman.com/minimaws/softwarelist/nes/starvoyg) |
-| Super Spike V'Ball / Nintendo World Cup | NES-QJ-USA | [`407D6FFD`](https://arcade.vastheman.com/minimaws/softwarelist/nes/spiknwc) |
 | Sword Master | NES-8S-USA | [`465E5483`](https://arcade.vastheman.com/minimaws/softwarelist/nes/swordmstu) |
 | T2: Terminator 2: Judgment Day | NES-62-USA | [`EA27B477`](https://arcade.vastheman.com/minimaws/softwarelist/nes/term2u) |
 | Terra Cresta | NES-TQ-USA | [`2A46B57F`](https://arcade.vastheman.com/minimaws/softwarelist/nes/terracrs) |
@@ -111,8 +107,8 @@ python3 tests/catalog_search.py --report "$D/japan.json" --csv "$D/famicom-searc
 ```
 
 [No-Intro](catalog-triage.md) matched the combined chip size and SHA-1 of
-464 NES cases. [MAME](https://github.com/mamedev/mame/blob/f8e4e45120768779b55cdfd682e505f26216baf3/hash/nes.xml)
-matched ordered program and graphics chips for those 464 and 19 more.
+458 NES cases. [MAME](https://github.com/mamedev/mame/blob/f8e4e45120768779b55cdfd682e505f26216baf3/hash/nes.xml)
+matched ordered program and graphics chips for those 458 and 19 more.
 Repeated mappings of the same chip count once. Region, timing and board
 come from the audit. Identical chips may appear under other names or markets.
 MAME credits BootGod for cartridge data, so these sources overlap.

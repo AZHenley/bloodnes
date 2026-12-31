@@ -67,3 +67,21 @@ but cannot establish hardware accuracy. In particular, the PAL World Cup
 kickoff differs from both references. The short Popeye walk matches
 Nestopia in both regions, while a longer input sequence diverges.
 These checks do not measure color accuracy or light-gun timing.
+
+## Investigating a mismatch
+
+Use `--scan FIRST LAST` on a single exported movie to compare every
+frame around a suspect input. In the extended PAL Popeye movie from
+`tests/soak_movies.py`, both references matched the edge map on frames
+619 through 678. At frame 679 the opponent faces the opposite way.
+The difference persists through frame 738. A separate experiment varied
+the initial idle period from 144 through 192 frames, tapped Start for two
+frames, then released the pad for 517 frames. At that checkpoint the
+two reference emulators agreed in 29 of 49 trials. Bloodnes matched
+both in 13. The experiment does not establish hardware behavior.
+
+On the PAL multicart World Cup action path, Bloodnes matched Nestopia at
+frame 1149. At frame 1150, 2.33% of edges differed from FCEUmm and 2.23%
+from Nestopia. The references themselves differed by 0.11%. The full
+1031–1150 scan shows intermittent differences even before kickoff.
+These additional samples are excluded from the catalog totals.
