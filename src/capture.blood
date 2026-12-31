@@ -67,3 +67,25 @@ fn screenshot(p: Video) -> Vec<u8> {
     section(mut file,"IEND","")
     file.into_vec()
 }
+
+// The RP2C07 blanks the top row and two columns on both sides after
+// sprite evaluation. Preserve the raw PPU image for pixel diagnostics.
+fn pal_picture(p: Video) -> Vec<u8> {
+    let pixels=p.frame.clone()
+    for i in 0u64..256 { pixels[i]=15 }
+    for y in 1u64..240 {
+        let base=y*256
+        pixels[base]=15
+        pixels[base+1]=15
+        pixels[base+254]=15
+        pixels[base+255]=15
+    }
+    pixels
+}
+
+fn display_capture(p: Video) -> Vec<u8> {
+    if p.last_line!=311 { return screenshot(p) }
+    let view=p.clone()
+    view.frame=pal_picture(p)
+    screenshot(view)
+}

@@ -24,6 +24,7 @@ fn illuminated(p: Video, gun: u32) -> bool {
         if lag>27*341 { continue }
         for i in col..x+5 {
             if i>=256 || i+1>=lag { break }
+            if p.last_line==311 && (j==0 || i<2 || i>=254) { continue }
             let rgb=pixel_rgb(p,j*256+i)
             let luma=(((rgb>>16)*77+((rgb>>8)&255)*150+(rgb&255)*29)>>8)
             if luma<88 { continue }

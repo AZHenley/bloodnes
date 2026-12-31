@@ -112,8 +112,9 @@ class Bloodnes:
         """Restore a cartridge snapshot with its saved CPU model unless explicitly pinned."""
         return self.request('import', state=base64.b64encode(data).decode('ascii'))
 
-    def image(self):
-        return base64.b64decode(self.request('image'),validate=True)
+    def image(self, *, display=False):
+        """PNG of the raw raster, or the displayed picture with PAL blanking."""
+        return base64.b64decode(self.request('display' if display else 'image'),validate=True)
 
     def ram(self):
         return bytes(self.request('read',address=0,size=2048))

@@ -878,3 +878,21 @@ test "visible row edges match individual dots through A12, IRQ polls and scroll 
         }
     }
 }
+
+test "PAL output blanks edges without erasing the PPU picture or lighting the gun" {
+    let p=display()
+    p.line=1; p.dot=128
+    for i in 0u64..61440 { p.frame[i]=15 }
+    for i in 0u64..256 { p.frame[i]=32 }
+    assert illuminated(p,aim(100,0,0))
+    p.last_line=311
+    assert !illuminated(p,aim(100,0,0))
+    for i in 256u64..61440 { p.frame[i]=32 }
+    assert illuminated(p,aim(100,1,0))
+    let pixels=pal_picture(p)
+    for i in 0u64..61440 {
+        let black=i<256 || i%256<2 || i%256>=254
+        assert pixels[i]==(if black { 15 } else { 32 })
+        assert p.frame[i]==32
+    }
+}

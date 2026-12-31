@@ -90,7 +90,13 @@ fn play(move c: Console, path: str, limit: u64) needs { Desktop, std.sys.Fs, std
             frame(mut c)
             c.bus.accessory=0
         }
-        Desktop.show(c.bus.video.frame,c.bus.video.tint,DISPLAY,c.bus.synth.pcm,if fast { 1 } else { 0 },if c.bus.board.pal { 1 } else { 0 })
+        let speed=if fast { 1i32 } else { 0i32 }
+        if c.bus.board.pal {
+            let displayed=pal_picture(c.bus.video)
+            Desktop.show(displayed,c.bus.video.tint,DISPLAY,c.bus.synth.pcm,speed,1)
+        } else {
+            Desktop.show(c.bus.video.frame,c.bus.video.tint,DISPLAY,c.bus.synth.pcm,speed,0)
+        }
         c.bus.synth.pcm.clear()
         shown+=1
     }
