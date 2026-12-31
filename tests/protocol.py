@@ -1,5 +1,6 @@
 """A minimal input diagnostic assembled directly from 6502 instructions."""
 from pathlib import Path
+import os
 import sys
 import tempfile
 
@@ -128,6 +129,16 @@ if __name__=='__main__':
         four_score(rom)
         rom.write_bytes(probe())
         checks(rom)
+        # Power-on RAM is recorded in the snapshot and survives a soft reset.
+        for mode,pattern in [('zero',bytes(8)),('striped',bytes(4)+bytes([255])*4)]:
+            with Bloodnes(rom,env=dict(os.environ,BLOODNES_POWER_RAM=mode)) as nes:
+                assert nes.ram()==pattern*256
+                state=nes.export_state()
+                nes.request('reset')
+                assert nes.ram()==pattern*256
+            with Bloodnes(rom,env=dict(os.environ,BLOODNES_POWER_RAM='zero')) as nes:
+                nes.import_state(state)
+                assert nes.ram()==pattern*256
         # Write two distinct DAC values, then halt. A trace cannot affect the live CPU.
         data=bytearray(probe())
         code=bytes.fromhex('a9 25 8d 11 40 a9 42 8d 11 40 02')

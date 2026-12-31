@@ -38,6 +38,13 @@ pub fn main() fails { std.sys.IoError } {
             return
         }
         let machine=power(move board)
+        let ram=std.os.env("BLOODNES_POWER_RAM") ?? "zero"
+        if ram=="striped" {
+            // Some controller movies assume FCEUX's repeating 00/FF groups.
+            for i in 0u64..2048 {
+                if i & 4 != 0 { machine.bus.memory[i]=255 }
+            }
+        } else if ram!="zero" { return fatal("BLOODNES_POWER_RAM must be zero or striped") }
         let palette=std.os.env("BLOODNES_POWER_PALETTE") ?? "measured"
         if palette=="zero" { machine.bus.video.colors=zeros(32) }
         else if palette!="measured" { return fatal("BLOODNES_POWER_PALETTE must be measured or zero") }
