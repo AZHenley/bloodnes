@@ -659,3 +659,55 @@ test "desktop rejects opposite directions on either axis without changing button
         assert desktop_pad(pad)==pad
     }
 }
+
+test "G-101 register aliases and reversible PRG slot selection" {
+    let b=cartridge(board_fixture(32)) ?? return assert false
+    switch_bank(mut b,0x8fff,5,1)
+    switch_bank(mut b,0xafff,3,2)
+    switch_bank(mut b,0x9fff,3,3)
+    assert b.mirror==0 && program(b,0x8000)==6 && program(b,0xc000)==5
+    switch_bank(mut b,0x8000,2,4)
+    switch_bank(mut b,0x9000,0,5)
+    assert b.mirror==1 && program(b,0x8000)==2 && program(b,0xa000)==3
+    assert program(b,0xc000)==6 && program(b,0xe000)==7
+    for i in 0u64..8 {
+        switch_bank(mut b,0xbff8+i.to_u16(),(7-i).to_u8(),6+i)
+    }
+    switch_bank(mut b,0xffff,0,14)
+    for i in 0u64..8 { assert b.tiles[i]==(7-i)*1024 }
+}
+
+test "G-101 submapper 1 fixes upper CIRAM and ignores control writes" {
+    let raw=board_fixture(32)
+    raw[7]=40; raw[8]=16
+    let b=cartridge(raw) ?? return assert false
+    switch_bank(mut b,0x8000,4,1)
+    for i in 0u64..4 {
+        switch_bank(mut b,0x9000,i.to_u8(),i+2)
+        assert program(b,0x8000)==4 && program(b,0xc000)==6
+        assert nametable(b,0x2000)==1024 && nametable(b,0x2fff)==2047
+    }
+    raw[8]=32
+    assert cartridge(raw) is .None
+}
+
+test "VRC1 split CHR selects, fixed final PRG and four-screen wiring" {
+    let raw=board_fixture(75)
+    raw[5]=16; raw[6] |= 8
+    for _ in 0..131072 { raw.push(0) }
+    let b=cartridge(raw) ?? return assert false
+    switch_bank(mut b,0x8fff,3,1)
+    switch_bank(mut b,0xafff,6,2)
+    switch_bank(mut b,0xcfff,1,3)
+    switch_bank(mut b,0xdfff,5,4)
+    assert program(b,0x8000)==3 && program(b,0xa000)==6
+    assert program(b,0xc000)==1 && program(b,0xe000)==7
+    switch_bank(mut b,0xefff,0xf2,5)
+    switch_bank(mut b,0x9fff,3,6)
+    switch_bank(mut b,0xffff,0xf3,7)
+    assert b.mirror==4 && b.tiles[0]==18*4096 && b.tiles[4]==3*4096
+    switch_bank(mut b,0x9000,4,8)
+    assert b.mirror==4 && b.tiles[0]==2*4096 && b.tiles[4]==19*4096
+    work_write(mut b,0x6000,99)
+    assert work_read(b,0x6000,42)==42
+}

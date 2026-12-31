@@ -1,4 +1,4 @@
-"""Send 6502 bank-selection programs through the three rare NES multicart boards."""
+"""Send 6502 bank-selection programs through NES multicarts and Famicom boards."""
 import argparse
 import json
 from pathlib import Path
@@ -9,7 +9,7 @@ from compare import core_hosts
 from protocol import Bloodnes
 
 
-def cartridge(mapper):
+def cartridge(mapper,sub=0):
     # Disable interrupts and wait for two vblanks before touching PPUDATA.
     code=bytearray.fromhex('78 d8 a2 ff 9a a9 00 8d 00 20 8d 01 20 '
                            'a2 3f 95 80 ca 10 fb 2c 02 20 10 fb 2c 02 20 10 fb')
@@ -33,7 +33,55 @@ def cartridge(mapper):
         for address,bank in zip((0x8000,0xa000,0xc000,0xe000),(a,b,c,d)):
             record(address,bank)
 
-    if mapper==105:
+    def ppu_read(address,marker):
+        write(0x2006,address>>8)
+        write(0x2006,address&255)
+        code.extend((0xad,7,0x20))
+        record(0x2007,marker)
+
+    def nametables(mode):
+        # Write to all four quadrants, then identify physical aliases.
+        for i in range(4):
+            write(0x2006,0x20+4*i)
+            write(0x2006,0)
+            write(0x2007,10+i)
+        for i,marker in enumerate(mode):
+            ppu_read(0x2000+1024*i,marker)
+
+    # The G-101 submapper 1 cartridge uses 128 KiB of each chip.
+    count=16 if mapper==75 or (mapper==32 and sub==1) else 32
+    if mapper==32:
+        write(0x8000,17)
+        write(0xa000,29)
+        write(0x9000,0)
+        initial=(1,13,14,15) if sub else (17,29,30,31)
+        windows(*initial)
+        nametables([13]*4 if sub else [12,13,12,13])
+        write(0x9000,3)
+        windows(*(initial if sub else (30,29,17,31)))
+        write(0x8000,3)
+        windows(*((3,13,14,15) if sub else (30,29,3,31)))
+        nametables([13]*4 if sub else [11,11,13,13])
+        for i in range(8):
+            write(0xb000+i,255-i*31)
+        for i in range(8):
+            ppu_read(1024*i,(255-i*31)%(count*8))
+    elif mapper==75:
+        for address,value in ((0x8000,12),(0xa000,4),(0xc000,9)):
+            write(address,value)
+        windows(12,4,9,15)
+        write(0xe000,5)
+        write(0xf000,12)
+        for mode,low,high in [(0,5,12),(3,21,12),(4,5,28),(7,21,28)]:
+            write(0x9000,mode)
+            ppu_read(0,low*4)
+            ppu_read(0x1fff,high*4+3)
+            nametables([11,11,13,13] if mode&1 else [12,13,12,13])
+        write(0xe000,8)
+        write(0xf000,3)
+        ppu_read(0,96)
+        ppu_read(0x1000,76)
+    elif mapper==105:
         # Boot lock, start/reset handshake, all four 32 KiB lower pages,
         # and the upper chip's 32 KiB and both 16 KiB configurations.
         serial(0xe000,3)
@@ -61,10 +109,7 @@ def cartridge(mapper):
         for group,(a,b,c,d,tile) in enumerate(table[mapper]):
             write(0x6000,group)
             windows(a,b,c,d)
-            write(0x2006,0)
-            write(0x2006,0)
-            code.extend((0xad,7,0x20))  # Discard the delayed PPUDATA read.
-            record(0x2007,tile)
+            ppu_read(0,tile)
     assert slot<63
     write(0xbf,0x5a)
     expected[-1]=0x5a
@@ -73,14 +118,15 @@ def cartridge(mapper):
     assert len(code)<0x1efa
     # Execute identical instructions on all pages across each remap.
     program=bytearray()
-    for marker in range(32):
+    for marker in range(count):
         page=bytearray(8192)
         page[0]=marker
         page[256:256+len(code)]=code
         page[-6:]=b'\x00\xe1'*3
         program.extend(page)
-    tiles=b'' if mapper==105 else b''.join(bytes([i])*1024 for i in range(256))
-    header=b'NES\x1a'+bytes([16,len(tiles)//8192,(mapper&15)<<4,mapper&240])+bytes(8)
+    tiles=b'' if mapper==105 else b''.join(bytes([i])*1024 for i in range(count*8))
+    nes2=8 if mapper in (32,75) else 0
+    header=b'NES\x1a'+bytes([count//2,len(tiles)//8192,(mapper&15)<<4,(mapper&240)|nes2,sub<<4])+bytes(7)
     return header+program+tiles,bytes(expected)
 
 
@@ -97,8 +143,8 @@ def main():
         pads=folder/'idle.bin'
         pads.write_bytes(bytes(12))
         failed=False
-        for mapper in (37,47,105):
-            data,expected=cartridge(mapper)
+        for mapper,sub in ((37,0),(47,0),(105,0),(32,0),(32,1),(75,0)):
+            data,expected=cartridge(mapper,sub)
             rom=folder/f'board-{mapper}.nes'
             rom.write_bytes(data)
             with Bloodnes(rom) as nes:
@@ -112,9 +158,9 @@ def main():
                 results[core.name]=bytes.fromhex(report['results']) if report.get('frames')==6 else b''
             for name,values in results.items():
                 if values==expected:
-                    print('PASS',mapper,name)
+                    print('PASS',mapper,sub,name)
                 else:
-                    print('DIFFERENCE',mapper,name,values.hex() or 'unavailable','expected',expected.hex())
+                    print('DIFFERENCE',mapper,sub,name,values.hex() or 'unavailable','expected',expected.hex())
                     failed |= name=='Bloodnes'
         return int(failed)
 

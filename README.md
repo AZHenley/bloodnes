@@ -181,7 +181,7 @@ timing, video and RAM. Inspect the PNG files under `.cache/endings/screens`
 when a result changes.
 
 Implemented mapper IDs are 0, 1, 2, 3, 4, 5, 7, 9, 10, 11, 13, 19, 21, 22, 23, 24, 25, 26, 28, 31,
-34, 37, 47, 64, 66, 69, 71, 78, 79, 87, 101, 105, 113, 118, 119, 140, 180, 184, 206 and 232.
+32, 34, 37, 47, 64, 66, 69, 71, 75, 78, 79, 87, 101, 105, 113, 118, 119, 140, 180, 184, 206 and 232.
 [PAL-ZZ](https://www.nesdev.org/wiki/INES_Mapper_037) and
 [NES-EVENT](https://www.nesdev.org/wiki/INES_Mapper_105) have synthetic bank and reset tests.
 The tournament timer uses the 375-second setting. For [DxROM](https://www.nesdev.org/wiki/INES_Mapper_206)
@@ -193,7 +193,14 @@ Board support varies. [Jaleco 87 and 101](https://www.nesdev.org/wiki/INES_Mappe
 [Sunsoft-1](https://www.nesdev.org/wiki/Sunsoft_1) have synthetic coverage
 of bank selection and the $6000–$7FFF register window.
 [Mapper 47](https://www.nesdev.org/wiki/INES_Mapper_047) uses a paired
-outer bank and MMC3 write protection. It has synthetic test coverage.
+outer bank and MMC3 write protection. Both games on the US mapper 47
+cartridge and all three on the PAL mapper 37 cartridge have gameplay tests.
+[Irem G-101](https://www.nesdev.org/wiki/INES_Mapper_032) supports the two
+program layouts and [Major League's fixed wiring](https://www.nesdev.org/wiki/Submapper#032:_Irem_G101).
+[Konami VRC1](https://www.nesdev.org/wiki/VRC1) has three switchable
+program windows and two split graphics bank selectors. Both Famicom
+boards have synthetic checks in `tests/outer_banks.py`. Real cartridge
+verification is still pending.
 [VRC2 and VRC4](https://www.nesdev.org/wiki/INES_Mapper_023) support all
 nine documented wiring variants on 21, 22, 23 and 25. Use NES 2.0
 submappers for exact pin selection. Legacy headers combine address
