@@ -78,3 +78,26 @@ through 200. We did not observe their CPU halt flags. Replacing the two
 192 masks with 64 let Bloodnes reach frame 200 and both references kept
 updating RAM. Desktop input now cancels each opposed axis independently.
 The low-level interface preserves all 256 values for debugging and replay.
+
+## Focus on one cartridge board
+
+The optional `--mapper` flag fixes the board while retaining seed-based program
+generation. The original mixed-board seed schedule stays unchanged. For G-101
+even seeds select normal wiring and odd seeds select the Major League variant.
+Both boards run from a fixed final program bank, with independent data in
+switchable banks. The generated code includes writes to bank registers during
+rendering and DMA activity.
+
+```sh
+python3 tests/timing_fuzz.py --mapper 32 --cases 512 --seed 212000 --frames 10
+python3 tests/timing_fuzz.py --mapper 75 --cases 512 --seed 212000 --frames 10
+```
+
+Both runs passed on December 31, adding 10,240 frame comparisons and 1,024
+restores into newly initialized machines. To replay a single failure, use
+its seed, the same mapper and frame count, and `--cases 1`.
+
+The four newly identified NES files also ran through the gameplay fuzzer.
+Use a report containing only their six replayed cases to reproduce the counts.
+Seed 81037 with `--dpad` and seed 81047 with unrestricted inputs each ran
+384 rounds per configuration. All 4,608 rounds passed across 62,516 frames.

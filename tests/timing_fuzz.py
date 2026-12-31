@@ -2,7 +2,7 @@
 
 Example: python3 tests/timing_fuzz.py --seed 0 --cases 256 --frames 5
 Reproduce a reported seed with --seed N --cases 1 and the same region and
-frame budget. Generated cartridges live only in the temporary build directory.
+frame budget and mapper option. Generated cartridges live only in the temporary build directory.
 Both sides share instruction semantics and device logic, so agreement checks
 timing optimizations. Hardware accuracy needs separate measurements.
 """
@@ -20,12 +20,14 @@ BOARDS=(0,1,2,4,4,5,19,24,0,4,3,7,118,119,9,10)
 EXPANSION={4:[0xc000,0xc001,0xe000,0xe001,0xa000],
            5:[0x5203,0x5204,0x5205,0x5206,0x5105],
            19:[0x4800,0x5000,0x5800,0xf800],
+           32:[0x8000,0x9000,0xa000,*range(0xb000,0xb008)],
+           75:[0x8000,0x9000,0xa000,0xc000,0xe000,0xf000],
            24:[0x9000,0x9001,0x9002,0x9003,0xa000,0xa001,0xa002,0xb000,0xb001,0xb002]}
 
 
-def program(seed,pal=False):
+def program(seed,pal=False,mapper=None):
     rng=Random(seed)
-    board=BOARDS[seed%len(BOARDS)]
+    board=BOARDS[seed%len(BOARDS)] if mapper is None else mapper
     page=bytearray(rng.randbytes(8192))
     code=bytearray()
 
@@ -107,6 +109,13 @@ def program(seed,pal=False):
         absolute(0x4c,0xe200+len(code))
     absolute(0x4c,loop)
     page[512:512+len(code)]=code
+    if board in (32,75):
+        # Code and vectors stay at $E000. DMA reads from distinct switchable
+        # pages can expose stale mappings after the cold restore.
+        banks=32 if board==32 and seed%2==0 else 16
+        sub=int(board==32 and banks==16)
+        header=bytes([banks//2,banks,(board&15)<<4,(board&240)|8,sub<<4,0,0,0,int(pal),0,0,0])
+        return b'NES\x1a'+header+rng.randbytes(8192*(banks-1))+page+rng.randbytes(8192*banks)
     chr_banks=0 if board in (2,7) else 1
     header=bytes([2,chr_banks,(board&15)<<4,board&240,0,int(pal)])+bytes(6)
     return b'NES\x1a'+header+page*4+rng.randbytes(8192*chr_banks)
@@ -157,6 +166,8 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--seed',type=lambda x:int(x,0),default=0,
                         help='first program seed, use --cases 1 to reproduce a mismatch')
+    parser.add_argument('--mapper',type=int,choices=sorted(set(BOARDS)|set(EXPANSION)),
+                        help='force one board without changing the default seed schedule')
     parser.add_argument('--cases',type=int,default=256)
     parser.add_argument('--frames',type=int,default=5)
     parser.add_argument('--pal',action='store_true',help='use PAL timing and the 2A07 DMA schedule')
@@ -172,7 +183,7 @@ def main():
             files=[]
             for seed in range(start,min(start+16,args.seed+args.cases)):
                 path=folder/f'seed-{seed}.nes'
-                path.write_bytes(program(seed,args.pal))
+                path.write_bytes(program(seed,args.pal,args.mapper))
                 files.append(path)
             result=subprocess.run([runner,str(args.frames),*files],cwd=folder,
                                   capture_output=True,text=True,timeout=30+args.frames)
