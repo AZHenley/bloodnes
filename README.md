@@ -33,7 +33,7 @@ and **17% more FPS than Nestopia**.
 | **Bloodnes** | 4,738 | **147/147** | **35/35** | **9/9** |
 | Nestopia | 4,041 | **147/147** | 26/35 | 1/9 |
 | Mesen 2 | 941 | 143/147 | **35/35** | **9/9** |
-| FCEUmm | **17,797** | Incomplete | 21/35 | **9/9** |
+| FCEUmm | **17,797** | 75/147 | 21/35 | **9/9** |
 
 FPS is the geometric mean of four game medians on an Apple M5 Max.<br>
 [Builds and test method](docs/testing.md#readme-comparison) · [Raw timings](docs/head-to-head.csv) · [Game replay coverage](docs/compatibility.md)
