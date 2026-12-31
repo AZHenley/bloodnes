@@ -86,7 +86,7 @@ fn nametable(b: Board, a: u16) -> u64 {
         let shift=((a>>10) & 3).to_u8()*2
         return offset | (((b.m5.names>>shift) & 3).to_u64()<<10)
     }
-    if b.id==118 { return offset | b.name_pages[((a>>10) & 3).to_u64()] }
+    if b.id==118 || vrc6(b.id) { return offset | b.name_pages[((a>>10) & 3).to_u64()] }
     offset | match b.mirror {
         0 => (a.to_u64()>>1) & 1024,
         1 => a.to_u64() & 1024,
@@ -101,6 +101,7 @@ fn name_read(p: Video, b: Board, a: u16) -> u8 {
         if index>=3072 { return if index>=4032 { b.m5.attribute } else { b.m5.fill } }
         if index>=2048 && b.m5.ex_mode>=2 { return 0 }
     }
+    if index>=4096 { return b.chr[index-4096] }
     p.names[index]
 }
 
@@ -353,7 +354,9 @@ fn video_write(mut p: Video, mut b: Board, reg: u16, v: u8) {
             if a >= 0x3f00 { p.colors[color_slot(a)] = v & 63 }
             else if a>=8192 {
                 let index=nametable(b,a)
-                if b.id!=5 || index<2048 || (index<3072 && b.m5.ex_mode<2) { p.names[index]=v }
+                if index>=4096 {
+                    if index-4096>=b.rom_size { b.chr[index-4096]=v }
+                } else if b.id!=5 || index<2048 || (index<3072 && b.m5.ex_mode<2) { p.names[index]=v }
             }
             else {
                 let at=pattern(b,a)

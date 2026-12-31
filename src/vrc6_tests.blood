@@ -1,0 +1,121 @@
+namespace bloodnes
+
+test "VRC6 address wiring, program windows, RAM gate and IRQ acknowledgement" {
+    for id in [24u8,26u8] {
+        let b=cartridge(board_fixture(id)) ?? return assert false
+        let one:u16=if id==24 { 1 } else { 2 }
+        let two=3-one
+        switch_bank(mut b,0x8fff,0xf2,1)
+        switch_bank(mut b,0xc001,3,2)
+        assert program(b,0x8000)==4 && program(b,0xa000)==5
+        assert program(b,0xc000)==3 && program(b,0xe000)==7
+        work_write(mut b,0x6000,5)
+        assert work_read(b,0x6000,33)==33
+        switch_bank(mut b,0xb003,0xa0,3)
+        assert work_read(b,0x6000,33)==0
+        work_write(mut b,0x6000,5)
+        assert work_read(b,0x6000,33)==5
+        switch_bank(mut b,0xd000+one,5,4)
+        switch_bank(mut b,0xd000+two,7,5)
+        assert pattern(b,1024)==5120 && pattern(b,2048)==7168
+        switch_bank(mut b,0xf000,255,6)
+        switch_bank(mut b,0xf000+one,3,7)
+        for period in [114u16,114u16,113u16] {
+            for _ in 0u16..period-1 { board_tick(mut b) }
+            assert !b.irq
+            board_tick(mut b)
+            assert b.irq
+            switch_bank(mut b,0xf000+two,0,8)
+            assert !b.irq && b.running
+        }
+        switch_bank(mut b,0xf000+one,6,9)
+        board_tick(mut b)
+        assert b.irq
+        switch_bank(mut b,0xf000+two,0,10)
+        assert !b.irq && !b.running
+    }
+}
+
+test "VRC6 paired banks, internal mirroring and CHR nametable pages" {
+    let raw=board_fixture(24)
+    let b=cartridge(raw) ?? return assert false
+    switch_bank(mut b,0xd000,5,0)
+    switch_bank(mut b,0xb003,1,0)
+    assert pattern(b,0)==5120 && pattern(b,1024)==5120
+    switch_bank(mut b,0xb003,33,0)
+    assert pattern(b,0)==4096 && pattern(b,1024)==5120
+    for m in 0u8..4 {
+        switch_bank(mut b,0xb003,32+m*4,0)
+        for i in 0u16..4 {
+            let bit=match m { 0 => i & 1, 1 => i>>1, 2 => 0, _ => 1 }
+            assert nametable(b,8192+i*1024)==bit.to_u64()*1024
+        }
+    }
+    switch_bank(mut b,0xe002,2,0)
+    switch_bank(mut b,0xb003,0x33,0)
+    let p=display()
+    p.v=0x2800
+    video_write(mut p,mut b,7,45)
+    assert b.chr[3072]==45 && name_read(p,b,0x3800)==45
+    raw[5]=1
+    for _ in 0..8192 { raw.push(99) }
+    let rom=cartridge(raw) ?? return assert false
+    switch_bank(mut rom,0xb003,0x31,0)
+    p.v=0x2400
+    video_write(mut p,mut rom,7,88)
+    assert name_read(p,rom,0x2400)==99
+}
+
+test "VRC6 pulse duty, constant mode, halt, scaling and saw wrap" {
+    let s=Vrc6Sound {}
+    vrc6_register(mut s,0,0,0x7f)
+    vrc6_register(mut s,0,2,128)
+    vrc6_register(mut s,1,0,0x81)
+    vrc6_register(mut s,1,2,128)
+    vrc6_clocks(mut s,7)
+    assert vrc6_level(s)==1
+    vrc6_clocks(mut s,1)
+    assert vrc6_level(s)==16
+    vrc6_register(mut s,0,3,7)
+    vrc6_clocks(mut s,35)
+    assert s.phase[0]==7
+    vrc6_register(mut s,0,1,255)
+    vrc6_register(mut s,0,3,2)
+    vrc6_clocks(mut s,16)
+    assert s.phase[0]==6
+    vrc6_register(mut s,0,3,6)
+    vrc6_clocks(mut s,6)
+    assert s.phase[0]==0
+    vrc6_register(mut s,0,2,0)
+    assert s.phase[0]==15 && vrc6_level(s)==1
+    vrc6_register(mut s,2,0,63)
+    vrc6_register(mut s,2,2,128)
+    vrc6_clocks(mut s,10)
+    assert s.saw==59 && vrc6_level(s)==8
+    vrc6_clocks(mut s,4)
+    assert s.saw==0 && s.phase[2]==0
+}
+
+test "VRC6 audio and IRQ resume sample exactly through frame and instruction paths" {
+    let b=cartridge(board_fixture(26)) ?? return assert false
+    let c=power(move b)
+    c.bus.synth.audible=true
+    wr(mut c.bus,0xa000,0x7f)
+    wr(mut c.bus,0xa002,253)
+    wr(mut c.bus,0xa001,128)
+    wr(mut c.bus,0xb000,40)
+    wr(mut c.bus,0xb002,47)
+    wr(mut c.bus,0xb001,128)
+    wr(mut c.bus,0xf002,3)
+    for _ in 0..79 { advance(mut c) }
+    let saved=freeze(c)
+    c.bus.synth.pcm.clear()
+    frame(mut c)
+    let pcm=c.bus.synth.pcm.clone()
+    let end=freeze(c)
+    assert pcm.len()>600 && pcm[400]!=pcm[421]
+    assert thaw(mut c,saved)
+    let initial=c.bus.video.frames
+    while c.bus.video.frames==initial { advance(mut c) }
+    assert pcm==c.bus.synth.pcm && freeze(c)==end
+}

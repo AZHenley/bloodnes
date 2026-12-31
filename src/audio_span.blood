@@ -71,15 +71,24 @@ fn plan_audio(mut b: Bus) {
 fn sync_audio(mut b: Bus) {
     if b.audio_due!=0 && b.audio_at!=b.cycles {
         audio_span(mut b.synth,b.audio_at+1,(b.cycles-b.audio_at).to_u16())
+        if vrc6(b.board.id) { vrc6_clocks(mut b.board.v6,(b.cycles-b.audio_at).to_u16()) }
         b.audio_at=b.cycles
     }
 }
 
+fn cartridge_tick(mut b: Bus, clocks: u16) {
+    if vrc6(b.board.id) {
+        vrc6_clocks(mut b.board.v6,clocks)
+        // The VRC6 is inverted relative to the internal pulses.
+        mixed_tick(mut b.synth,b.cycles,(61-vrc6_level(b.board.v6)).to_f64()*0.01)
+    } else { audio_tick(mut b.synth,b.cycles) }
+}
+
 fn audio_event(mut b: Bus) {
-    if b.audio_due==0 { audio_tick(mut b.synth,b.cycles); return }
+    if b.audio_due==0 { cartridge_tick(mut b,1); return }
     let n=b.cycles-b.audio_at-1
     if n!=0 { audio_span(mut b.synth,b.audio_at+1,n.to_u16()) }
-    audio_tick(mut b.synth,b.cycles)
+    cartridge_tick(mut b,n.to_u16()+1)
     plan_audio(mut b)
 }
 

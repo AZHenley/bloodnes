@@ -169,6 +169,15 @@ fn control(mut t: Timeline, bytes: [u8]) -> str {
     if op=="image" {
         return std.json.encode(std.enc.base64_str(screenshot(t.live.bus.video),.Standard))
     }
+    if op=="pcm" {
+        let frames=number(q,"frames") ?? 0
+        if frames==0 || frames>30 { return error_reply("expected 1 to 30 frames") }
+        let other=t.live.clone()
+        other.bus.synth.audible=true
+        other.bus.synth.pcm.clear()
+        for _ in 0u64..frames { frame(mut other) }
+        return std.json.encode(other.bus.synth.pcm)
+    }
     if op=="dmc_trace" {
         let steps=number(q,"steps") ?? 0
         let limit=number(q,"limit") ?? if q.get_view("limit") is .Some(_) { 0 } else { 256 }

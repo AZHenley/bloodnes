@@ -200,7 +200,9 @@ fn gain(v: Voice) -> u8 {
     if v.length==0 { 0 } else if v.config & 16 != 0 { v.config & 15 } else { v.volume }
 }
 
-fn sample_audio(mut a: Synth) {
+fn sample_audio(mut a: Synth) { mix_audio(mut a,-1.0) }
+
+fn mix_audio(mut a: Synth, expansion: f64) {
     let pulses:u8=0
     for i in 0u64..2 {
         let v=a.voices[i]
@@ -213,12 +215,16 @@ fn sample_audio(mut a: Synth) {
     let p=pulses.to_f64()
     let t=tri.to_f64()/8227.0+noise.to_f64()/12241.0+a.dac.to_f64()/22638.0
     let mix=95.88*p/(8128.0+100.0*p)+159.79*t/(1.0+100.0*t)
+    // Allow headroom for the cartridge DAC. Analog gain is approximate.
+    if expansion>=0.0 { mix=(mix+expansion)*0.62 }
     a.dc += 0.012*(mix-a.dc)
     a.pcm.push(((mix-a.dc)*30000.0).to_i16())
 }
 
+fn audio_tick(mut a: Synth, cycle: u64) { mixed_tick(mut a,cycle,-1.0) }
+
 @overflow(wrap)
-fn audio_tick(mut a: Synth, cycle: u64) {
+fn mixed_tick(mut a: Synth, cycle: u64, expansion: f64) {
     if a.clear_irq && cycle & 1 == 1 { a.frame_irq=false; a.clear_irq=false }
     a.seq+=1
     if a.pending>0 {
@@ -282,7 +288,7 @@ fn audio_tick(mut a: Synth, cycle: u64) {
         a.phase+=48000
         if a.phase>=1789773 {
             a.phase-=1789773
-            sample_audio(mut a)
+            mix_audio(mut a,expansion)
         }
     }
 }

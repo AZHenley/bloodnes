@@ -440,7 +440,10 @@ fn wr(mut b: Bus, a: u16, value: u8) {
     if a>=0x4020 { sync_video(mut b) }
     if a < 8192 { b.memory[(a & 2047).to_u64()] = value }
     else if b.board.id==5 && a>=0x5000 { mmc5_write(mut b.board,mut b.video,a,value) }
-    else if a >= 32768 { switch_bank(mut b.board,a,value,b.cycles) }
+    else if a >= 32768 {
+        if vrc6(b.board.id) && a>=0x9000 && a<0xc000 { sync_audio(mut b) }
+        switch_bank(mut b.board,a,value,b.cycles)
+    }
     else if a>=0x4020 {
         if a>=0x6000 { work_write(mut b.board,a,value) }
         switch_bank(mut b.board,a,value,b.cycles)
@@ -489,9 +492,10 @@ fn advance(mut c: Console) {
 fn frame(mut c: Console) {
     let at=c.bus.video.frames
     // MMC5 has per-scanline fetch modes. MMC2 and MMC4 can remap
-    // patterns mid-fetch. Keep these and instruction stepping on dots.
+    // patterns mid-fetch. VRC6 can source nametables from CHR.
+    // Keep these and instruction stepping on dots.
     let id=c.bus.board.id
-    c.bus.batch=id!=5 && id!=9 && id!=10
+    c.bus.batch=id!=5 && id!=9 && id!=10 && !vrc6(id)
     plan_audio(mut c.bus)
     while at==c.bus.video.frames {
         let pc=c.cpu.pc

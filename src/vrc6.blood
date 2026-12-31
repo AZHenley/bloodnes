@@ -1,0 +1,123 @@
+namespace bloodnes
+
+fn vrc6(id: u8) -> bool { id==24 || id==26 }
+
+// Registers R0-R7 select 1 KiB pages. In paired regions the A10
+// override passes through the PPU's low bank bit instead of the latch.
+fn vrc6_layout(mut b: Board) {
+    let n=b.prg.len()/8192
+    let first=(b.extra_banks[0] & 15).to_u64()*2
+    let pages=[first,first+1,(b.extra_banks[1] & 31).to_u64(),n-1]
+    let mode=b.select & 3
+    let override_bit=b.select & 32 != 0
+    b.enabled=b.select & 128 != 0
+    for i in 0u64..8 {
+        b.code[i]=(pages[i/2]%n)*8192+(i & 1)*4096
+        let reg=if mode==1 { i/2 } else if mode>=2 && i>=4 { 4+(i-4)/2 } else { i }
+        let page=b.bank[reg].to_u64()
+        if override_bit && (mode==1 || (mode>=2 && i>=4)) { page=(page & 254) | (i & 1) }
+        b.tiles[i]=page*1024%b.chr.len()
+    }
+    // Each nametable can use internal RAM or a bank of CHR memory.
+    // Modes 0 and 3 force A10 in different orders when bit 5 is set.
+    for i in 0u64..4 {
+        let reg=match b.select & 7 {
+            0|6|7 => 6+i/2,
+            1|5 => 4+i,
+            _ => 6+(i & 1),
+        }
+        let page=b.bank[reg].to_u64()
+        if override_bit && (mode==0 || mode==3) {
+            let order=((b.select>>2) & 3) ^ if mode==3 { 1 } else { 0 }
+            let bit:u64=match order { 0 => i & 1, 1 => i>>1, 2 => 0, _ => 1 }
+            page=(page & 254) | bit
+        }
+        b.name_pages[i]=if b.select & 16 != 0 { 4096+(page*1024%b.chr.len()) } else { (page & 1)*1024 }
+    }
+}
+
+fn vrc6_write(mut b: Board, a: u16, value: u8) {
+    let port=if b.id==26 { ((a & 1)<<1) | ((a>>1) & 1) } else { a & 3 }
+    let group=a>>12
+    match group {
+        8 => { b.extra_banks[0]=value }
+        9|10|11 => {
+            if group==11 && port==3 { b.select=value }
+            else { vrc6_register(mut b.v6,(group-9).to_u64(),port,value); return }
+        }
+        12 => { b.extra_banks[1]=value }
+        13|14 => { b.bank[((group-13)*4+port).to_u64()]=value }
+        15 => {
+            match port {
+                0 => { b.latch=value }
+                1 => vrc_irq_control(mut b,value),
+                2 => { b.irq=false; b.running=b.armed }
+                _ => ()
+            }
+            return
+        }
+        _ => return
+    }
+    vrc6_layout(mut b)
+}
+
+@derive(Copy)
+struct Vrc6Sound {
+    control: u8 = 0
+    tone: [u8;3] = [0,0,0]
+    period: [u16;3] = [0,0,0]
+    enabled: [bool;3] = [false,false,false]
+    divider: [u16;3] = [0,0,0]
+    phase: [u8;3] = [15,15,0]
+    saw: u8 = 0
+}
+
+fn vrc6_register(mut s: Vrc6Sound, i: u64, port: u16, v: u8) {
+    match port {
+        0 => { s.tone[i]=if i==2 { v & 63 } else { v } }
+        1 => { s.period[i]=(s.period[i] & 0xf00) | v.to_u16() }
+        2 => {
+            s.period[i]=(s.period[i] & 255) | ((v.to_u16() & 15)<<8)
+            s.enabled[i]=v & 128 != 0
+            if !s.enabled[i] {
+                if i==2 { s.saw=0; s.phase[i]=0 } else { s.phase[i]=15 }
+            }
+        }
+        _ => { if i==0 { s.control=v & 7 } }
+    }
+}
+
+// The divider keeps its remaining clocks on a period change. Advance
+// up to the next APU sample or register write, including silent frames.
+@overflow(wrap)
+fn vrc6_clocks(mut s: Vrc6Sound, clocks: u16) {
+    if s.control & 1 != 0 { return }
+    let shift:u16=if s.control & 4 != 0 { 8 } else if s.control & 2 != 0 { 4 } else { 0 }
+    for i in 0u64..3 {
+        if !s.enabled[i] { continue }
+        let left=s.divider[i]
+        if clocks<=left { s.divider[i]=left-clocks; continue }
+        let after=clocks-left-1
+        let reload=s.period[i]>>shift
+        s.divider[i]=reload-after%(reload+1)
+        let steps=after/(reload+1)+1
+        if i<2 { s.phase[i]=(s.phase[i]-steps.to_u8()) & 15 }
+        else {
+            for _ in 0u16..steps {
+                s.phase[2]+=1
+                if s.phase[2]==14 { s.phase[2]=0; s.saw=0 }
+                else if s.phase[2] & 1 == 0 { s.saw+=s.tone[2] }
+            }
+        }
+    }
+}
+
+fn vrc6_level(s: Vrc6Sound) -> u8 {
+    let level=s.saw>>3
+    for i in 0u64..2 {
+        if s.enabled[i] && (s.tone[i] & 128 != 0 || s.phase[i]<=s.tone[i]>>4) {
+            level+=s.tone[i] & 15
+        }
+    }
+    level
+}

@@ -1,0 +1,64 @@
+"""Measure Brad Smith's local nes-audio-tests diagnostics through the agent."""
+import argparse
+from hashlib import sha256
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+from agent import Bloodnes
+
+# Test sequences from bbbradsmith/nes-audio-tests at 99ef107f.
+PROBES = {
+    'db_vrc6a': 'b3df3f9b8bf5c76a33dde96d57158e09ee96452235cccf62f1c3b4ed6fc95952',
+    'db_vrc6b': 'dc65c718e8b065c5e3bfda5dcf2ea2c912f0731d5ca60793e673582e6e8dfe6e',
+}
+
+
+def frequency(samples):
+    edges = [i for i in range(1,len(samples)) if samples[i-1] <= 0 < samples[i]]
+    assert len(edges) > 100, 'missing tone'
+    return 48000 * (len(edges)-1) / (edges[-1]-edges[0])
+
+
+def measure(nes, advance):
+    nes.run([dict(frames=advance)])
+    state = nes.export_state()
+    pcm = nes.pcm(25)
+    assert nes.export_state() == state and nes.pcm(25) == pcm
+    nes.run([dict(frames=1)])
+    nes.import_state(state)
+    assert nes.pcm(25) == pcm
+    # Let the DC blocker settle after switching from silent stepping.
+    return pcm[3000:]
+
+
+def check(path):
+    assert sha256(path.read_bytes()).hexdigest() == PROBES[path.stem], path
+    with Bloodnes(path) as nes:
+        for bad in (0,31,-1,'2'):
+            try:
+                nes.pcm(bad)
+            except ValueError:
+                continue
+            raise AssertionError('accepted invalid preview length')
+        native = measure(nes,360)
+        quiet = measure(nes,120)
+        cart = measure(nes,60)
+        assert not any(quiet)
+        expected = 1789773/(254*16)
+        for signal in (native,cart):
+            assert abs(frequency(signal)-expected) < 0.1
+        ratio = (max(cart)-min(cart))/(max(native)-min(native))
+        assert 0.95 < ratio < 1.05, ratio
+        print(f'PASS {path.stem} APU {frequency(native):.2f} Hz, cartridge '
+              f'{frequency(cart):.2f} Hz, peak-to-peak ratio {ratio:.3f}')
+        return cart
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('root',type=Path, nargs='?',
+                        default=Path.home()/'Dropbox/ROMs/NES/Audio-Hardware')
+    root = parser.parse_args().root
+    a, b = [check(root/(name+'.nes')) for name in PROBES]
+    assert a == b, 'swapped address lines changed samples'
