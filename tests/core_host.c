@@ -18,7 +18,8 @@ static struct retro_variable *defaults;
 static size_t count;
 static bool native_video;
 static bool capture;
-static bool pal;
+static bool pal, power_pad;
+static unsigned mat_device, sensors;
 static FILE *screens;
 
 // Explicit comparison profile for the tested NES cores. Preserve all
@@ -81,6 +82,18 @@ static void set_defaults(const struct retro_core_option_definition *v1,
 
 static bool environment(unsigned command, void *data) {
     switch (command) {
+    case RETRO_ENVIRONMENT_SET_CONTROLLER_INFO:
+        if (power_pad && data) {
+            const struct retro_controller_info *ports=data;
+            if (ports[0].types && ports[1].types) {
+                for (unsigned i=0;i<ports[1].num_types;i++) {
+                    const struct retro_controller_description *device=ports[1].types+i;
+                    if (!strcmp(device->desc,"Power Pad B") || !strcmp(device->desc,"Power Pad"))
+                        mat_device=device->id;
+                }
+            }
+        }
+        return true;
     case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
     case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
         *(const char **)data=".";
@@ -158,7 +171,21 @@ static int16_t input(unsigned port,unsigned device,unsigned index,unsigned id) {
         RETRO_DEVICE_ID_JOYPAD_UP, RETRO_DEVICE_ID_JOYPAD_DOWN,
         RETRO_DEVICE_ID_JOYPAD_LEFT, RETRO_DEVICE_ID_JOYPAD_RIGHT
     };
+    // FCEUmm exposes the side B grid as keyboard keys. Mesen uses
+    // the twelve RetroPad buttons. The sensor probe checks both.
+    if (power_pad && device==RETRO_DEVICE_KEYBOARD && port==0) {
+        static const char keys[]="qwerasdfzxcv";
+        for (unsigned i=0;i<12;i++) if (id==(unsigned)keys[i]) return (sensors>>i)&1;
+        return 0;
+    }
     if (device!=RETRO_DEVICE_JOYPAD || index || port>=2) return 0;
+    if (power_pad && port==1) {
+        static const unsigned buttons[]={0,8,1,9,10,11,6,7,4,5,2,3};
+        unsigned bits=0;
+        for (unsigned i=0;i<12;i++) if (sensors & (1u<<i)) bits|=1u<<buttons[i];
+        if (id==RETRO_DEVICE_ID_JOYPAD_MASK) return (int16_t)bits;
+        return id<16 ? (bits>>id)&1 : 0;
+    }
     unsigned bits=0;
     for (unsigned i=0;i<8;i++) if (pads[port] & (1u<<i)) bits |= 1u<<map[i];
     if (id==RETRO_DEVICE_ID_JOYPAD_MASK) return (int16_t)bits;
@@ -166,6 +193,11 @@ static int16_t input(unsigned port,unsigned device,unsigned index,unsigned id) {
 }
 
 int main(int argc,char **argv) {
+    if (argc>=5 && !strcmp(argv[1],"--power-pad")) {
+        power_pad=true;
+        --argc;
+        ++argv;
+    }
     if (argc==5 && !strcmp(argv[1],"--pal")) {
         pal=true;
         --argc;
@@ -183,7 +215,8 @@ int main(int argc,char **argv) {
     int coin=argc==4 && !strcmp(argv[3],"--accuracycoin");
     int vrc=argc==4 && !strcmp(argv[3],"--vrctest");
     int mapperel=argc==4 && !strcmp(argv[3],"--mapperel");
-    if ((!coin && !vrc && !mapperel && argc!=3) || retro_api_version()!=RETRO_API_VERSION) return 1;
+    int outer=argc==4 && !strcmp(argv[3],"--outer-banks");
+    if ((!coin && !vrc && !mapperel && !outer && argc!=3) || retro_api_version()!=RETRO_API_VERSION) return 1;
     FILE *rom=fopen(argv[1],"rb"), *movie=fopen(argv[2],"rb");
     if (!rom || !movie || fseek(rom,0,SEEK_END)) return 2;
     long size=ftell(rom);
@@ -203,22 +236,25 @@ int main(int argc,char **argv) {
     retro_set_input_state(input);
     struct retro_game_info game={.path=argv[1],.data=bytes,.size=(size_t)size};
     if (!retro_load_game(&game) || retro_get_region()!=(pal ? RETRO_REGION_PAL : RETRO_REGION_NTSC)) return 3;
-    for (unsigned i=0;i<2;i++) retro_set_controller_port_device(i,RETRO_DEVICE_JOYPAD);
+    if (power_pad && !mat_device) { fprintf(stderr,"No Power Pad advertised\n"); return 7; }
+    retro_set_controller_port_device(0,RETRO_DEVICE_JOYPAD);
+    retro_set_controller_port_device(1,power_pad ? mat_device : RETRO_DEVICE_JOYPAD);
     while (fread(pads,1,2,movie)==2) {
         // Capture movies have a third byte selecting individual frames.
-        if (screens) {
+        if (screens || power_pad) {
             int flag=fgetc(movie);
-            if (flag!=0 && flag!=1) return 6;
-            capture=flag!=0;
+            if (flag<0 || flag>(power_pad ? 31 : 1)) return 6;
+            if (power_pad) sensors=pads[1] | ((unsigned)(flag>>1)<<8);
+            capture=screens && (flag&1);
         }
         retro_run();
     }
     if (screens && fclose(screens)) return 6;
     fclose(movie);
     fprintf(stderr,"core %s %s\n",info.library_name,info.library_version);
-    if (coin || vrc || mapperel) {
-        size_t start=mapperel ? 0x15 : vrc ? 0x80 : 0x400;
-        size_t end=mapperel ? 0x21 : vrc ? 0x89 : 0x499;
+    if (coin || vrc || mapperel || outer) {
+        size_t start=mapperel ? 0x15 : (vrc || outer) ? 0x80 : 0x400;
+        size_t end=outer ? 0xc0 : mapperel ? 0x21 : vrc ? 0x89 : 0x499;
         const uint8_t *ram=retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
         size_t size=retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM);
         printf("{\"frames\":%u,\"results\":\"",frames);
