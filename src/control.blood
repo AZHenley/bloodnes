@@ -115,7 +115,14 @@ fn triggered(c: Console, stop: Option<Trigger>) -> bool {
     false
 }
 
-fn travel(mut c: Console, mut past: History, path: [Segment], watch: [u16], stop: Option<Trigger>) -> Report {
+@derive(std.Json)
+struct FrameSamples {
+    end: Report
+    samples: str
+}
+
+fn travel(mut c: Console, mut past: History, path: [Segment], watch: [u16], stop: Option<Trigger>,
+          collect: bool, mut samples: Vec<u8>) -> Report {
     let hit=false
     for part in path {
         for _ in 0u64..part.duration {
@@ -125,6 +132,7 @@ fn travel(mut c: Console, mut past: History, path: [Segment], watch: [u16], stop
             frame(mut c)
             c.bus.accessory=0
             c.bus.pads=[0,0]
+            if collect { for a in watch { samples.push(peek(c.bus,a)) } }
             hit=triggered(c,stop)
             if hit || c.cpu.halt { break }
         }
@@ -234,13 +242,19 @@ fn control(mut t: Timeline, bytes: [u8]) -> str {
             hit=t.live.cpu.pc.to_u64()==pc || triggered(t.live,stop)
         }
         return std.json.encode(report(t.live,watch,hit))
-    } else if op=="run" || op=="predict" {
+    } else if op=="run" || op=="predict" || op=="sample" {
         let budget:u64=3600
         let invalid="expected [frames,pad1,pad2], [frames,pad1,unplugged], [frames,pad1,pad2,pad3,pad4], [frames,pad1,0,mat], [frames,pad1,paddle,position,fire] or [frames,pad1,0,x,y,trigger], 3600 total frames maximum"
-        if op=="run" {
+        let samples: Vec<u8>=[]
+        if op!="predict" {
+            if op=="sample" && watch.len()==0 { return error_reply("sample requires watched addresses") }
             let list=q.get_view("moves") ?? return error_reply(invalid)
             let path=plan(list,mut budget) ?? return error_reply(invalid)
-            return std.json.encode(travel(mut t.live,mut t.past,path,watch,stop))
+            let end=travel(mut t.live,mut t.past,path,watch,stop,op=="sample",mut samples)
+            if op=="sample" {
+                return std.json.encode(FrameSamples { end, samples:std.enc.base64_str(samples,.Standard) })
+            }
+            return std.json.encode(end)
         }
         let choices=q.get_view("paths") ?? return error_reply("paths required")
         if !choices.is_array() || choices.len()==0 || choices.len()>64 { return error_reply("expected 1 to 64 alternatives") }
@@ -250,7 +264,7 @@ fn control(mut t: Timeline, bytes: [u8]) -> str {
             let list=choices.at_view(i) ?? return error_reply(invalid)
             let path=plan(list,mut budget) ?? return error_reply(invalid)
             let other=t.live.clone()
-            results.push(travel(mut other,mut none,path,watch,stop))
+            results.push(travel(mut other,mut none,path,watch,stop,false,mut samples))
         }
         return std.json.encode(results)
     } else if op!="status" { return error_reply("unknown op") }

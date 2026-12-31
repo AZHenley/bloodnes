@@ -104,6 +104,11 @@ class Bloodnes:
     def run(self, steps, **params):
         return self.request('run',moves=moves(steps),**params)
 
+    def sample(self, steps, watch, **params):
+        """Advance like run(). Return the final report and frame-major watch bytes."""
+        response = self.request('sample',moves=moves(steps),watch=watch,**params)
+        return response['end'],base64.b64decode(response['samples'],validate=True)
+
     def predict(self, paths, **params):
         return self.request('predict',paths=[moves(path) for path in paths],**params)
 

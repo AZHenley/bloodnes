@@ -57,6 +57,24 @@ def expect_error(nes,op,**arguments):
 def checks(rom):
     with Bloodnes(rom) as nes:
         call=nes.request
+        original=nes.export_state()
+        expect_error(nes,'sample',moves=[[2,0,0]])
+        expect_error(nes,'sample',moves=[[2,0,0],[0,0,0]],watch=[10])
+        assert original==nes.export_state()
+        watch=[0,1,2,0x8000]
+        reference=bytearray()
+        for mask in [1,1,0,0,0]:
+            end=call('run',moves=[[1,mask,0]],watch=watch)
+            reference.extend(end['watched'])
+        final=nes.export_state()
+        nes.import_state(original)
+        result,data=nes.sample([dict(frames=2,p1='A'),dict(frames=3)],watch)
+        assert end==result and data==reference and final==nes.export_state()
+        nes.import_state(original)
+        result,data=nes.sample([dict(frames=10,p1='A')],watch,until=[0,256])
+        assert result['stopped'] and len(data)==len(watch)*result['frame']<40
+        assert data[-4:]==bytes(result['watched'])
+        nes.import_state(original)
         assert call('cpu',steps=1,pc=32768)['cycles']==7
         assert call('cpu',steps=1)['cycles']==11
         nes.run([dict(frames=3)])

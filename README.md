@@ -320,6 +320,13 @@ Use `nes.image()` for PNG bytes, `nes.ram()` for internal RAM and
 port one for up to 60 frames or until byte 10 changes. Use 0–255 in
 place of 256 for equality. Predictions share a 3,600 frame budget across
 up to 64 paths. Checkpoint slots 0–15 last for the session.
+Use `end, data = nes.sample(steps, watch=[1, 2])` to collect these
+addresses at **every** frame boundary. The returned bytes are in frame
+order, with each row in watch order. The native `sample` operation returns
+`end` and base64 `samples`. It advances the same timeline as `run` and
+includes the frame that satisfied `until`. The MCP tool returns arrays of
+bytes in `rows` and accepts up to 4,096 requested bytes per call.
+
 For a light gun, set `zapper` on each step in Python or MCP. For example,
 `{"frames": 5, "zapper": {"x": 138, "y": 52, "trigger": true}}`.
 Use x=0–255, y=0–239, or y=240 for off-screen. Keep the aim on the
@@ -399,6 +406,7 @@ to disk, or shell commands. All numeric inputs are decimal.
 | `status`, `screen` | Inspect registers and checksums or capture the current PNG |
 | `save`, `restore`, `reset` | Snapshot the console, revisit a branch or press reset |
 | `history`, `rewind` | Retain a rolling window and undo committed frames |
+| `sample` | Advance and record watched memory on each frame |
 | `predict`, `run` | Compare input paths and commit a choice |
 | `read`, `ram_diff` | Peek CPU bytes or find changes relative to a saved slot |
 | `cpu` | Stop before a program counter or after a memory condition |

@@ -19,7 +19,7 @@ async def session(rom, button, expected):
     async with stdio_client(params) as streams, ClientSession(*streams) as client:
         await client.initialize()
         names={t.name for t in (await client.list_tools()).tools}
-        assert len(names)==16
+        assert len(names)==17
 
         async def call(tool, **args):
             out=await client.call_tool(tool,args)
@@ -69,6 +69,14 @@ async def session(rom, button, expected):
             assert (await client.call_tool('run',bad)).isError
         assert (await client.call_tool('restore',dict(slot=15))).isError
         assert await call('status')==saved
+        for watch in [[],[0]*128]:
+            assert (await client.call_tool('sample',dict(steps=[dict(frames=50)],watch=watch))).isError
+        assert await call('status')==saved
+        sampled=await call('sample',steps=steps,**opts)
+        assert sampled['end']==futures['outcomes'][0]
+        assert len(sampled['rows'])==sampled['end']['frame']-saved['frame']
+        assert sampled['rows'][-1]==[expected,2]
+        assert await call('restore',slot=4)==saved
         executed=await call('run',steps=steps,**opts)
         assert executed==futures['outcomes'][0] and executed['watched']==[expected,2]
         assert (await call('read',address=1,size=2))['bytes']==[expected,2]
@@ -90,7 +98,7 @@ async def test():
         rom.write_bytes(probe())
         await asyncio.gather(session(rom,'Right+A',129),session(rom,'Left+B',66))
         assert list(Path(folder).iterdir())==[rom]
-    print('PASS 16 tools across two isolated MCP clients')
+    print('PASS 17 tools across two isolated MCP clients')
 
 
 if __name__=='__main__':

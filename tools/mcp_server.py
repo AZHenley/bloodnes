@@ -91,6 +91,16 @@ def server(nes):
         return nes.run([s.model_dump() for s in steps], **options(watch, until))
 
     @mcp.tool()
+    def sample(steps: PathInputs, watch: Watch, until: Until | None = None) -> dict[str, Any]:
+        """Play and return a row of watched bytes per completed frame, plus the final report.
+        Request up to 4096 bytes in total, for example 256 frames with 16 addresses."""
+        if not watch or sum(s.frames for s in steps)*len(watch)>4096:
+            raise ValueError('Expected 1 to 4096 sample bytes')
+        end, data = nes.sample([s.model_dump() for s in steps], **options(watch, until))
+        rows = [list(data[i:i+len(watch)]) for i in range(0,len(data),len(watch))]
+        return {'end':end, 'rows':rows}
+
+    @mcp.tool()
     def predict(paths: Annotated[list[PathInputs], Field(min_length=1, max_length=64)],
                 watch: Watch | None = None, until: Until | None = None) -> dict[str, Any]:
         """Simulate alternatives from the current state in input order. 3600 total frames. No live changes."""
