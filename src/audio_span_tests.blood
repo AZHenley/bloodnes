@@ -64,3 +64,21 @@ test "audio scheduling matches per-cycle IRQ, DMA, register reads and exact samp
         assert (fast.bus.synth.pcm.len()>0)==audible
     }
 }
+
+test "sampled spans split at exact PCM boundaries without shortening CPU deadlines" {
+    for first in [1u64,2u64] {
+        for n in 1u16..428 {
+            let fast=Synth {pcm:[], audible:true, seq:0, linear:1, lfsr:0x6e31, countdown:428}
+            fast.phase=if n & 1 == 0 { 1789772 } else { (n.to_u32()*48000)%1789773 }
+            fast.voices[2].length=5
+            fast.voices[2].period=n%35
+            fast.voices[3].period=n & 15
+            let slow=fast.clone()
+            assert audio_distance(fast,false)==428
+            assert audio_distance(fast,true)<=38
+            render_audio_span(mut fast,first,n)
+            for i in 0u64..n.to_u64() { audio_tick(mut slow,first+i) }
+            assert fast.pcm==slow.pcm && audio_bytes(fast)==audio_bytes(slow)
+        }
+    }
+}

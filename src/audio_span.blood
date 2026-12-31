@@ -1,9 +1,9 @@
 namespace bloodnes
 
 // The first cycle that can change a CPU-visible flag, request a sample,
-// clock an envelope or emit PCM. Leave that clock to audio_tick, including
+// or clock an envelope. Leave that clock to audio_tick, including
 // the ordering of sequencer changes relative to divider reloads.
-fn audio_distance(a: Synth) -> u16 {
+fn audio_distance(a: Synth, expansion: bool) -> u16 {
     if a.pal || a.pending!=0 || a.clear_irq { return 1 }
     let seq=a.seq
     let until=if seq<7457 { 7457u16-seq }
@@ -13,7 +13,7 @@ fn audio_distance(a: Synth) -> u16 {
         else if seq<37281 { 37281u16-seq }
         else { 1u16 }
     if a.countdown<until { until=a.countdown }
-    if a.audible {
+    if a.audible && expansion {
         let sample=((1789773+47999-a.phase)/48000).to_u16()
         if sample<until { until=sample }
     }
@@ -62,7 +62,28 @@ fn audio_span(mut a: Synth, first: u64, n: u16) {
 
 fn plan_audio(mut b: Bus) {
     b.audio_at=b.cycles
-    b.audio_due=b.cycles+audio_distance(b.synth).to_u64()
+    b.audio_due=b.cycles+audio_distance(b.synth,vrc6(b.board.id) || b.board.id==19).to_u64()
+}
+
+// An internal PCM sample cannot change anything the CPU can observe.
+// Split only the audio work at sample boundaries, keeping the CPU and
+// video deadline intact. Expansion audio still schedules individual
+// sample clocks because the cartridge contributes to the mixer there.
+@overflow(wrap)
+fn render_audio_span(mut a: Synth, start: u64, length: u16) {
+    let first=start
+    let n=length
+    if a.audible {
+        while a.phase+48000*n.to_u32()>=1789773 {
+            let step=((1789773+47999-a.phase)/48000).to_u16()
+            audio_span(mut a,first,step)
+            a.phase-=1789773
+            mix_audio(mut a,0.0,1.0)
+            first+=step.to_u64()
+            n-=step
+        }
+    }
+    if n!=0 { audio_span(mut a,first,n) }
 }
 
 // Flush an incomplete interval before interacting with the APU or
@@ -70,7 +91,7 @@ fn plan_audio(mut b: Bus) {
 // unless a register access changes it.
 fn sync_audio(mut b: Bus) {
     if b.audio_due!=0 && b.audio_at!=b.cycles {
-        audio_span(mut b.synth,b.audio_at+1,(b.cycles-b.audio_at).to_u16())
+        render_audio_span(mut b.synth,b.audio_at+1,(b.cycles-b.audio_at).to_u16())
         cartridge_clocks(mut b.board,(b.cycles-b.audio_at).to_u16())
         b.audio_at=b.cycles
     }
@@ -98,7 +119,7 @@ fn cartridge_tick(mut b: Bus, clocks: u16) {
 fn audio_event(mut b: Bus) {
     if b.audio_due==0 { cartridge_tick(mut b,1); return }
     let n=b.cycles-b.audio_at-1
-    if n!=0 { audio_span(mut b.synth,b.audio_at+1,n.to_u16()) }
+    if n!=0 { render_audio_span(mut b.synth,b.audio_at+1,n.to_u16()) }
     cartridge_tick(mut b,n.to_u16()+1)
     plan_audio(mut b)
 }
