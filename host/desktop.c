@@ -2,13 +2,17 @@
 #include <SDL3/SDL.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <inttypes.h>
+#include <stdlib.h>
+#include <string.h>
 
 static SDL_Window *window;
 static SDL_Renderer *renderer;
 static SDL_Texture *texture;
 static SDL_AudioStream *speaker;
 static SDL_Gamepad *pad[2];
-static Uint64 deadline;
+static uint64_t deadline, sampled;
+static bool race, timing;
 static bool muted, zapper, mat, paddle;
 
 void bn_close(void) {
@@ -20,15 +24,19 @@ void bn_close(void) {
     SDL_Quit();
 }
 
-int bn_open(void) {
+int bn_open(int race_mode) {
+    race=race_mode!=0;
+    const char *setting=getenv("BLOODNES_TIMING");
+    timing=setting && !strcmp(setting,"1");
+    int height=race ? 268 : 240;
     SDL_SetAppMetadata("Bloodnes","0.1.0","io.github.azhenley.bloodnes");
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD) ||
-        !SDL_CreateWindowAndRenderer("Bloodnes",768,720,SDL_WINDOW_RESIZABLE,&window,&renderer))
+        !SDL_CreateWindowAndRenderer(race ? "Bloodnes - Race" : "Bloodnes",768,height*3,SDL_WINDOW_RESIZABLE,&window,&renderer))
         goto error;
     texture=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_XRGB8888,SDL_TEXTUREACCESS_STREAMING,256,240);
     if (!texture) goto error;
     SDL_SetTextureScaleMode(texture,SDL_SCALEMODE_NEAREST);
-    SDL_SetRenderLogicalPresentation(renderer,256,240,SDL_LOGICAL_PRESENTATION_LETTERBOX);
+    SDL_SetRenderLogicalPresentation(renderer,256,height,SDL_LOGICAL_PRESENTATION_LETTERBOX);
     SDL_AudioSpec spec={.format=SDL_AUDIO_S16,.channels=1,.freq=48000};
     if (SDL_InitSubSystem(SDL_INIT_AUDIO))
         speaker=SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,&spec,NULL,NULL);
@@ -60,6 +68,8 @@ uint32_t bn_poll(void) {
             }
         }
         if (ev.type!=SDL_EVENT_KEY_DOWN || ev.key.repeat) continue;
+        if (race && ev.key.scancode!=SDL_SCANCODE_ESCAPE && ev.key.scancode!=SDL_SCANCODE_M &&
+            ev.key.scancode!=SDL_SCANCODE_F11) continue;
         switch (ev.key.scancode) {
         case SDL_SCANCODE_ESCAPE: return 1u<<31;
         case SDL_SCANCODE_SPACE: keys |= 1u<<16; break;
@@ -83,8 +93,10 @@ uint32_t bn_poll(void) {
         case SDL_SCANCODE_F8: keys |= 1u<<19; break;
         case SDL_SCANCODE_M: muted=!muted; break;
         case SDL_SCANCODE_F11: SDL_SetWindowFullscreen(window,!(SDL_GetWindowFlags(window)&SDL_WINDOW_FULLSCREEN)); break;
+        default: break;
         }
     }
+    if (timing) sampled=SDL_GetTicksNS();
     const bool *down=SDL_GetKeyboardState(NULL);
     static const SDL_Scancode map[]={
         SDL_SCANCODE_X,SDL_SCANCODE_Z,SDL_SCANCODE_RSHIFT,SDL_SCANCODE_RETURN,
@@ -155,7 +167,32 @@ uint32_t bn_measure(const uint8_t *pixels,const uint8_t *tint,size_t n,const uin
     return hash;
 }
 
-void bn_show(const uint8_t *pixels,const uint8_t *tint,size_t n,const uint32_t *rgb,const int16_t *pcm,size_t samples,int fast,int pal) {
+// Draw the post-filter masks below the raster, keeping every NES pixel visible.
+static void draw_pads(uint32_t pads) {
+    static const char *labels[]={"A","B","SEL","START","U","D","L","R"};
+    static const int x[]={234,214,116,152,32,52,72,92};
+    SDL_FRect strip={0,240,256,28};
+    SDL_SetRenderDrawColor(renderer,19,25,37,255);
+    SDL_RenderFillRect(renderer,&strip);
+    for (int i=0;i<2;i++) {
+        int y=243+i*14;
+        SDL_SetRenderDrawColor(renderer,208,217,235,255);
+        SDL_RenderDebugText(renderer,5,y,i ? "P2" : "P1");
+        for (int b=0;b<8;b++) {
+            bool pressed=(pads & (1u<<(8*i+b)))!=0;
+            if (pressed) {
+                SDL_FRect box={x[b]-4,y-2,8*strlen(labels[b])+8,12};
+                SDL_SetRenderDrawColor(renderer,83,242,195,255);
+                SDL_RenderFillRect(renderer,&box);
+                SDL_SetRenderDrawColor(renderer,9,25,33,255);
+            } else SDL_SetRenderDrawColor(renderer,145,158,178,255);
+            SDL_RenderDebugText(renderer,x[b],y,labels[b]);
+        }
+    }
+    SDL_SetRenderDrawColor(renderer,0,0,0,255);
+}
+
+void bn_show(const uint8_t *pixels,const uint8_t *tint,size_t n,const uint32_t *rgb,const int16_t *pcm,size_t samples,int fast,uint32_t period,uint32_t pads) {
     void *raw;
     int pitch;
     if (SDL_LockTexture(texture,NULL,&raw,&pitch)) {
@@ -163,11 +200,19 @@ void bn_show(const uint8_t *pixels,const uint8_t *tint,size_t n,const uint32_t *
         SDL_UnlockTexture(texture);
     }
     SDL_RenderClear(renderer);
-    SDL_RenderTexture(renderer,texture,NULL,NULL);
-    SDL_RenderPresent(renderer);
+    SDL_FRect picture={0,0,256,240};
+    SDL_RenderTexture(renderer,texture,NULL,&picture);
+    if (race) draw_pads(pads);
+    uint64_t submit=timing ? SDL_GetTicksNS() : 0;
+    bool presented=SDL_RenderPresent(renderer);
+    if (timing) {
+        uint64_t done=SDL_GetTicksNS();
+        fprintf(stderr,"bloodnes-timing %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 " %u %u %d %d\n",
+                sampled,submit,done,deadline,period,pads,fast,presented);
+    }
     if (speaker && !fast && !muted && samples && SDL_GetAudioStreamQueued(speaker)<9600)
         SDL_PutAudioStreamData(speaker,pcm,(int)(samples*sizeof(*pcm)));
-    deadline+=pal ? 19997209 : 16639267;
+    deadline+=period;
     Uint64 now=SDL_GetTicksNS();
     if (fast || now>deadline+50000000) deadline=now;
     else if (deadline>now) SDL_DelayPrecise(deadline-now);

@@ -1,10 +1,10 @@
 namespace bloodnes
 
 extern service Desktop {
-    fn open() -> i32 = "bn_open"
+    fn open(race: i32) -> i32 = "bn_open"
     fn poll() -> u32 = "bn_poll"
     fn measure(@ptr pix: [u8], tint: [u8], @ptr rgb: [u32], hash: u32) -> u32 = "bn_measure"
-    fn show(@ptr pix: [u8], tint: [u8], @ptr rgb: [u32], sound: [i16], fast: i32, pal: i32) = "bn_show"
+    fn show(@ptr pix: [u8], tint: [u8], @ptr rgb: [u32], sound: [i16], fast: i32, period: u32, pads: u32) = "bn_show"
     fn accessory() -> u32 = "bn_accessory"
     fn flush() = "bn_flush"
     fn close() = "bn_close"
@@ -51,22 +51,42 @@ fn desktop_pad(mask: u8) -> u8 {
     value
 }
 
-fn play(move c: Console, path: str, limit: u64) needs { Desktop, std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError } {
+// Carry fractions of a nanosecond across presentation deadlines. NTSC
+// skips a dot only when rendering actually shortened the pre-render line.
+struct FramePacer { remainder:u64 = 0 }
+
+fn period_ns(mut pacer: FramePacer, pal: bool, short: bool) -> u32 {
+    let numerator=if pal { 106392u64*10000000000 } else {
+        (if short { 89341u64 } else { 89342u64 })*176000
+    }
+    let divisor=if pal { 53203425u64 } else { 945u64 }
+    let total=numerator+pacer.remainder
+    pacer.remainder=total%divisor
+    (total/divisor).to_u32()
+}
+
+fn desktop_keys(keys: u32, race: bool) -> u32 {
+    // Race keeps the exit flag and controller bits. Start remains available.
+    if race { keys & 0x8000ffff } else { keys }
+}
+
+fn play(move c: Console, path: str, limit: u64, race: bool) needs { Desktop, std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError } {
     let sav="${path}.sav"
     let persist=c.bus.board.battery && limit==0
     if persist && (std.sys.Fs.exists(sav) ?? false) {
         let stored=std.sys.Fs.read(sav)?
         if !load_battery(mut c.bus.board,stored) { return fatal("invalid save file length") }
     }
-    if Desktop.open()==0 { return fatal("SDL initialization failed") }
+    if Desktop.open(if race { 1i32 } else { 0i32 })==0 { return fatal("SDL initialization failed") }
     defer Desktop.close()
     let checkpoint="${path}.state"
-    let past=history(600)
+    let past=history(if race { 0 } else { 600 })
+    let pacer=FramePacer {}
     let paused=false
     let shown:u64=0
     c.bus.synth.audible=true
     while limit==0 || shown<limit {
-        let keys=Desktop.poll()
+        let keys=desktop_keys(Desktop.poll(),race)
         if keys>>31 != 0 { break }
         if keys & 65536 != 0 { paused = !paused }
         if limit==0 && keys & 262144 != 0 {
@@ -86,19 +106,22 @@ fn play(move c: Console, path: str, limit: u64) needs { Desktop, std.sys.Fs, std
         } else if !loaded && (!paused || keys & 131072 != 0) {
             remember(mut past,c)
             c.bus.pads=[desktop_pad((keys & 255).to_u8()),desktop_pad(((keys>>8)&255).to_u8())]
-            c.bus.accessory=Desktop.accessory()
+            if !race { c.bus.accessory=Desktop.accessory() }
             frame(mut c)
             c.bus.accessory=0
         }
         let speed=if fast { 1i32 } else { 0i32 }
+        let period=period_ns(mut pacer,c.bus.board.pal,c.bus.video.odd_skip)
+        let pads=c.bus.pads[0].to_u32() | (c.bus.pads[1].to_u32()<<8)
         if c.bus.board.pal {
             let displayed=pal_picture(c.bus.video)
-            Desktop.show(displayed,c.bus.video.tint,DISPLAY,c.bus.synth.pcm,speed,1)
+            Desktop.show(displayed,c.bus.video.tint,DISPLAY,c.bus.synth.pcm,speed,period,pads)
         } else {
-            Desktop.show(c.bus.video.frame,c.bus.video.tint,DISPLAY,c.bus.synth.pcm,speed,0)
+            Desktop.show(c.bus.video.frame,c.bus.video.tint,DISPLAY,c.bus.synth.pcm,speed,period,pads)
         }
         c.bus.synth.pcm.clear()
         shown+=1
     }
+    if race { print_result(c)? }
     if persist { std.sys.Fs.write_atomic(sav,battery_bytes(c.bus.board))? }
 }

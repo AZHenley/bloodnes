@@ -60,3 +60,63 @@ values. We have no per-cycle hardware trace for these runs.
 
 Passing these cases establishes repeatable outcomes on this cartridge.
 Leaderboard eligibility is a separate decision for each community.
+
+## Desktop race mode
+
+```sh
+bin/bloodnes race "$ROM"
+python3 tools/race.py "$ROM" --output .cache/attempt.bin
+python3 tools/race.py "$ROM" --dummy --frames 300
+```
+
+Race mode lights up both players' buttons below the picture after
+cancelling opposing directions. It accepts the ordinary keyboard and
+gamepad bindings, mute, fullscreen and quit. It leaves pause to the game
+and disables rewind, frame advance, fast-forward, save states and
+accessory switching. The direct command uses the same battery saves as
+ordinary play. It prints the final frame count and checksums on exit.
+
+The Python recorder starts with fresh battery RAM and leaves existing
+saves untouched. Escape ends the attempt. The recorder immediately
+runs the same input headlessly, compares the final cycle count, PC,
+RAM and picture checksums and checks for a CPU halt. On success it
+writes the two controller bytes per frame to a new file. Use the same
+cartridge, region and startup settings when playing it back with `run`.
+This checks the final state and cannot authenticate a competitive run.
+
+The dummy benchmark compares normal play and race mode with software
+rendering. It uses the same timing instrumentation as the recorder.
+`BLOODNES_TIMING=1` enables a line on stderr for each presentation.
+After `bloodnes-timing` the fields are the SDL sample start, time before
+presentation, time after presentation, scheduled sample time, frame
+period (all in nanoseconds), packed controller mask (P1 low byte),
+fast-forward flag and presentation success. Instrumentation is off by
+default. Synchronous logging adds work after the timestamp.
+
+Frame deadlines accumulate fractional nanoseconds and follow the
+[NTSC short frame](https://www.nesdev.org/wiki/PPU_frame_timing)
+when rendering actually skipped a dot. A deadline miss means SDL
+returned after the next sample was due. Controller transport, waiting
+for the next sample, game logic that defers a response, display buffering
+and panel scanout all affect real input latency. The sample-to-present
+numbers alone cannot measure button-to-photon time.
+
+## Virtual gamepads
+
+After building and fetching the controller inputs, disconnect physical
+gamepads for this test. It builds a temporary player with two virtual
+SDL gamepads, injects shortcut attempts and compares the resulting mask
+on every frame. The installed player stays unchanged.
+
+```sh
+python3 tests/desktop.py
+python3 tests/desktop.py --roms "$GAMES"
+```
+
+The synthetic cartridge reads both ports for all 256 masks on each
+controller in NTSC and PAL. The optional Mario case sends the standard
+pad flagpole route through SDL for 1,943 frames. A local dummy run
+reached 1-2 and matched a headless replay with no missed deadlines.
+Median sample to SDL presentation return was 0.48 ms and the 95th
+percentile was 1.91 ms on this run. Host load and the video driver
+can change these measurements.

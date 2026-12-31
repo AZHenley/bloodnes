@@ -711,3 +711,26 @@ test "VRC1 split CHR selects, fixed final PRG and four-screen wiring" {
     work_write(mut b,0x6000,99)
     assert work_read(b,0x6000,42)==42
 }
+
+test "race mode preserves both pads and exit while excluding all playback shortcuts" {
+    assert desktop_keys(0xffffffff,true)==0x8000ffff
+    assert desktop_keys(0x3f0000,true)==0
+    assert desktop_keys(0x3f0000,false)==0x3f0000
+    assert desktop_keys(0x8f81,true)==0x8f81
+}
+
+test "desktop deadlines follow rendered and blank NTSC frames and PAL without cumulative rounding" {
+    let ntsc=FramePacer {}
+    let pal=FramePacer {}
+    let ns:u64=0
+    let ps:u64=0
+    let dots:u64=0
+    for i in 0u64..10000 {
+        let short=i%2==1 && i%5!=0
+        dots+=if short { 89341 } else { 89342 }
+        ns+=period_ns(mut ntsc,false,short).to_u64()
+        ps+=period_ns(mut pal,true,short).to_u64()
+        assert ns==dots*176000/945
+        assert ps==(i+1)*106392*10000000000/53203425
+    }
+}

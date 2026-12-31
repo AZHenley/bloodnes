@@ -135,21 +135,26 @@ def jumps(rom):
     return jobs
 
 
-def flagpole(rom, source):
+def flagpole_pads(source, tap):
     # Adapt HappyLee's 1715M approach. Replace both L+R accelerations with
     # six extra frames each and brief braking to line up the subpixel position.
     prefix = (source[:195] + bytes([130]*45+[64]*4+[130]*17) + source[255:1047]
               + bytes([130]*40+[64]*3+[130]*9) + source[1093:1281] + bytes([64,0,128]))
+    pads = bytearray(prefix) + bytes(1943-len(prefix))
+    pads[tap-1] = 65  # one frame of Left+A, replacing any direction on that frame
+    if any(p & 192 == 192 or p & 48 == 48 for p in pads):
+        raise ValueError('opposing directions in standard pad case')
+    return pads
+
+
+def flagpole(rom, source):
     jobs = []
     for tap, expected in [
         (1296,(1,1,3154,176,8,0,1,2404341871)),
         (1297,(1,1,3161,160,5,3,1,205112407)),
         (1298,(1,1,3156,160,8,0,1,2684609917)),
     ]:
-        pads = bytearray(prefix) + bytes(1943-len(prefix))
-        pads[tap-1] = 65  # one frame of Left+A, replacing any direction on that frame
-        if any(p & 192 == 192 or p & 48 == 48 for p in pads):
-            raise ValueError('opposing directions in standard pad case')
+        pads = flagpole_pads(source,tap)
         with Bloodnes(rom) as nes:
             check(f'flagpole {tap}', pose(advance(nes,pads,0,1320)), expected)
             before = advance(nes,pads,1320,1942)

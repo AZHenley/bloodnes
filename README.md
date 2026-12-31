@@ -142,6 +142,18 @@ CPU model and checksum before loading. Use trusted local states. Desktop play
 writes battery RAM to `<rom-path>.sav` on exit. Headless commands
 leave saves untouched.
 
+### Race mode
+
+```sh
+bin/bloodnes race /path/to/file.zip
+python3 tools/race.py /path/to/file.zip --output .cache/attempt.bin
+```
+
+Race mode shows both players' buttons below the screen and disables
+playback shortcuts and accessories. The optional recorder starts with
+fresh battery RAM, leaves saves alone and verifies the result headlessly
+before writing the input file. See [timing and replay](docs/speedrunning.md#desktop-race-mode).
+
 ## Headless commands
 
 ```sh
