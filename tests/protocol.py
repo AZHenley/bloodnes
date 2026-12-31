@@ -7,7 +7,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 from agent import Bloodnes
 
 
-BOARDS = (0,1,2,3,4,5,7,9,10,11,13,31,34,47,64,66,69,71,79,113,118,119,232)
+BOARDS = (0,1,2,3,4,5,7,9,10,11,13,31,34,47,64,66,69,71,79,87,101,113,118,119,140,184,232)
 
 
 def probe(mapper=0):

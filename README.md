@@ -97,7 +97,11 @@ frame count, CPU cycles, halt state, and checksums of RAM and the image.
 means the signature was absent.
 
 Implemented mapper IDs are 0, 1, 2, 3, 4, 5, 7, 9, 10, 11, 13, 31,
-34, 47, 64, 66, 69, 71, 79, 113, 118, 119 and 232. Board support varies.
+34, 47, 64, 66, 69, 71, 79, 87, 101, 113, 118, 119, 140, 184 and 232.
+Board support varies. [Jaleco 87 and 101](https://www.nesdev.org/wiki/INES_Mapper_087),
+[Jaleco 140](https://www.nesdev.org/wiki/INES_Mapper_066) and
+[Sunsoft-1](https://www.nesdev.org/wiki/Sunsoft_1) have synthetic coverage
+of bank selection and the $6000–$7FFF register window.
 [Mapper 47](https://www.nesdev.org/wiki/INES_Mapper_047) uses a paired
 outer bank and MMC3 write protection. It has synthetic test coverage.
 MMC5 has bank switching, ExRAM, fill mode, extended attributes, a

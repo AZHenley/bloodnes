@@ -77,6 +77,14 @@ fn layout(mut b: Board) {
             pattern |= v & 64
             b.mirror=b.select>>7
         }
+    } else if b.id==87 {
+        pattern=((v & 1)<<4) | ((v & 2)<<2)
+    } else if b.id==101 {
+        pattern=(v & 3)*8
+    } else if b.id==140 {
+        first=((v>>4) & 3)*4
+        second=first+2
+        pattern=(v & 15)*8
     } else if b.id==232 {
         let outer=b.bank[0].to_u64()
         first=outer+(v & 3)*2
@@ -113,6 +121,11 @@ fn layout(mut b: Board) {
     for i in 0u64..8 {
         let slot = pattern+i
         if b.id==69 { slot=b.bank[i].to_u64() }
+        if b.id==184 {
+            // Sunsoft-1 ties the upper CHR window's A14 high.
+            let bank=if i<4 { v & 7 } else { 4 | ((v>>4) & 3) }
+            slot=bank*4+i%4
+        }
         if b.id==13 && i>=4 { slot=(v & 3)*4 + i%4 }
         if b.id==9 || b.id==10 {
             slot=b.bank[b.graphics[i/4].to_u64()].to_u64()*4+i%4
@@ -156,7 +169,7 @@ fn cartridge(data: [u8]) -> Option<Board> {
     // header with an empty mapper and multiple CHR banks can describe
     // CNROM. Limit this fallback to the standard CNROM capacities.
     if signed && id==0 && data[4]<=2 && (data[5]==2 || data[5]==4) { id=3 }
-    match id { 0|1|2|3|4|5|7|9|10|11|13|31|34|47|64|66|69|71|79|113|118|119|232 => (), _ => return .None }
+    match id { 0|1|2|3|4|5|7|9|10|11|13|31|34|47|64|66|69|71|79|87|101|113|118|119|140|184|232 => (), _ => return .None }
     let at: u64 = if f & 4 != 0 { 528 } else { 16 }
     let end = at + data[4].to_u64()*16384
     let stop = end + data[5].to_u64()*8192
@@ -202,10 +215,13 @@ fn program(b: Board, a: u16) -> u8 {
 
 fn mmc6(b: Board) -> bool { b.id==4 && b.sub==1 }
 
+// These boards decode writes in the usual PRG RAM window.
+fn low_register(id: u8) -> bool { id==87 || id==101 || id==140 || id==184 }
+
 // MMC6 has two 512-byte regions, each with separate read/write enables.
 // The upper 3 KiB of the window repeats those same bytes.
 fn work_read(b: Board, a: u16, open_bus: u8) -> u8 {
-    if b.id==47 { return open_bus }
+    if b.id==47 || low_register(b.id) { return open_bus }
     if b.id==69 && b.extra_banks[0] & 64 == 0 {
         let bank=(b.extra_banks[0] & 63).to_u64()
         return b.prg[(bank*8192 % b.prg.len()) + (a & 8191).to_u64()]
@@ -220,6 +236,7 @@ fn work_read(b: Board, a: u16, open_bus: u8) -> u8 {
 }
 
 fn work_write(mut b: Board, a: u16, value: u8) {
+    if low_register(b.id) { return }
     if b.id==47 {
         if b.enabled && !b.protected {
             b.extra_banks[0]=value & 1
@@ -235,7 +252,10 @@ fn work_write(mut b: Board, a: u16, value: u8) {
 }
 
 fn switch_bank(mut b: Board, a: u16, data: u8, cycle: u64) {
-    if b.id==31 {
+    if low_register(b.id) {
+        if a<0x6000 || a>=0x8000 { return }
+        b.select=data
+    } else if b.id==31 {
         if a & 0xf000 != 0x5000 { return }
         b.bank[(a & 7).to_u64()]=data
     } else if b.id==79 || b.id==113 {
