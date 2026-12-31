@@ -1013,3 +1013,89 @@ test "horizontal blank keeps sprite fetches and A12 on their original dots" {
         }
     }
 }
+
+test "a cached scanline matches fresh dots through writes, sprite changes and partial frames" {
+    let board=cartridge(board_fixture(3)) ?? return assert false
+    let fast=power(move board)
+    for i in 0u64..8192 { fast.bus.board.chr[i]=(i*13+i/1024).to_u8() }
+    for i in 0u64..256 { fast.bus.video.oam[i]=255 }
+    for i in 0u64..10 { fast.bus.video.oam[i*4]=10 }
+    for step in 0u64..25 {
+        fast.bus.video.line=12
+        fast.bus.video.dot=1
+        fast.bus.video.frames=step
+        fast.bus.video.flags=0
+        fast.bus.video.mask=30
+        fast.bus.video.pointer=0
+        fast.bus.video.v=0
+        fast.bus.video.pixels=0x1111111111111111
+        fast.bus.video.slots[7]=step.to_u8()
+        if step==2 { fast.bus.video.objects[4]=145 }
+        if step==4 {
+            fast.bus.video.mask=0
+            video_write(mut fast.bus.video,mut fast.bus.board,4,200)
+            fast.bus.video.mask=30
+            fast.bus.video.pointer=0
+        }
+        if step==6 { fast.bus.board.tiles[0]=1024 }
+        if step==8 { fast.bus.board.mirror=1 }
+        if step==10 || step==12 || step==14 {
+            fast.bus.video.v=if step==10 { 0x2000 } else if step==12 { 0x3f01 } else { 8 }
+            let before=fast.bus.video.picture_revision
+            video_write(mut fast.bus.video,mut fast.bus.board,7,41)
+            assert fast.bus.video.picture_revision>before
+            fast.bus.video.v=0
+        }
+        if step>=16 { fast.bus.video.fine=7 }
+        if step==18 { fast.bus.video.control=48 }
+        if step==20 { fast.bus.video.pixels=0 }
+        let slow=fast.clone()
+        for _ in 0..256 { dot(mut slow.bus.video,mut slow.bus.board) }
+        if step==20 {
+            fast.bus.video.dot=129
+            draw_span(mut fast.bus.video,mut fast.bus.board,128)
+            fast.bus.video.dot=257
+            draw_span(mut fast.bus.video,mut fast.bus.board,128)
+        } else {
+            fast.bus.video.dot=257
+            draw_span(mut fast.bus.video,mut fast.bus.board,256)
+        }
+        assert freeze(fast)==freeze(slow)
+    }
+    let saved=freeze(fast)
+    assert fast.bus.video.rows.len()==240
+    assert thaw(mut fast,saved)
+    assert fast.bus.video.rows.len()==0 && fast.bus.video.row_objects.len()==0
+    assert freeze(fast)==saved
+}
+
+test "reusing a whole MMC3 row still clocks A12 before the CPU interrupt poll" {
+    let board=cartridge(board_fixture(4)) ?? return assert false
+    let fast=power(move board)
+    fast.bus.video.line=42
+    fast.bus.video.mask=30
+    fast.bus.video.control=16
+    fast.bus.board.armed=true
+    fast.bus.batch=true
+    for i in 0u64..3 {
+        fast.bus.video.frames=i
+        fast.bus.video.dot=0
+        fast.bus.video.ticks=1000+i*341
+        fast.bus.video.v=0
+        fast.bus.video.pixels=0
+        fast.bus.board.high=false
+        fast.bus.board.low_since=fast.bus.video.ticks-20
+        fast.bus.board.counter=1
+        fast.bus.board.irq=false
+        if i!=0 { assert matches_line(fast.bus.video,fast.bus.board,fast.bus.video.rows[42]) }
+        let slow=fast.clone()
+        slow.bus.batch=false
+        for _ in 0..86 {
+            clock_bus(mut fast.bus)
+            clock_bus(mut slow.bus)
+            assert fast.bus.sampled==slow.bus.sampled
+            assert fast.bus.board.irq==slow.bus.board.irq
+        }
+        assert fast.bus.board.irq && freeze(fast)==freeze(slow)
+    }
+}

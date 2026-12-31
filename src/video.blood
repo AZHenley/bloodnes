@@ -3,6 +3,11 @@ namespace bloodnes
 // RP2C02 pipeline. Time is the next dot to execute. A complete visible
 // picture is available when the vertical blank flag rises.
 struct Video {
+    // Derived scanline cache. Cleared on restore, never serialized.
+    picture_revision: u64 = 1
+    oam_revision: u64 = 1
+    rows: Vec<CachedRow> = []
+    row_objects: Vec<u8> = []
     last_line: u16 = 261
     line: u16 = 0
     dot: u16 = 21
@@ -247,6 +252,7 @@ fn start_oam(mut p: Video) {
     // RP2C07 refresh may leave OAMADDR above seven. PAL hardware
     // does not exhibit the 2C02 row copy at rendering start.
     if p.last_line==261 && source!=target {
+        p.oam_revision+=1
         for i in 0u64..8 { p.oam[target+i]=p.oam[source+i] }
     }
     p.oam_row=0
@@ -342,7 +348,9 @@ fn video_write(mut p: Video, mut b: Board, reg: u16, v: u8) {
             if (p.line<240 || p.line==p.last_line) && p.mask & 24 != 0 {
                 p.pointer=(p.pointer+4) & 252
             } else {
-                p.oam[p.pointer.to_u64()] = if p.pointer & 3 == 2 { v & 227 } else { v }
+                let data=if p.pointer & 3 == 2 { v & 227 } else { v }
+                if p.oam[p.pointer.to_u64()]!=data { p.oam_revision+=1 }
+                p.oam[p.pointer.to_u64()]=data
                 p.pointer+=1
             }
         }
@@ -364,17 +372,27 @@ fn video_write(mut p: Video, mut b: Board, reg: u16, v: u8) {
         }
         7 => {
             let a=p.v & 0x3fff
-            if a >= 0x3f00 { p.colors[color_slot(a)] = v & 63 }
+            if a >= 0x3f00 {
+                let k=color_slot(a)
+                if p.colors[k]!=v & 63 { p.picture_revision+=1 }
+                p.colors[k]=v & 63
+            }
             else if a>=8192 {
                 let index=nametable(b,a)
                 if index>=4096 {
                     if index-4096>=b.rom_size { b.chr[index-4096]=v }
-                } else if b.id!=5 || index<2048 || (index<3072 && b.m5.ex_mode<2) { p.names[index]=v }
+                } else if b.id!=5 || index<2048 || (index<3072 && b.m5.ex_mode<2) {
+                    if p.names[index]!=v { p.picture_revision+=1 }
+                    p.names[index]=v
+                }
             }
             else {
                 let at=pattern(b,a)
                 if at>=b.chr.len() { p.names[at-b.chr.len()]=v }
-                else if at>=b.rom_size { b.chr[at]=v }
+                else if at>=b.rom_size {
+                    if b.chr[at]!=v { p.picture_revision+=1 }
+                    b.chr[at]=v
+                }
             }
             after_data(mut p,mut b)
         }
@@ -744,6 +762,13 @@ fn draw_span(mut p: Video, mut b: Board, length: u16) {
         p.ticks+=length.to_u64()
         return
     }
+    // Only standard nametables with passive pattern reads. MMC3
+    // address edges have already been delivered by the CPU scheduler.
+    if length==256 && !p.frozen && (b.id<=4 || b.id==7) {
+        cached_line(mut p,mut b)
+        p.ticks+=256
+        return
+    }
     while p.dot<end {
         if p.dot & 7 == 1 && p.dot+8<=end {
             draw_tile(mut p,mut b)
@@ -795,6 +820,12 @@ fn draw_tile(mut p: Video, mut b: Board) {
         for j in 0u64..8 { dst[j]=colors[(bits>>(28-j.to_u8()*4)) & 15] & mask }
     }
     load_tile(mut p,mut b)
+    evaluate_tile(mut p)
+}
+
+@inline(always)
+@overflow(wrap)
+fn evaluate_tile(mut p: Video) {
     let d=p.dot
     if d>65 && p.scan>=256 && p.skip==0 {
         // Four terminal reads only advance the primary OAM cursor.

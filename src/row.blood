@@ -1,0 +1,104 @@
+namespace bloodnes
+
+// Reuse only a full visible row from the immediately preceding frame.
+// A partial render or a restored snapshot breaks the chain. The bus
+// still handles every CPU-visible event and every mapper interrupt.
+struct CachedRow {
+    next: u64 = 0
+    picture_revision: u64 = 0
+    oam_revision: u64 = 0
+    pixels: u64 = 0
+    v: u16 = 0
+    control: u8 = 0
+    mask: u8 = 0
+    fine: u8 = 0
+    pointer: u8 = 0
+    mirror: u8 = 0
+    tiles: [u64;8] = [0,0,0,0,0,0,0,0]
+    after_pixels: u64 = 0
+    after_v: u16 = 0
+    tile: u8 = 0
+    quad: u8 = 0
+    low: u8 = 0
+    hit: u8 = 0
+    overflow: u8 = 0
+    scan: u64 = 0
+    count: u8 = 0
+    skip: u8 = 0
+    zero: bool = false
+    slots: [u8;8] = [0,0,0,0,0,0,0,0]
+}
+
+fn matches_line(p: Video, b: Board, r: CachedRow) -> bool {
+    let base=p.line.to_u64()*256
+    r.next==p.frames && r.picture_revision==p.picture_revision && r.v==p.v &&
+    r.pixels==p.pixels && r.control==p.control && r.mask==p.mask &&
+    r.fine==p.fine && r.mirror==b.mirror && r.tiles==b.tiles &&
+    p.row_objects[base..base+256]==p.objects[0..256]
+}
+
+fn cached_line(mut p: Video, mut b: Board) {
+    if p.rows.len()==0 {
+        p.rows=Vec.filled(240,CachedRow {})
+        p.row_objects=zeros(61440)
+    }
+    let k=p.line.to_u64()
+    // The current sprites were fetched on the previous line. Evaluation
+    // for the next line is independent, so a changed OAM can still reuse
+    // the picture. Restore only slots actually written by evaluation.
+    let picture=matches_line(p,b,p.rows[k])
+    let evaluation=p.rows[k].next==p.frames && p.rows[k].oam_revision==p.oam_revision &&
+        p.rows[k].pointer==p.pointer && p.rows[k].control==p.control
+    let flags=p.flags
+    p.flags &= 159
+    if picture {
+        p.pixels=p.rows[k].after_pixels
+        p.v=p.rows[k].after_v
+        p.tile=p.rows[k].tile
+        p.quad=p.rows[k].quad
+        p.low=p.rows[k].low
+        p.flags |= p.rows[k].hit
+        if evaluation {
+            p.flags |= p.rows[k].overflow
+            p.scan=p.rows[k].scan
+            p.count=p.rows[k].count
+            p.skip=p.rows[k].skip
+            p.zero=p.rows[k].zero
+            for i in 0u64..p.count.to_u64() { p.slots[i]=p.rows[k].slots[i] }
+            p.dot=257
+        } else {
+            p.dot=65
+            for _ in 0..24 { evaluate_tile(mut p) }
+        }
+    } else {
+        p.rows[k].picture_revision=p.picture_revision
+        p.rows[k].v=p.v
+        p.rows[k].pixels=p.pixels
+        p.rows[k].control=p.control
+        p.rows[k].mask=p.mask
+        p.rows[k].fine=p.fine
+        p.rows[k].mirror=b.mirror
+        p.rows[k].tiles=b.tiles
+        p.row_objects.copy_from_slice(k*256,p.objects,0,256)
+        for _ in 0..32 { draw_tile(mut p,mut b) }
+        down(mut p)
+        p.rows[k].after_pixels=p.pixels
+        p.rows[k].after_v=p.v
+        p.rows[k].tile=p.tile
+        p.rows[k].quad=p.quad
+        p.rows[k].low=p.low
+        p.rows[k].hit=p.flags & 64
+    }
+    if !picture || !evaluation {
+        p.rows[k].oam_revision=p.oam_revision
+        p.rows[k].pointer=p.pointer
+        p.rows[k].overflow=p.flags & 32
+        p.rows[k].scan=p.scan
+        p.rows[k].count=p.count
+        p.rows[k].skip=p.skip
+        p.rows[k].zero=p.zero
+        p.rows[k].slots=p.slots
+    }
+    p.rows[k].next=p.frames+1
+    p.flags |= flags
+}
