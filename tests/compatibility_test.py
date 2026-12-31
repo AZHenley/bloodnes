@@ -11,7 +11,7 @@ from zipfile import ZipFile
 
 from compatibility import OVERDUMPS, UNROM_WINDOWS, chip_image, changed, evidence, identify, inventory, parts, releases
 from protocol import probe
-from compatibility import soak_replay
+from compatibility import ordered_entries, soak_replay
 from soak_movies import movies
 from soak_review import followup
 
@@ -94,6 +94,16 @@ class CatalogTests(unittest.TestCase):
                     # Even a known container CRC must pass the chip checks.
                     UNROM_WINDOWS[zlib.crc32(modified[16:])]=zlib.crc32(chip)
                 self.assertEqual(identify(modified,{digest})[1],'unmatched')
+
+    def test_prefer_compared_archive_without_demoting_better_chips(self):
+        new=('exact',Path('a.zip'),'new')
+        old=('exact',Path('z.zip'),'old')
+        mirror=('mirrored',Path('m.zip'),'other')
+        records=[mirror,old,new]
+        self.assertEqual(ordered_entries(records),[new,old,mirror])
+        self.assertEqual(ordered_entries(records,'old'),[old,new,mirror])
+        self.assertEqual(ordered_entries(records,'absent'),[new,old,mirror])
+        self.assertEqual(ordered_entries(records,'other'),[new,old,mirror])
 
     def test_duplicate_files_and_invalid_archives(self):
         with tempfile.TemporaryDirectory() as td:

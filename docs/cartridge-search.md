@@ -1,20 +1,20 @@
 # Missing cartridges and revisions
 
-The December 31, 2026 [audit](compatibility.md) left **480 NES configurations**
+The December 31, 2026 [audit](compatibility.md) left **462 NES configurations**
 unavailable. A catalog match identifies which cartridge to look for. Only a
 successful replay can add test coverage.
 
 | Missing NES cases | NTSC | PAL | Total |
 | --- | ---: | ---: | ---: |
-| Retail | 106 | 350 | 456 |
+| Retail | 88 | 350 | 438 |
 | Prototype only | 17 | 6 | 23 |
 | Competition | 1 | 0 | 1 |
-| All | 124 | 356 | 480 |
+| All | 106 | 356 | 462 |
 
 We classified a case as retail when at least one eligible cartridge lacks
 both the prototype flag and the competition subclass. This is a proxy for
-retail status in the pinned 2016 catalog. US retail labels have 622 of 675
-represented. The original 622 of 677 includes two additional targets,
+retail status in the pinned 2016 catalog. US retail labels have 640 of 675
+represented. The broader 640 of 677 includes two additional targets,
 [Virus](https://arcade.vastheman.com/minimaws/softwarelist/nes/virus) and
 [Nintendo World Championships 1990](https://arcade.vastheman.com/minimaws/softwarelist/nes/nwc90).
 
@@ -30,36 +30,18 @@ represented. The original 622 of 677 includes two additional targets,
 * The competition cartridge is the only missing mapper 105 case. Its
   CRC32 is `0B0E128F`. We have a synthetic test for the board.
 
-The latest run added Baseball and Popeye Rev A in both regions plus the
+An earlier run added Baseball and Popeye Rev A in both regions plus the
 US and PAL multicarts. The [gameplay checks](pal-play.md) exercise each
 selection on both cartridges.
 
 ## US retail titles without a replay
 
-These 53 titles account for 58 configurations. Five have two missing
+These 35 titles account for 39 configurations. Four have two missing
 revisions each. The table links checksums to cartridge records. CRC32 helps
 with quick identification. Verify the full headerless SHA-1 in the CSV.
 
 | Title | US cartridge | CRC32 by version |
 | --- | --- | --- |
-| Athena | NES-AN-USA | [`27DDF227`](https://arcade.vastheman.com/minimaws/softwarelist/nes/athena) |
-| Bard's Tale, The: Tales of the Unknown | NES-ET-USA | [`9B821A83`](https://arcade.vastheman.com/minimaws/softwarelist/nes/brdtale) |
-| Battleship | NES-BH-USA | [`50CCC8ED`](https://arcade.vastheman.com/minimaws/softwarelist/nes/bshipu) |
-| Bigfoot | NES-A8-USA | [`C42E648A`](https://arcade.vastheman.com/minimaws/softwarelist/nes/bigfootu) |
-| Bomberman | NES-BM-USA | [`DB9DCF89`](https://arcade.vastheman.com/minimaws/softwarelist/nes/bombman) |
-| Bucky O'Hare | NES-56-USA | [`E19EE99C`](https://arcade.vastheman.com/minimaws/softwarelist/nes/buckyu) |
-| Caesars Palace | NES-C9-USA | [`DB1D03E5`](https://arcade.vastheman.com/minimaws/softwarelist/nes/caesars) |
-| Caveman Games | NES-UQ-USA | [`D1EA84C3`](https://arcade.vastheman.com/minimaws/softwarelist/nes/cavegame) |
-| Championship Bowling | NES-1F-USA | [`EAC38105`](https://arcade.vastheman.com/minimaws/softwarelist/nes/champbwl) |
-| Cyberball | NES-4Y-USA | [`88338ED5`](https://arcade.vastheman.com/minimaws/softwarelist/nes/cyberbal) |
-| Demon Sword | NES-DO-USA | [`4681691A`](https://arcade.vastheman.com/minimaws/softwarelist/nes/demnswrd) |
-| Die Hard | NES-57-USA | [`085DE7C9`](https://arcade.vastheman.com/minimaws/softwarelist/nes/diehardu) |
-| Fester's Quest | NES-EQ-USA | [`B6BF5137`](https://arcade.vastheman.com/minimaws/softwarelist/nes/festrqstu) |
-| Flintstones, The: The Surprise at Dinosaur Peak! | NES-FT-USA | [`DAB84A9C`](https://arcade.vastheman.com/minimaws/softwarelist/nes/flintsdpu) |
-| Golf | NES-GF-USA | [`E7D2C49D`](https://arcade.vastheman.com/minimaws/softwarelist/nes/golfu) |
-| Home Alone | NES-6N-USA | [`CA5EDBFC`](https://arcade.vastheman.com/minimaws/softwarelist/nes/homea1), [Rev A `F31D36A3`](https://arcade.vastheman.com/minimaws/softwarelist/nes/homea) |
-| Infiltrator | NES-IF-USA | [`DF64963B`](https://arcade.vastheman.com/minimaws/softwarelist/nes/infiltrt) |
-| Jaws | NES-JA-USA | [`27D14A54`](https://arcade.vastheman.com/minimaws/softwarelist/nes/jaws) |
 | Jeopardy! | NES-JP-USA | [`B5D10D5C`](https://arcade.vastheman.com/minimaws/softwarelist/nes/jeopardy1), [Rev A `2A662AC7`](https://arcade.vastheman.com/minimaws/softwarelist/nes/jeopardy) |
 | Joust | NES-JU-USA | [`BE387AF0`](https://arcade.vastheman.com/minimaws/softwarelist/nes/joust) |
 | Karnov | NES-KV-USA | [`548A2C3C`](https://arcade.vastheman.com/minimaws/softwarelist/nes/karnov) |
@@ -107,8 +89,8 @@ python3 tests/catalog_search.py --report "$D/japan.json" --csv "$D/famicom-searc
 ```
 
 [No-Intro](catalog-triage.md) matched the combined chip size and SHA-1 of
-458 NES cases. [MAME](https://github.com/mamedev/mame/blob/f8e4e45120768779b55cdfd682e505f26216baf3/hash/nes.xml)
-matched ordered program and graphics chips for those 458 and 19 more.
+440 NES cases. [MAME](https://github.com/mamedev/mame/blob/f8e4e45120768779b55cdfd682e505f26216baf3/hash/nes.xml)
+matched ordered program and graphics chips for those 440 and 19 more.
 Repeated mappings of the same chip count once. Region, timing and board
 come from the audit. Identical chips may appear under other names or markets.
 MAME credits BootGod for cartridge data, so these sources overlap.

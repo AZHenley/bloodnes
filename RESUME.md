@@ -4,9 +4,35 @@ See the latest validation scope below. Continue on main with small,
 tested commits. Keep cartridge images, private paths, saves and captures
 out of Git. Build the hardware independently from references and tests.
 
+## Race mode and expanded NES coverage on December 31, 2026
+
+The player was built from 3b26cc0. The [race checks](docs/speedrunning.md)
+cover two virtual controllers, verified headless recording, 25 standard
+pad paths and three complete tool-assisted Mario routes. The 25 paths
+matched 2,335 picture edge maps against each of Mesen2 and Nestopia.
+Nestopia matched all 16,829 CPU RAM samples. The two Mesen2 addresses
+that differed just after Start are documented in the race checks.
+
+The same player passed 149 native tests, 42 protocol fixtures, 729
+save-state migrations, 816 input movies, 30 reviewed endings, 136
+synthetic boards and 3,990 gameplay fuzz rounds. The [licensed
+benchmark](docs/compatibility.md) reached 665 NES cases including
+640 of 675 US retail labels. See [remaining games](docs/cartridge-search.md).
+Demon Sword matched just one checkpoint in the extended comparison.
+Investigate its first divergence before attributing this to the core.
+
+Local results live under `.cache/race-suite/`. Use `stable/results.json`
+with `--compare --soak`, `stable/checklist.csv` and `stable/followup.json`.
+Keep `stable/wheel.jsonl` with the six primary reference reports. The
+older of two archives of the same Wheel of Fortune Family Edition
+cartridge preserves the original input movie for regression testing.
+The 729 short inputs are in `movies.jsonl`, with 87 longer recordings in
+`.cache/fuzz/release/new-long.jsonl`. Repeat the physical D-pad fuzz
+run with `--seed 17153728 --rounds 6 --dpad` against `base.json`.
+
 ## Regional cartridges and Famicom boards on December 31, 2026
 
-The current production source is 5140d20. The optimized binary passed 147
+The previous production source was 5140d20. The optimized binary passed 147
 native tests, 42 protocol and save-state fixtures, 710 file migrations,
 136 synthetic NES board geometries and 797 input movies. The new Irem
 G-101 and VRC1 hardware paths passed three original 6502 diagnostics and

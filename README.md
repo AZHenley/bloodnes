@@ -9,8 +9,8 @@ lives in a small C shim. The CPU, PPU, APU and cartridge hardware run in Blood.
 
 ## Game compatibility
 
-The [licensed-cartridge benchmark](docs/compatibility.md) covered 647 of
-1,127 catalog configurations. All 647 completed the extended replay and had
+The [licensed-cartridge benchmark](docs/compatibility.md) covered 665 of
+1,127 catalog configurations. All 665 completed the extended replay and had
 video comparisons with two independent emulators. The [ending tests](RESUME.md#reviewed-game-endings)
 reproduced 30 reviewed routes across 21 games. Full gameplay and hardware
 timing remain unverified across the catalog.

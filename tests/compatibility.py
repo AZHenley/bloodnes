@@ -339,14 +339,21 @@ def alternate_image(data,digest,mapper):
     return b'NES\x1a'+header+bytes(8)+prg+tiles
 
 
-def probe(key,labels,entries,refs,alternate,soak=False):
+def ordered_entries(entries, preferred=None):
+    # New archives can contain the same chips but have different bot movies.
+    # Preserve the compared archive among equal-quality matches. Continue
+    # checking board geometry and reference settings independently.
+    return sorted(entries,key=lambda e:(e[0],e[2]!=preferred,e[1],e[2]))
+
+
+def probe(key,labels,entries,refs,alternate,soak=False,preferred=None):
     digest,timing,mapper=key
     row=dict(payload=digest,region=timing,mapper=mapper,labels=labels,status='missing')
     if not entries:
         return row
     try:
         with TemporaryDirectory() as td:
-            for kind,path,archive in sorted(entries):
+            for kind,path,archive in ordered_entries(entries,preferred):
                 info=json.loads(subprocess.check_output([EXE,'info',path],timeout=10,
                                 env=dict(os.environ,BLOODNES_REGION='auto')))
                 if info['mapper']==mapper:
@@ -496,11 +503,18 @@ def main():
     index,files,other=inventory(args.folder,targets)
     build=sha256(EXE.read_bytes()).hexdigest()
     refs=evidence(args.references,build)
+    preferred={}
+    if args.compare:
+        old=json.loads(args.compare.read_text())
+        if old['catalog']!=DIGEST or old.get('scope','nes')!=args.scope or (old['references'] and not refs):
+            parser.error('comparison requires the same catalog and reference coverage')
+        preferred={(r['payload'],r['region'],r['mapper']):r['archive']
+                   for r in old['cases'] if r.get('archive') and r['status']=='replayed'}
     def check(key):
         digest,timing,mapper=key
         other_board={4:206,206:4}.get(mapper)
         alternate=(digest,timing,other_board) in cases
-        return probe(key,cases[key],index[digest],refs,alternate,args.soak)
+        return probe(key,cases[key],index[digest],refs,alternate,args.soak,preferred.get(key))
     with ThreadPoolExecutor(args.jobs) as pool:
         rows=list(pool.map(check,sorted(cases)))
     summary=summarize(rows)
@@ -518,9 +532,6 @@ def main():
         if row.get('review_frames'):
             print('REVIEW',row['labels'][0]['name'],row['review_frames'])
     if args.compare:
-        old=json.loads(args.compare.read_text())
-        if old['catalog']!=DIGEST or old.get('scope','nes')!=args.scope or (old['references'] and not refs):
-            parser.error('comparison requires the same catalog and reference coverage')
         current={(r['payload'],r['region'],r['mapper']):r for r in rows}
         for previous in old['cases']:
             key=previous['payload'],previous['region'],previous['mapper']
