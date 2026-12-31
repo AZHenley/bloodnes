@@ -77,11 +77,13 @@ def reference(host,env,rom,pads,frames,root):
         return result
 
 
-def exercise(path,record,hosts,exe,window,check_phase=False,chip=None,mat=False):
+def exercise(path,record,hosts,exe,window,check_phase=False,chip=None,mat=False,every_step=False):
     steps=record['steps']
     if any(len(m)!=(4 if mat else 3) for s in steps for m in s['moves']):
         return dict(status='ACCESSORY')
-    targets=sorted({0,len(steps)//2,len(steps)-1})
+    if not steps or (every_step and len(steps)>120):
+        raise ValueError('expected a nonempty movie with at most 120 steps for dense sampling')
+    targets=range(len(steps)) if every_step else {0,len(steps)//2,len(steps)-1}
     inputs=bytearray()
     images={}
     with Bloodnes(path,executable=exe) as nes:
@@ -172,6 +174,7 @@ def main():
                         help='supplemental comparison of raw Bloodnes input with exact catalog chips on the reference cores')
     parser.add_argument('--cases',type=Path,help='restrict movies to replayed cartridges in a compatibility JSON report')
     parser.add_argument('--check-input-phase',action='store_true',help='also try inputs one frame earlier on two reference cores')
+    parser.add_argument('--every-step',action='store_true',help='compare every step of a short movie (up to 120 steps)')
     parser.add_argument('--pal',action='store_true',help='request PAL timing on all cores and verify their reported region')
     parser.add_argument('--output',type=Path,required=True)
     args=parser.parse_args()
@@ -229,7 +232,7 @@ def main():
                     image=alternate_image(read_cart(path),alt['payload'],alt['mapper'])
                     path=Path(td)/f"{key}.nes"
                     path.write_bytes(image)
-                row=exercise(path,record,hosts,args.exe,args.window,args.check_input_phase,chips.get(key),args.power_pad)
+                row=exercise(path,record,hosts,args.exe,args.window,args.check_input_phase,chips.get(key),args.power_pad,args.every_step)
                 if key in chips:
                     row['chip_payload']=chips[key]['payload']
             except (OSError,ValueError,RuntimeError,subprocess.SubprocessError,zipfile.BadZipFile) as exc:

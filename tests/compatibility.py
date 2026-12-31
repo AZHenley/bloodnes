@@ -191,7 +191,38 @@ def retry(nes):
     return dict(effect=None,frame=1800)
 
 
-def exercise(path, timing, mapper):
+def soak_moves(block,hz):
+    # Five seconds per block. Release between Start presses and avoid
+    # opposing directions. Vary the timing against periodic game loops.
+    moves=[]
+    for i in range(5):
+        tap=8 if i==0 and block in (0,2,5,9) else 0
+        direction=(128,128,16,128,64,32,128)[(5*block+i)%7]
+        button=(1,2,3)[(block+i)%3]
+        moves.extend([[4,tap,0],[hz//2,direction|button,0],[hz-hz//2-4,direction,0]])
+    return moves
+
+
+def soak_replay(nes,run,timing):
+    hz=50 if timing=='pal' else 60
+    samples=[]
+    for block in range(12):
+        if block==10:
+            checkpoint=nes.export_state()
+        samples.append(run(soak_moves(block,hz),540+(block+1)*5*hz))
+    end=nes.export_state()
+    nes.import_state(checkpoint)
+    for block in (10,11):
+        if run(soak_moves(block,hz),540+(block+1)*5*hz)!=samples[block]:
+            raise ValueError('late replay diverged')
+    if nes.export_state()!=end:
+        raise ValueError('late snapshot diverged')
+    return dict(samples=samples,frames=60*hz,
+                static_video=len({r['image_crc'] for r in samples[-6:]})==1,
+                static_ram=len({r['memory_crc'] for r in samples[-6:]})==1)
+
+
+def exercise(path, timing, mapper, soak=False):
     env=dict(os.environ,BLOODNES_REGION=timing)
     with Bloodnes(path,env=env) as nes:
         timer=Timer(45,nes.proc.kill)
@@ -217,8 +248,13 @@ def exercise(path, timing, mapper):
             if not -32<=ticks-expected<=(32 if timing=='pal' else 92):
                 raise ValueError('frame cadence')
             effect=difference(active,idle)
+            extra={}
+            if soak:
+                extra['soak']=soak_replay(nes,run,timing)
+                if not effect:
+                    nes.import_state(end)
             response=dict(effect=effect,frame=540) if effect else retry(nes)
-            return dict(status='replayed',start=start,idle=idle,active=active,response=response,
+            return dict(**extra,status='replayed',start=start,idle=idle,active=active,response=response,
                         solid_samples=all(x['image_crc'] in SOLID for x in (start,idle,active)))
         finally:
             timer.cancel()
@@ -226,10 +262,14 @@ def exercise(path, timing, mapper):
 
 def evidence(paths,build):
     refs={}
+    hosts=set()
     for path in paths:
         for line in path.read_text().splitlines():
             row=json.loads(line)
-            if row.get('build')!=build or len(set(row.get('cores',[])))!=2:
+            hosts.add(row.get('host'))
+            if len(hosts)>1:
+                raise ValueError('inconsistent reference frontends')
+            if row.get('build')!=build or len(row.get('cores',[]))!=2 or len(set(row['cores']))!=2:
                 raise ValueError('reference data requires the same build and two independent cores')
             if row.get('status')=='COMPARED':
                 samples=row.get('samples',[])
@@ -279,7 +319,7 @@ def alternate_image(data,digest,mapper):
     return b'NES\x1a'+header+bytes(8)+prg+tiles
 
 
-def probe(key,labels,entries,refs,alternate):
+def probe(key,labels,entries,refs,alternate,soak=False):
     digest,timing,mapper=key
     row=dict(payload=digest,region=timing,mapper=mapper,labels=labels,status='missing')
     if not entries:
@@ -310,10 +350,14 @@ def probe(key,labels,entries,refs,alternate):
                 ref=refs[ref_key]
                 row['comparison']=ref['status']
                 row['reference_profile']={k:ref.get(k) for k in ('movie','cores','window')}
+                if 'host' in ref:
+                    row['reference_profile']['host']=ref['host']
                 if ref['status']=='COMPARED':
                     if ref['mapper']!=mapper:
                         raise ValueError('reference board changed')
                     row['sample_count']=len(ref['samples'])
+                    row['exact_frames']=[s['frame'] for s in ref['samples']
+                        if any(c['error']==0 for c in s['cores'])]
                     row['review_frames']=[s['frame'] for s in ref['samples']
                         if s['between']['error']==0 and all((c['error'] or 0)>.15 for c in s['cores'])]
                     row['earlier_matches']=[s['frame'] for s in ref['samples']
@@ -326,7 +370,7 @@ def probe(key,labels,entries,refs,alternate):
                             raise ValueError('unmatched reference chip experiment')
                         row['chip_matches']=[s['frame'] for s in chip['samples']
                             if all(c['error']==0 for c in s['cores'])]
-            result=exercise(path,timing,mapper)
+            result=exercise(path,timing,mapper,soak)
             if kind=='overdump':
                 # Check the untouched file against an independent, temporary
                 # cartridge containing exactly the catalog chips. Require
@@ -335,7 +379,7 @@ def probe(key,labels,entries,refs,alternate):
                 canonical.write_bytes(chip_image(read_cart(path),digest,mapper,labels))
                 chip_info=json.loads(subprocess.check_output([EXE,'info',canonical],timeout=10,
                                      env=dict(os.environ,BLOODNES_REGION='auto')))
-                if info!=chip_info or result!=exercise(canonical,timing,mapper):
+                if info!=chip_info or result!=exercise(canonical,timing,mapper,soak):
                     raise ValueError('overdump differs from catalog chip replay')
             row.update(result)
     except (OSError,RuntimeError,ValueError,KeyError,subprocess.SubprocessError,BadZipFile) as error:
@@ -359,8 +403,14 @@ def summarize(rows):
                 replayed_mapper_ids=sorted({r['mapper'] for r in replayed}),
                 comparisons=Counter(r['comparison'] for r in rows if 'comparison' in r),
                 comparison_samples=sum(r.get('sample_count',0) for r in rows),
+                exact_samples=sum(len(r.get('exact_frames',[])) for r in rows),
+                cases_with_exact=sum(bool(r.get('exact_frames')) for r in rows),
                 earlier_matches=sum(len(r.get('earlier_matches',[])) for r in rows),
                 chip_matches=sum(len(r.get('chip_matches',[])) for r in rows),
+                soak_frames=sum(r['soak']['frames'] for r in replayed if 'soak' in r),
+                static_video=sum(r['soak']['static_video'] for r in replayed if 'soak' in r),
+                static_both=sum(r['soak']['static_video'] and r['soak']['static_ram']
+                                for r in replayed if 'soak' in r),
                 review_cases=sum(bool(r.get('review_frames')) for r in rows),
                 all_samples_solid=sum(r['solid_samples'] for r in replayed),
                 extended_probes=sum(r['response']['frame']>540 for r in replayed),
@@ -371,12 +421,13 @@ def changed(previous,row):
     if previous['status']!='replayed':
         return False
     if row['status']!='replayed' or any(row.get(k)!=previous[k]
-            for k in ('start','active','idle','response') if k in previous):
+            for k in ('start','active','idle','response','soak') if k in previous):
         return True
     if previous.get('comparison')!='COMPARED':
         return False
     return (row.get('comparison')!='COMPARED' or
-            ('reference_profile' in previous and previous['reference_profile']!=row.get('reference_profile')) or
+            any(row.get('reference_profile',{}).get(k)!=v for k,v in previous.get('reference_profile',{}).items()) or
+            bool(set(previous.get('exact_frames',[]))-set(row.get('exact_frames',[]))) or
             row.get('sample_count',0)<previous.get('sample_count',0) or
             bool(set(row['review_frames'])-set(previous['review_frames'])))
 
@@ -386,14 +437,16 @@ def checklist(path,rows):
     with path.open('x',newline='',encoding='utf-8') as file:
         writer=csv.writer(file)
         writer.writerow(['status','timing','mapper','boards','titles','markets','sha1',
-                         'match','response','comparison','samples','review_frames','earlier_matches','chip_matches'])
+                         'match','response','comparison','samples','exact_frames','review_frames',
+                         'earlier_matches','chip_matches','soak_frames','static_video','static_ram'])
         for r in rows:
             def labels(key):
                 return ' | '.join(sorted({x[key] for x in r['labels'] if x.get(key)}))
             writer.writerow([r['status'],r['region'],r['mapper'],labels('board'),labels('name'),
                              labels('region'),r['payload'],r.get('match'),r.get('response',{}).get('effect'),
                              r.get('comparison'),r.get('sample_count'),
-                             *(' '.join(map(str,r.get(k,[]))) for k in ('review_frames','earlier_matches','chip_matches'))])
+                             *(' '.join(map(str,r.get(k,[]))) for k in ('exact_frames','review_frames','earlier_matches','chip_matches')),
+                             *(r.get('soak',{}).get(k) for k in ('frames','static_video','static_ram'))])
 
 
 def main():
@@ -405,6 +458,7 @@ def main():
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--csv',type=Path,help='also write a sortable case checklist')
     parser.add_argument('--jobs',type=int,default=6)
+    parser.add_argument('--soak',action='store_true',help='extend play by a nominal minute and replay the last ten seconds')
     parser.add_argument('--require-comparisons',action='store_true',
                         help='require two-core evidence for every locally replayed case')
     parser.add_argument('--require-all',action='store_true',help='require replay coverage of every catalog case')
@@ -425,7 +479,7 @@ def main():
         digest,timing,mapper=key
         other_board={4:206,206:4}.get(mapper)
         alternate=(digest,timing,other_board) in cases
-        return probe(key,cases[key],index[digest],refs,alternate)
+        return probe(key,cases[key],index[digest],refs,alternate,args.soak)
     with ThreadPoolExecutor(args.jobs) as pool:
         rows=list(pool.map(check,sorted(cases)))
     summary=summarize(rows)
@@ -436,6 +490,10 @@ def main():
         if row['status'] not in ('replayed','missing') or row.get('comparison') in ('HALT','ERROR'):
             failed=True
             print('FAIL',row['labels'][0]['name'],row['region'],row.get('reason',row['status']))
+        if row.get('soak',{}).get('static_video'):
+            print('STATIC',row['labels'][0]['name'],row['region'],'video and RAM' if row['soak']['static_ram'] else 'video')
+        if row.get('exact_frames')==[]:
+            print('NO EXACT SAMPLE',row['labels'][0]['name'],row['region'])
         if row.get('review_frames'):
             print('REVIEW',row['labels'][0]['name'],row['review_frames'])
     if args.compare:

@@ -11,6 +11,8 @@ from zipfile import ZipFile
 
 from compatibility import OVERDUMPS, changed, evidence, identify, inventory, parts, releases
 from protocol import probe
+from compatibility import soak_replay
+from soak_movies import movies
 
 
 class CatalogTests(unittest.TestCase):
@@ -90,6 +92,40 @@ class CatalogTests(unittest.TestCase):
         self.assertTrue(changed(base,dict(base,active=2)))
         self.assertTrue(changed(reviewed,dict(reviewed,review_frames=[150,250])))
         self.assertFalse(changed(reviewed,dict(reviewed,review_frames=[])))
+        scored=dict(reviewed,exact_frames=[294],reference_profile={'host':'a'})
+        self.assertTrue(changed(scored,dict(scored,exact_frames=[])))
+        self.assertTrue(changed(scored,dict(scored,reference_profile={'host':'b'})))
+        self.assertFalse(changed(scored,dict(scored,exact_frames=[150,294])))
+
+    def test_late_replay_and_movie_export(self):
+        class Session:
+            frame=540
+            def export_state(self):
+                return self.frame
+            def import_state(self,frame):
+                self.frame=frame
+            def run(self,moves,expected):
+                self.frame+=sum(m[0] for m in moves)
+                return dict(frame=self.frame,image_crc=1,memory_crc=self.frame)
+
+        for region,frames in [('pal',3000),('ntsc',3600)]:
+            session=Session()
+            soak=soak_replay(session,session.run,region)
+            self.assertEqual(session.frame,540+frames)
+            self.assertTrue(soak['static_video'])
+            self.assertFalse(soak['static_ram'])
+            case=dict(status='replayed',active=dict(frame=540),region=region,soak=soak,archive='a')
+            movie,=movies([case,dict(case,alternate_header=True)],region,True)
+            total=0
+            for step in movie['steps']:
+                total+=sum(m[0] for m in step['moves'])
+                self.assertEqual(total,step['end']['frame'])
+            self.assertEqual(total,session.frame)
+            self.assertTrue(changed(case,dict(case,soak={})))
+            broken=Session()
+            broken.import_state=lambda frame: None
+            with self.assertRaisesRegex(ValueError,'late replay diverged'):
+                soak_replay(broken,broken.run,region)
 
     def test_separate_board_and_accessory_evidence(self):
         with tempfile.TemporaryDirectory() as td:
