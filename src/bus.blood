@@ -34,6 +34,7 @@ fn take_edge(mut b: Bus) -> bool {
     raised
 }
 
+@inline(always)
 fn finish(mut b: Bus) {
     b.cycles+=1
     if b.board.running || b.board.irq_delay!=0 { board_tick(mut b.board) }
@@ -83,6 +84,7 @@ fn poll_background(mut b: Bus, d: u16) {
 // A normal CPU cycle contains three dots and no PPU register write.
 // Keep the interrupt poll at the end of dot one, including MMC3 edges.
 @overflow(wrap)
+@inline(always)
 fn clock_bus(mut b: Bus) {
     let d=b.video.dot
     let line=b.video.line
@@ -95,6 +97,12 @@ fn clock_bus(mut b: Bus) {
         finish(mut b)
         return
     }
+    clock_devices(mut b,line,d,delayed)
+}
+
+@overflow(wrap)
+@inline(never)
+fn clock_devices(mut b: Bus, line: u16, d: u16, delayed: bool) {
     sync_video(mut b)
     if delayed {
         let pins=port_latch(b.video,b.board)
@@ -152,26 +160,7 @@ fn sample_due(b: Bus) -> bool {
 
 fn rd(mut b: Bus, a: u16) -> u8 {
     if b.dma<256 || b.cycles>=b.synth.request_at {
-        // A cancelled reload can hold RDY only on its scheduled read.
-        // A write or an OAM transfer consumes the opportunity.
-        if b.synth.aborted && b.dma==256 {
-            if b.cycles==b.synth.request_at {
-                clock_bus(mut b)
-                let _=read_port(mut b,a)
-            }
-            b.synth.aborted=false
-            b.synth.request_at=NO_DMA
-            clock_bus(mut b)
-            return read_port(mut b,a)
-        }
-        let prior=b.latch
-        transfer(mut b,a)
-        if a==0x4015 {
-            clock_bus(mut b)
-            b.resume_cycle=b.cycles
-            return (prior & 32) | read_status(mut b)
-        }
-        b.resume_cycle=b.cycles+1
+        return dma_rd(mut b,a)
     }
     clock_bus(mut b)
     // Instruction fetches and internal RAM dominate ordinary reads.
@@ -180,6 +169,33 @@ fn rd(mut b: Bus, a: u16) -> u8 {
     else if a<8192 { b.latch=b.memory[(a & 2047).to_u64()] }
     else { return read_port(mut b,a) }
     b.latch
+}
+
+// Keep the DMA state machine off the ordinary instruction-fetch path.
+@cold
+fn dma_rd(mut b: Bus, a: u16) -> u8 {
+    // A cancelled reload can hold RDY only on its scheduled read.
+    // A write or an OAM transfer consumes the opportunity.
+    if b.synth.aborted && b.dma==256 {
+        if b.cycles==b.synth.request_at {
+            clock_bus(mut b)
+            let _=read_port(mut b,a)
+        }
+        b.synth.aborted=false
+        b.synth.request_at=NO_DMA
+        clock_bus(mut b)
+        return read_port(mut b,a)
+    }
+    let prior=b.latch
+    transfer(mut b,a)
+    if a==0x4015 {
+        clock_bus(mut b)
+        b.resume_cycle=b.cycles
+        return (prior & 32) | read_status(mut b)
+    }
+    b.resume_cycle=b.cycles+1
+    clock_bus(mut b)
+    read_port(mut b,a)
 }
 
 fn complete_sample(mut s: Synth, value: u8, cycle: u64) {
