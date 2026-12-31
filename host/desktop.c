@@ -15,7 +15,9 @@ static uint64_t deadline, sampled;
 static bool race, timing;
 static bool muted, zapper, mat, paddle;
 enum { PLAY, FAST, PAUSED, REWIND };
-enum { PANEL=120 };
+enum { PANEL=120, EDIT_WIDTH=224 };
+static bool editing;
+static unsigned frozen;
 static bool info, pal;
 static uint32_t mapper;
 
@@ -29,33 +31,44 @@ static struct {
 
 static void update_title(void) {
     const char *device=race ? " - Race" : zapper ? " - Zapper" : mat ? " - Power Pad" : paddle ? " - Paddle" : "";
-    char title[80];
-    SDL_snprintf(title,sizeof title,"Bloodnes%s%s",device,info ? "" : "   [I] Info");
+    char title[120],tools[48]="";
+    if (!race) {
+        if (editing) SDL_strlcpy(tools,"   RAM search (paused)",sizeof tools);
+        else if (frozen) SDL_snprintf(tools,sizeof tools,"   [C] Cheats (%u frozen)",frozen);
+        else SDL_strlcpy(tools,"   [C] Cheats",sizeof tools);
+    }
+    SDL_snprintf(title,sizeof title,"Bloodnes%s%s%s",device,(editing || info) ? "" : "   [I] Info",tools);
     SDL_SetWindowTitle(window,title);
 }
 
-static int view_width(void) { return 256+(info ? PANEL : 0); }
+static int view_width(void) { return 256+(editing ? EDIT_WIDTH : info ? PANEL : 0); }
 static int view_height(void) { return race ? 268 : 240; }
 
-static void toggle_info(void) {
-    int old=view_width();
-    info=!info;
+static void resize_view(int old) {
+    static SDL_Rect before_editor;
+    static int editor_width;
     memset(&meter,0,sizeof meter);
     // Keep the raster at its current scale in a normal window. Fullscreen
     // and maximized windows use the available space and letterbox instead.
     if (!(SDL_GetWindowFlags(window)&(SDL_WINDOW_FULLSCREEN|SDL_WINDOW_MAXIMIZED))) {
-        int w,h;
+        int w,h,x,y;
         SDL_GetWindowSize(window,&w,&h);
+        SDL_GetWindowPosition(window,&x,&y);
         int width=(w*view_width()+old/2)/old;
         SDL_Rect bounds;
-        if (info && SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(window),&bounds)) {
-            int x,y;
-            SDL_GetWindowPosition(window,&x,&y);
+        if (editing) before_editor=(SDL_Rect){x,y,w,h};
+        // A narrow display may have clipped the expanded window. Restore
+        // the original scale unless the player resized the editor.
+        bool restore=old==256+EDIT_WIDTH && w==editor_width && h==before_editor.h;
+        if (restore) width=before_editor.w;
+        if (width>w && SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(window),&bounds)) {
             width=SDL_min(width,bounds.w);
             if (x+width>bounds.x+bounds.w)
                 SDL_SetWindowPosition(window,bounds.x+bounds.w-width,y);
         }
+        if (editing) editor_width=width;
         SDL_SetWindowSize(window,width,h);
+        if (restore) SDL_SetWindowPosition(window,before_editor.x,before_editor.y);
     }
     SDL_SetRenderLogicalPresentation(renderer,view_width(),view_height(),SDL_LOGICAL_PRESENTATION_LETTERBOX);
     update_title();
@@ -100,29 +113,39 @@ error:
     return 0;
 }
 
+static void gamepad_event(SDL_Event ev) {
+    if (ev.type==SDL_EVENT_GAMEPAD_ADDED) {
+        for (int i=0;i<2;i++) if (!pad[i]) {
+            pad[i]=SDL_OpenGamepad(ev.gdevice.which);
+            break;
+        }
+    }
+    if (ev.type==SDL_EVENT_GAMEPAD_REMOVED) {
+        for (int i=0;i<2;i++) if (pad[i] && SDL_GetGamepadID(pad[i])==ev.gdevice.which) {
+            SDL_CloseGamepad(pad[i]);
+            pad[i]=NULL;
+        }
+    }
+}
+
 uint32_t bn_poll(void) {
     uint32_t keys=0;
     SDL_Event ev;
     while (SDL_PollEvent(&ev)) {
         if (ev.type==SDL_EVENT_QUIT) return 1u<<31;
-        if (ev.type==SDL_EVENT_GAMEPAD_ADDED) {
-            for (int i=0;i<2;i++) if (!pad[i]) {
-                pad[i]=SDL_OpenGamepad(ev.gdevice.which);
-                break;
-            }
-        }
-        if (ev.type==SDL_EVENT_GAMEPAD_REMOVED) {
-            for (int i=0;i<2;i++) if (pad[i] && SDL_GetGamepadID(pad[i])==ev.gdevice.which) {
-                SDL_CloseGamepad(pad[i]);
-                pad[i]=NULL;
-            }
-        }
+        gamepad_event(ev);
         if (ev.type!=SDL_EVENT_KEY_DOWN || ev.key.repeat) continue;
-        if (ev.key.scancode==SDL_SCANCODE_I) { toggle_info(); continue; }
+        if (ev.key.scancode==SDL_SCANCODE_I) {
+            int old=view_width();
+            info=!info;
+            resize_view(old);
+            continue;
+        }
         if (race && ev.key.scancode!=SDL_SCANCODE_ESCAPE && ev.key.scancode!=SDL_SCANCODE_M &&
             ev.key.scancode!=SDL_SCANCODE_F11) continue;
         switch (ev.key.scancode) {
         case SDL_SCANCODE_ESCAPE: return 1u<<31;
+        case SDL_SCANCODE_C: return 1u<<22;
         case SDL_SCANCODE_SPACE: keys |= 1u<<16; break;
         case SDL_SCANCODE_PERIOD: keys |= 1u<<17; break;
         case SDL_SCANCODE_F5: keys |= 1u<<18; break;
@@ -283,6 +306,8 @@ static void label(int x,int y,unsigned color,const char *text) {
     SDL_RenderDebugText(renderer,256+x,y,text);
 }
 
+#include "cheats.h"
+
 static void draw_info(int mode,uint32_t period,uint32_t pads,uint64_t frame,uint32_t history) {
     const unsigned bg=0x151721, dim=0x9da9c2, white=0xf5f4ed, line=0x323849;
     const unsigned mint=0x56e6bf, gold=0xffce65, blue=0x82baff, red=0xff6275;
@@ -343,7 +368,10 @@ static void draw_info(int mode,uint32_t period,uint32_t pads,uint64_t frame,uint
         }
     }
     block(8,view_height()-22,104,1,line);
-    label(8,view_height()-15,dim,"[I] Hide info");
+    if (frozen) {
+        SDL_snprintf(text,sizeof text,"[C] %u locks",frozen);
+        label(8,view_height()-15,gold,text);
+    } else label(8,view_height()-15,dim,"[I] Hide info");
     ink(0);
 }
 

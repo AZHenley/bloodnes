@@ -3,6 +3,7 @@ namespace bloodnes
 extern service Desktop {
     fn open(race: i32, pal: i32, mapper: u32) -> i32 = "bn_open"
     fn poll() -> u32 = "bn_poll"
+    fn editor(ram: [u8], baseline: [u8], matches: [u16], locks: [u16]) -> u32 = "bn_editor"
     fn measure(@ptr pix: [u8], tint: [u8], @ptr rgb: [u32], hash: u32) -> u32 = "bn_measure"
     fn show(@ptr pix: [u8], tint: [u8], @ptr rgb: [u32], sound: [i16], mode: i32, period: u32, pads: u32, frame_no: u64, history_size: u32) = "bn_show"
     fn accessory() -> u32 = "bn_accessory"
@@ -70,6 +71,19 @@ fn desktop_keys(keys: u32, race: bool) -> u32 {
     if race { keys & 0x8000ffff } else { keys }
 }
 
+fn edit_memory(mut search: Cheats, mut ram: Vec<u8>) -> bool needs { Desktop } {
+    if search.baseline.len()==0 { cheat_action(mut search,mut ram,NEW_SCAN,0,0) }
+    Desktop.flush()
+    while true {
+        // SDL borrows read-only views for one command. Only Blood writes RAM.
+        let command=Desktop.editor(ram,search.baseline,search.matches,search.locks)
+        if command==0 { return true }
+        if command>>31!=0 { return false }
+        cheat_action(mut search,mut ram,command & 255,(command>>16).to_u64(),((command>>8)&255).to_u8())
+    }
+    true
+}
+
 fn play(move c: Console, path: str, limit: u64, race: bool) needs { Desktop, std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError } {
     let sav="${path}.sav"
     let persist=c.bus.board.battery && limit==0
@@ -82,6 +96,7 @@ fn play(move c: Console, path: str, limit: u64, race: bool) needs { Desktop, std
     defer Desktop.close()
     let checkpoint="${path}.state"
     let past=history(if race { 0 } else { 600 })
+    let search=cheats()
     let pacer=FramePacer {}
     let paused=false
     let shown:u64=0
@@ -89,6 +104,10 @@ fn play(move c: Console, path: str, limit: u64, race: bool) needs { Desktop, std
     while limit==0 || shown<limit {
         let keys=desktop_keys(Desktop.poll(),race)
         if keys>>31 != 0 { break }
+        if !race && keys & 4194304 != 0 {
+            if !edit_memory(mut search,mut c.bus.memory) { break }
+            continue
+        }
         if keys & 65536 != 0 { paused = !paused }
         if limit==0 && keys & 262144 != 0 {
             if save_file(c,checkpoint) { std.sys.Stdio.eprintln("State saved") }
@@ -111,6 +130,8 @@ fn play(move c: Console, path: str, limit: u64, race: bool) needs { Desktop, std
             frame(mut c)
             c.bus.accessory=0
         }
+        // Restore frozen bytes at frame boundaries, including rewind and F8.
+        if search.locks.len()!=0 { apply_locks(search,mut c.bus.memory) }
         // Match the host's playback modes. A frame step leaves the player paused.
         let mode=if back { 3i32 } else if paused { 2i32 } else if fast { 1i32 } else { 0i32 }
         let period=period_ns(mut pacer,c.bus.board.pal,c.bus.video.odd_skip)

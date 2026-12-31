@@ -1,8 +1,10 @@
 // Test-only wrapper linked in a temporary build. There is no movie input
 // path in the shipping desktop player.
 #define bn_poll poll_desktop
+#define bn_editor editor_desktop
 #include "player.c"
 #undef bn_poll
+#undef bn_editor
 
 static SDL_Joystick *devices[2];
 
@@ -11,6 +13,34 @@ static void press(SDL_Scancode key) {
     event.type=SDL_EVENT_KEY_DOWN;
     event.key.scancode=key;
     if (!SDL_PushEvent(&event)) exit(5);
+}
+
+static int visits;
+
+uint32_t bn_editor(const uint8_t *ram,size_t bytes,const uint8_t *base,size_t n,
+                   const uint16_t *matches,size_t count,const uint16_t *locks,size_t held) {
+    if (race || bytes!=2048 || n!=2048) exit(20);
+    if (!editing) visits++;
+    if (visits==2 && !editing && (ram[1]!=199 || held!=1 || locks[0]!=1)) exit(21);
+    uint32_t cmd=editor_desktop(ram,bytes,base,n,matches,count,locks,held);
+    if (cmd==NEW_SCAN) {
+        // Double-click the second byte, then narrow the search to the edit.
+        SDL_Event click={0};
+        click.type=SDL_EVENT_MOUSE_BUTTON_DOWN;
+        click.button.button=SDL_BUTTON_LEFT;
+        click.button.clicks=2;
+        if (!SDL_RenderCoordinatesToWindow(renderer,276,116,&click.button.x,&click.button.y) ||
+            !SDL_PushEvent(&click)) exit(26);
+        press(SDL_SCANCODE_1); press(SDL_SCANCODE_9); press(SDL_SCANCODE_9);
+        press(SDL_SCANCODE_RETURN);
+        press(SDL_SCANCODE_X);
+        press(SDL_SCANCODE_F);
+        press(SDL_SCANCODE_C);
+    }
+    if (!cmd && visits==1 && (count!=1 || matches[0]!=1 || held!=1 || locks[0]!=1 || ram[1]!=199))
+        exit(22);
+    if (!cmd && visits==2 && (held || count || ram[2047]!=255 || ram[1]!=199)) exit(23);
+    return cmd;
 }
 
 // Run the real display loop. Check the preceding frame before each key.
@@ -48,6 +78,29 @@ static uint32_t check_panel(void) {
         break;
     case 6:
         if (info || view_width()!=256) exit(18);
+        // The diagnostic overwrites $01 from pad one every frame.
+        press(SDL_SCANCODE_C);
+        press(SDL_SCANCODE_N);
+        break;
+    case 7:
+        if (editing || visits!=1 || frozen!=1) exit(24);
+        break;
+    case 8:
+        press(SDL_SCANCODE_C);
+        press(SDL_SCANCODE_L);
+        press(SDL_SCANCODE_G);
+        press(SDL_SCANCODE_7); press(SDL_SCANCODE_F); press(SDL_SCANCODE_F);
+        press(SDL_SCANCODE_RETURN);
+        press(SDL_SCANCODE_E);
+        press(SDL_SCANCODE_2); press(SDL_SCANCODE_5); press(SDL_SCANCODE_6);
+        press(SDL_SCANCODE_RETURN); // Reject 256, stay in entry mode.
+        press(SDL_SCANCODE_X); press(SDL_SCANCODE_F); press(SDL_SCANCODE_F);
+        press(SDL_SCANCODE_RETURN);
+        press(SDL_SCANCODE_S); press(SDL_SCANCODE_0); press(SDL_SCANCODE_RETURN);
+        press(SDL_SCANCODE_ESCAPE);
+        break;
+    case 9:
+        if (editing || frozen || visits!=2 || view_width()!=256) exit(25);
         break;
     }
     return poll_desktop();
@@ -91,7 +144,7 @@ uint32_t bn_poll(void) {
     }
     // Try to pause, step, load, save or select accessories during the race.
     static const SDL_Scancode shortcuts[]={SDL_SCANCODE_SPACE,SDL_SCANCODE_PERIOD,SDL_SCANCODE_F5,
-        SDL_SCANCODE_F8,SDL_SCANCODE_F6,SDL_SCANCODE_F7,SDL_SCANCODE_F9};
+        SDL_SCANCODE_F8,SDL_SCANCODE_F6,SDL_SCANCODE_F7,SDL_SCANCODE_F9,SDL_SCANCODE_C};
     static unsigned frame;
     if (frame==0 || frame==60) press(SDL_SCANCODE_I);
     press(shortcuts[frame++%SDL_arraysize(shortcuts)]);

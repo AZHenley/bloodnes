@@ -1,0 +1,51 @@
+namespace bloodnes
+
+test "RAM search filters only survivors against the last scan" {
+    let ram=zeros(2048)
+    let s=cheats()
+    ram[0]=5; ram[1]=5; ram[2047]=5
+    cheat_action(mut s,mut ram,NEW_SCAN,0,0)
+    assert s.matches.len()==2048
+    cheat_action(mut s,mut ram,EXACT_SCAN,0,5)
+    assert s.matches.len()==3
+    ram[0]=4; ram[1]=6; ram[2]=5
+    cheat_action(mut s,mut ram,CHANGED_SCAN,0,0)
+    assert s.matches.len()==2 && s.matches[0]==0 && s.matches[1]==1
+    ram[0]=5; ram[1]=5
+    cheat_action(mut s,mut ram,HIGHER_SCAN,0,0)
+    assert s.matches.len()==1 && s.matches[0]==0
+    ram[0]=0
+    cheat_action(mut s,mut ram,LOWER_SCAN,0,0)
+    assert s.matches.len()==1
+    cheat_action(mut s,mut ram,SAME_SCAN,0,0)
+    assert s.matches.len()==1
+    cheat_action(mut s,mut ram,EXACT_SCAN,0,255)
+    assert s.matches.len()==0
+    cheat_action(mut s,mut ram,NEW_SCAN,0,0)
+    assert s.matches.len()==2048 && s.baseline[2047]==5
+}
+
+test "session RAM locks support editing and removal independently of scans" {
+    let ram=zeros(2048)
+    let s=cheats()
+    cheat_action(mut s,mut ram,NEW_SCAN,0,0)
+    cheat_action(mut s,mut ram,WRITE_BYTE,2047,255)
+    cheat_action(mut s,mut ram,WRITE_BYTE,2048,255)
+    cheat_action(mut s,mut ram,TOGGLE_LOCK,2048,0)
+    assert ram[2047]==255 && s.locks.len()==0 && s.baseline[2047]==0
+    cheat_action(mut s,mut ram,TOGGLE_LOCK,2047,0)
+    cheat_action(mut s,mut ram,TOGGLE_LOCK,0,0)
+    cheat_action(mut s,mut ram,WRITE_BYTE,0,42)
+    cheat_action(mut s,mut ram,NEW_SCAN,0,0)
+    ram[2047]=1; ram[0]=1
+    apply_locks(s,mut ram)
+    assert ram[2047]==255 && ram[0]==42
+    cheat_action(mut s,mut ram,TOGGLE_LOCK,0,0)
+    ram[2047]=2; ram[0]=2
+    apply_locks(s,mut ram)
+    assert ram[2047]==255 && ram[0]==2
+    cheat_action(mut s,mut ram,CLEAR_LOCKS,0,0)
+    ram[2047]=3
+    apply_locks(s,mut ram)
+    assert ram[2047]==3
+}

@@ -1,0 +1,75 @@
+namespace bloodnes
+
+// A search belongs to the desktop session, outside the serialized console.
+// Only unique internal CPU RAM addresses appear, never mirrors or IO ports.
+struct Cheats {
+    baseline: Vec<u8>
+    matches: Vec<u16>
+    locks: Vec<u16>
+    values: Vec<u8>
+}
+
+fn cheats() -> Cheats {
+    Cheats { baseline:[], matches:[], locks:[], values:[] }
+}
+
+// Commands shared with host/cheats.h. A scan takes a fresh baseline only
+// after all candidates have been compared with the previous one.
+const NEW_SCAN:u32=1
+const EXACT_SCAN:u32=2
+const CHANGED_SCAN:u32=3
+const SAME_SCAN:u32=4
+const HIGHER_SCAN:u32=5
+const LOWER_SCAN:u32=6
+const WRITE_BYTE:u32=7
+const TOGGLE_LOCK:u32=8
+const CLEAR_LOCKS:u32=9
+
+fn cheat_action(mut search: Cheats, mut ram: Vec<u8>, action: u32, address: u64, value: u8) {
+    if action==NEW_SCAN {
+        search.matches.clear()
+        for i in 0u64..ram.len() { search.matches.push(i.to_u16()) }
+        search.baseline=ram.clone()
+        if search.values.len()==0 { search.values=zeros(ram.len()) }
+    } else if action>=EXACT_SCAN && action<=LOWER_SCAN {
+        let kept:Vec<u16>=[]
+        for i in 0u64..search.matches.len() {
+            let a=search.matches[i].to_u64()
+            let old=search.baseline[a]
+            let now=ram[a]
+            if (action==EXACT_SCAN && now==value) ||
+               (action==CHANGED_SCAN && now!=old) ||
+               (action==SAME_SCAN && now==old) ||
+               (action==HIGHER_SCAN && now>old) ||
+               (action==LOWER_SCAN && now<old) {
+                kept.push(a.to_u16())
+            }
+        }
+        search.matches=move kept
+        search.baseline=ram.clone()
+    } else if action==CLEAR_LOCKS {
+        search.locks.clear()
+    } else if address<ram.len() && address<search.values.len() {
+        if action==WRITE_BYTE {
+            ram[address]=value
+            search.values[address]=value
+        } else if action==TOGGLE_LOCK {
+            let kept:Vec<u16>=[]
+            for i in 0u64..search.locks.len() {
+                if search.locks[i].to_u64()!=address { kept.push(search.locks[i]) }
+            }
+            if kept.len()==search.locks.len() {
+                kept.push(address.to_u16())
+                search.values[address]=ram[address]
+            }
+            search.locks=move kept
+        }
+    }
+}
+
+fn apply_locks(search: Cheats, mut ram: Vec<u8>) {
+    for i in 0u64..search.locks.len() {
+        let a=search.locks[i].to_u64()
+        ram[a]=search.values[a]
+    }
+}
