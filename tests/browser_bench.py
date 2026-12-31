@@ -19,6 +19,7 @@ from playwright.sync_api import sync_playwright
 from compatibility import read_cart
 from gameplay import SCRIPTS, controls
 from compare import ROOT
+import speed_suite
 
 BENCH = """async ({game,pads})=>{
   const {Bloodnes}=await import('./core.mjs');
@@ -65,11 +66,17 @@ BENCH = """async ({game,pads})=>{
   }
   const results=[[],[]];
   for(let n=0;n<6;n++)for(const i of [n%2,1-n%2]) results[i].push(trial(i===0));
+  // Outside the timing window, verify each core reacted to its pad inputs.
+  keys.fill(0);
+  for(const i of [0,1]) {
+    if(trial(i===0).crc===results[i][0].crc) throw Error('No observable input effect');
+  }
   return results;
 }"""
 
 
 def benchmark(args):
+    paths = speed_suite.resolve(args.suite) if args.suite else args.games
     with TemporaryDirectory() as tmp, sync_playwright() as pw:
         root=Path(tmp)
         for f in ('bloodnes.wasm','core.mjs'):
@@ -82,7 +89,9 @@ def benchmark(args):
             browser=pw.chromium.launch(channel='chrome')
             result=dict(chrome=browser.version,jsnes=json.loads((args.jsnes/'package.json').read_text())['version'],
                         bloodnes=[],javascript=[])
-            for i,path in enumerate(args.games):
+            if args.suite:
+                result['games']=[r['game'] for r in speed_suite.games()]
+            for i,path in enumerate(paths):
                 page=browser.new_page()
                 page.goto(f'http://127.0.0.1:{server.server_port}/')
                 rows=page.evaluate(BENCH,dict(game=b64encode(read_cart(path)).decode(),
@@ -104,6 +113,10 @@ def benchmark(args):
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('jsnes',type=Path)
-    p.add_argument('games',nargs=4,type=Path)
+    p.add_argument('games',nargs='*',type=Path)
+    p.add_argument('--suite',type=Path,help='resolve the 50 pinned games in this folder')
     p.add_argument('--output',required=True,type=Path)
-    benchmark(p.parse_args())
+    args=p.parse_args()
+    if (args.suite and args.games) or (not args.suite and len(args.games)!=4):
+        p.error('provide four games or --suite FOLDER')
+    benchmark(args)
