@@ -64,6 +64,13 @@ Press **C** to [search RAM, edit values and freeze cheats](docs/playing.md#memor
 
 [All controls and saves](docs/playing.md#controls) · [Supported hardware](docs/hardware.md) · [Headless commands](docs/playing.md#headless-commands)
 
+### Play in a browser
+
+The [WebAssembly player](docs/web.md) runs the same Blood core locally with
+keyboard, gamepad, sound and save states. Run `./dev web` and serve `bin/web/`.
+In our [Chrome benchmark](docs/web.md#speed), Bloodnes averaged **3,051 FPS**
+versus **2,591 FPS** for JSNES across four games.
+
 ## Try three moves from one frame
 
 After building, run the [Python demo](examples/branches.py). It creates its own test cartridge that copies controller buttons into RAM.

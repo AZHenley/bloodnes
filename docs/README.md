@@ -6,6 +6,7 @@ Run the commands in these guides from the repository root.
 
 ## Play and record
 
+- [WebAssembly and browser player](web.md) covers running locally, controlling a game from JavaScript and [Chrome benchmarks](web.md#speed).
 - [Player guide](playing.md) covers the [game library](playing.md#game-library), controls, saves, accessories and headless replay.
 - [Recordings](playing.md#recordings) explains how to replay both controllers and export MP4 video with audio.
 - [Hardware support](hardware.md) lists cartridge mappers, NTSC and PAL timing, and power-on options.

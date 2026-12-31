@@ -1,0 +1,163 @@
+# Bloodnes in a browser
+
+[Build and play](../README.md#build-and-play) · [Agent API](agents.md) · [Test methods](testing.md)
+
+The browser player uses the same Blood CPU, cartridge, graphics, sound and
+agent code as the desktop version. A [small Blood entry point](../web/main.blood)
+exports the core to WebAssembly. JavaScript handles files, controls, Canvas
+and Web Audio. The player reads local cartridges in memory. It has no upload
+endpoint and needs no ROMs on the server.
+
+## Build and run
+
+Use Blood 0.0.25 and a compiler with a wasm32 target plus wasm-ld.
+On macOS you can install the [Blood toolchain prerequisites](https://github.com/anomalyco/blood/blob/v0.0.25/docs/targets.md)
+with `brew install llvm lld`. The build tested here used Zig 0.15.2 as
+the Clang and linker driver. To use that setup from the repository root,
+run `uv pip install --target .cache/web/compiler ziglang==0.15.2`.
+You can also set `BLOOD_ZIG` to an absolute path to the Zig executable.
+
+```sh
+./dev web
+python3 -m http.server 4179 --bind 127.0.0.1 --directory bin/web
+```
+
+Open [the local player](http://127.0.0.1:4179/) in a recent browser.
+Use localhost or HTTPS for the browser storage key. The entire static
+site is in `bin/web/`. Serve only this directory. The browser build does
+not require SDL, Swift or a running native emulator.
+
+Drop a .nes or single-game .zip file up to 8 MiB onto the player.
+Use Arrow keys, X, Z, Enter and Shift, or a standard gamepad. Space
+pauses and period advances one frame while paused. Select **Save state**
+to store one checkpoint for the exact file in this browser. **Load state**
+returns to that frame and pauses. Clearing site data removes checkpoints.
+A repacked ZIP uses a different storage key. Save manually before leaving
+the page. The browser player does not write battery saves to disk or sync
+the Mac library.
+
+## Control a game from JavaScript
+
+The ES module also works without the player UI. Given a local File named
+`file`, try three moves from one frame and run the first choice.
+
+```js
+import {Bloodnes} from './core.mjs';
+
+const module = await WebAssembly.compileStreaming(fetch('./bloodnes.wasm'));
+const nes = new Bloodnes(module, new Uint8Array(await file.arrayBuffer()));
+const paths = [[[30, 128, 0]], [[30, 129, 0]], [[30, 0, 0]]];
+const watch = [0, 1, 2];
+const choices = nes.request({op: 'predict', paths, watch});
+const actual = nes.request({op: 'run', moves: paths[0], watch});
+console.log(choices[0].watched, actual.watched);
+nes.close();
+```
+
+Each move is `[frames, player1, player2]`. The [agent guide](agents.md)
+covers button masks, RAM watches, breakpoints, prediction and checkpoints.
+The browser API is synchronous. Use a worker for long searches. Check the
+response for an `error` property. The response buffer is 1 MiB.
+
+For real-time use, `nes.frame(p1 | (p2 << 8))` returns the number of
+samples in `nes.pcm`, a signed 16-bit mono buffer at 48 kHz. Read
+`nes.pixels` for the 256×240 RGBA frame. Copy these views if retaining
+them across calls. `nes.ram().slice()` copies the 2 KiB internal RAM.
+Each instance has its own memory and console. See the [player](../web/player.mjs)
+and [Chrome test](../tests/wasm_browser.py) for working examples.
+
+## Verification
+
+The initial Apple M5 Max run used Chrome 159 and Node 24.24.0. The same
+Wasm module ran in both. The library and diagnostic sweeps ran in Node.
+Chrome exercised the actual player controls and replayed the two Mario
+movies through the browser module with video and audio generation.
+
+| Check | Result |
+| --- | --- |
+| [Super Mario Bros. recordings](top-ten.md) in Chrome | Warpless rescue in 67,566 frames across 32 stages and warp rescue in 18,317 frames. Both matched the full eight-byte-per-frame RAM trace and final reference checksums. |
+| [Reviewed endings](../tests/endings.json) | 33/33 matched, including the maximum-score Mario rescue |
+| [Native comparison](../tests/wasm_library.py) | 1,305 matching 360-frame runs and nine shared rejections across 1,314 local files |
+| Game library startup | 735/735 reached 3,602 frames |
+| Checkpoint migration and replay | 735/735 games across 23 mapper IDs, plus 42 generated board fixtures |
+| [Licensed cartridge configurations](compatibility.md) | 649 NTSC and 22 PAL cases replayed. 456 catalog cases were unavailable. |
+| Regional gameplay | 25/25 PAL and 4/4 NTSC action checks |
+| AccuracyCoin | 147/147, plus 143/143 standalone tests |
+| Cartridge memory and Konami chips | 35/35 Holy Mapperel and 9/9 VRC tests |
+| CPU and diagnostics | 8,991 matching nestest boundaries, 162 extended passes and four DMC probes |
+
+The 360-frame comparison checks the PC, cycle count, RAM and picture
+checksums, PNG output, test status and halt flag. Both builds rejected
+three VRC7 audio probes and six MMC5 RAM-size probes. Three MMC3 revision
+tests require the same explicit board selection as the native runner.
+The split and combined diagnostic counts overlap. A short run, or agreement
+with native Bloodnes, does not establish full-game or physical-console accuracy.
+
+## Speed
+
+On this M5 Max, Bloodnes delivered **17.7% more frames per second** than
+JSNES 3.1.0 in a warmed-up headless Chrome 159 run.
+
+| Game | Bloodnes Wasm FPS | JSNES FPS |
+| --- | ---: | ---: |
+| The Legend of Zelda | 3,406 | 2,361 |
+| Mega Man | 3,418 | 3,017 |
+| Super Mario Bros. 3 | 2,969 | 2,749 |
+| Mega Man III | 2,505 | 2,303 |
+| **Geometric mean** | **3,051** | **2,591** |
+
+The [Chrome benchmark](../tests/browser_bench.py) uses a new page per game,
+two untimed runs and four timed runs of 1,500 frames per core. It alternates
+order, takes the median for each game and starts each run from a new instance.
+Both cores generate 256×240 video and 48 kHz sound from the same controller
+bytes. Timings exclude module compilation, disk access, Canvas painting and
+speaker playback. The players can reach different game states and use different
+audio channels. These are throughput measurements on a single machine.
+[Raw Chrome results](browser-rates.json) include the frame sample checksums
+and sample counts in table order. Pixel formats differ across cores.
+
+A separate [12-game run](wasm.csv) used the
+[performance suite](performance.md) with six alternating trials and included
+process startup. Native Bloodnes averaged **4,223 FPS** and Wasm in Node
+averaged **2,474 FPS** by geometric mean of game medians. Every game matched
+on the sampled RGB hash, sample count and a separate rolling hash of all PCM
+samples. The browser and command-line runs use different timing methods.
+
+## Reproduce the runs
+
+Build both targets, install Node and Chrome, and use the local diagnostics
+and controller recordings described in the [testing guide](testing.md).
+Use absolute paths for `GAMES` (game folder) and `BLOODNES_ROMS`
+(parent directory containing the diagnostic sets). Staged test runners
+use a temporary directory and leave the native executable alone.
+
+```sh
+./dev build
+./dev web
+uv run tests/wasm_browser.py "$GAMES"
+python3 tests/wasm_library.py "$BLOODNES_ROMS"
+python3 tests/cartridges.py "$GAMES" --frames 1800 --start --require-all --exe tests/wasm.mjs
+python3 tests/states.py "$GAMES" --reference tests/wasm.mjs
+python3 tests/wasm_suite.py compatibility.py "$GAMES" --output "$PWD/.cache/web-cases.json"
+python3 tests/wasm_suite.py protocol.py
+python3 tests/wasm_suite.py diagnostics.py --extended
+python3 tests/wasm_suite.py library.py --retry-frames 3600
+python3 tests/wasm_suite.py mapperel.py
+python3 tests/wasm_suite.py vrc.py
+python3 tests/wasm_suite.py pal_play.py "$GAMES"
+python3 tests/wasm_suite.py pal_play.py "$GAMES" --region ntsc
+python3 tests/wasm_suite.py endings.py "$GAMES"
+```
+
+To repeat the speed checks, use the [JSNES setup](jsnes.md#reproduce-the-comparison)
+and [game variables](testing.md#readme-comparison). The last eight game
+variables follow the order in [the 12-game results](wasm.csv).
+
+```sh
+uv run tests/browser_bench.py "$JSNES" "$ZELDA" "$MEGAMAN" "$SMB3" "$MEGAMAN3" --output .cache/browser-rates.json
+set -- "$ZELDA" "$MEGAMAN" --pair "$SMB3" "$MEGAMAN3" --pair "$SMB" "$CONTRA" \
+  --pair "$CASTLEVANIA" "$METROID" --pair "$BATTLETOADS" "$KIRBY" --pair "$GAIDEN" "$GRADIUS" \
+  --frames 1500 --native-video --reference tests/wasm.mjs
+python3 tests/compare.py "$@" --check-pcm --trials 1
+python3 tests/compare.py "$@" --trials 6 --output .cache/wasm-rates.json
+```
