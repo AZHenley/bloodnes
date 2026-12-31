@@ -12,12 +12,16 @@ lives in a small C shim. The CPU, PPU, APU and cartridge hardware run in Blood.
 The [licensed-cartridge benchmark](docs/compatibility.md) covered 647 of
 1,127 catalog configurations. All 647 completed the extended replay and had
 video comparisons with two independent emulators. The [ending tests](RESUME.md#reviewed-game-endings)
-reproduced 29 reviewed routes across 21 games. Full gameplay and hardware
+reproduced 30 reviewed routes across 21 games. Full gameplay and hardware
 timing remain unverified across the catalog.
 
 See [seeded fuzzing](docs/fuzzing.md) for timing and rewind tests and
 [regional gameplay checks](docs/pal-play.md) for 25 PAL and four NTSC outcomes.
 The catalog runner can also audit Japanese Famicom cartridges separately.
+
+The [Super Mario Bros. speedrun tests](docs/speedrunning.md) check one-frame
+changes at the flagpole and the 8-4 wall jump, two tool-assisted routes
+and a controller recording from a console replay archive.
 
 ## Accuracy checks
 

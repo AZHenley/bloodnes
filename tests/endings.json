@@ -410,5 +410,20 @@
       "video": 4093139010,
       "ram": 3062206709
     }
+  },
+  {
+    "game": "Super Mario Bros.",
+    "movie": "Super_Mario_Bros_Maximum_Score.r08",
+    "cart_sha256": "fcb6a0ef3a20c19b356005fbb21dc8009563b1cb5a9aaebc8e9386b4a8c5912e",
+    "input_sha256": "4cc5f483f5e15e9574a646449e88d7cf830fe30912e968de48d6803628210107",
+    "tail": 0,
+    "expected": {
+      "frames": 68498,
+      "polls": 68465,
+      "last_cycle": 2039873740,
+      "input_frame": 68498,
+      "video": 3375686098,
+      "ram": 1720004150
+    }
   }
 ]

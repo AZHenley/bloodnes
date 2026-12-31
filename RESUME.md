@@ -368,11 +368,15 @@ states. These runs check execution and repeatability, not completion.
 
 ## Reviewed game endings
 
-Run `python3 tests/endings.py "$GAMES" --fetch` after building. All 29
-recordings across 21 games reproduced reviewed end scenes over 1,613,818
+Run `python3 tests/endings.py "$GAMES" --fetch` after building. All 30
+recordings across 21 games reproduced reviewed end scenes over 1,682,316
 frames. These are selected regression cases. The expected checksums
 come from Bloodnes after visual inspection. They establish repeatability,
 without certifying every frame or alternative path.
+
+The [Mario timing suite](docs/speedrunning.md) adds a maximum score
+controller recording. On the last latch, frame 68,498, the rescue
+screen shows 92 coins and a wrapped score of 000000.
 
 The first eleven latch-based controller streams come from the
 [front-loader replay archive](https://github.com/alyosha-tas/NES_replay_files/tree/841749f770847cbcb5d3af38c3bb72cec46f2b48).
