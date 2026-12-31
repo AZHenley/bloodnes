@@ -182,6 +182,7 @@ def main():
     timing='pal' if args.pal else 'ntsc'
     os.environ['BLOODNES_REGION']=timing
     build=sha256(args.exe.read_bytes()).hexdigest()
+    host=sha256(Path(__file__).with_name('core_host.c').read_bytes()).hexdigest()
     cores=[sha256(core.read_bytes()).hexdigest() for core in args.core]
     records=[json.loads(line) for line in args.movies.read_text().splitlines()]
     chips={}
@@ -239,7 +240,7 @@ def main():
                 row['power_pad']=True
             actions=[s['moves'] for s in record['steps']]
             movie=sha256(json.dumps(actions,separators=(',',':')).encode()).hexdigest()
-            return dict(sha256=key,region=timing,build=build,cores=cores,window=args.window,movie=movie,**row)
+            return dict(sha256=key,region=timing,build=build,host=host,cores=cores,window=args.window,movie=movie,**row)
         counts=Counter()
         with args.output.open('x') as out,ThreadPoolExecutor(args.jobs) as pool:
             for row in pool.map(check,records):

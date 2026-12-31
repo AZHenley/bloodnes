@@ -31,6 +31,9 @@ static const char *video_setting(const char *key) {
         if (!strcmp(key,"nestopia_favored_system")) return "pal";
         if (!strcmp(key,"nestopia_force_system")) return "pal";
     }
+    // The cursor is a frontend overlay, never part of the PPU output.
+    if (!strcmp(key,"fceumm_show_crosshair") || !strcmp(key,"nestopia_show_crosshair"))
+        return "disabled";
     if (!strcmp(key,"nestopia_blargg_ntsc_filter") || !strcmp(key,"fceumm_ntsc_filter"))
         return "disabled";
     if (!strcmp(key,"mesen_ntsc_filter")) return "Disabled";
