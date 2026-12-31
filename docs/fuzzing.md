@@ -1,0 +1,80 @@
+# Reproducible emulator fuzzing
+
+## Instruction and frame timing
+
+`tests/timing_fuzz.py` builds a temporary copy of Bloodnes and generates
+small original 6502 programs. The programs vary rendering, interrupts,
+object and sample transfers, register reads, wait loops and expansion sound.
+The test runs each program with both normal frame execution and a reference
+path that steps instructions and clocks the hardware individually. It checks
+the complete serialized machine state, audio samples and intermediate
+boundaries. It also restores the first frame into a freshly initialized
+machine to expose derived state that was never serialized.
+
+```sh
+python3 tests/timing_fuzz.py --cases 10000 --frames 5 --jobs 6
+python3 tests/timing_fuzz.py --seed 100000 --cases 1000 --frames 65 --jobs 5
+python3 tests/timing_fuzz.py --seed 50000 --cases 2048 --frames 6 --jobs 3 --pal
+python3 tests/timing_fuzz.py --seed 200000 --cases 1024 --frames 8 --jobs 3
+python3 tests/timing_fuzz.py --seed 201024 --cases 1024 --frames 8 --jobs 3 --pal
+```
+
+The first three campaigns compared 127,288 frames from 13,048 programs
+across 13 mapper IDs. The final two campaigns added 16,384 frame checks
+on the release sources, for 143,672 comparisons across 15,096 programs.
+All passed. An isolated negative control changed a pulse divider.
+Seed zero detected a state and PCM difference on the first frame. Both
+execution paths share device logic and instruction semantics, so they can
+agree on a hardware error. Repeat a failing seed with `--cases 1`, retaining
+the original frame count and region.
+
+## Gameplay, snapshots and rewind
+
+`tests/play_fuzz.py` uses local games selected by a [catalog report](compatibility.md).
+Each archive, region and mapper gets its own random sequence. Shuffling
+the library or changing thread counts preserves that sequence. The test
+starts and stops within frames, hot-swaps controllers, previews PCM, and
+checks predictions with different preceding branches. It compares runs
+with different input batching and verifies byte-for-byte state after a
+rewind through a circular history buffer and after importing a mid-frame
+snapshot. The frame count reports the original path once.
+
+```sh
+python3 tests/play_fuzz.py "$GAMES" --cases "$D/base.json" --seed 65536 \
+  --rounds 32 --dpad --output "$D/dpad.jsonl"
+python3 tests/play_fuzz_test.py
+```
+
+The December 31 physical D-pad run passed 20,512 trials over 641
+cartridge configurations. The test can still switch between devices on
+successive frames. It measures emulator consistency. It does not try to complete a game.
+
+Omit `--dpad` to exercise every button mask, including simultaneous opposite
+directions. Keep the returned case key, base seed, executable, Python
+version and CPU options. A failed command exits nonzero and leaves a JSONL
+record. Use the following to reduce a raw-input halt. The reducer deletes
+chunks of commands, then individual actions and button bits. It verifies
+the remaining sequence from power-on. It can find a different halt and
+does not guarantee the shortest possible input.
+
+```sh
+python3 tests/play_fuzz.py "$GAMES" --cases "$D/base.json" --seed 65536 \
+  --rounds 32 --case "$CASE" --reduce --output "$D/repro.jsonl"
+```
+
+## Championship Pool
+
+Seed 65536 reproduced a CPU halt in the US game when raw inputs were
+allowed. This shorter reproducer requires no reset, save state or accessory.
+It holds Left and Right on one controller, then the other.
+
+```json
+{"op":"run","moves":[[8,0,0],[8,192,0],[1,0,192],[183,0,0]]}
+```
+
+Bloodnes halted on frame 19. With opposing directions explicitly enabled,
+Mesen 2 and FCEUmm also stopped changing sampled CPU RAM from frame 70
+through 200. We did not observe their CPU halt flags. Replacing the two
+192 masks with 64 let Bloodnes reach frame 200 and both references kept
+updating RAM. Desktop input now cancels each opposed axis independently.
+The low-level interface preserves all 256 values for debugging and replay.

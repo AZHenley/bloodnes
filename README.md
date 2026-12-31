@@ -9,11 +9,15 @@ lives in a small C shim. The CPU, PPU, APU and cartridge hardware run in Blood.
 
 ## Game compatibility
 
-The [licensed-cartridge benchmark](docs/compatibility.md) covered 638 of
-1,127 catalog configurations. All 638 completed the extended replay and had
+The [licensed-cartridge benchmark](docs/compatibility.md) covered 641 of
+1,127 catalog configurations. All 641 completed the extended replay and had
 video comparisons with two independent emulators. The [ending tests](RESUME.md#reviewed-game-endings)
 reproduced 29 reviewed routes across 21 games. Full gameplay and hardware
 timing remain unverified across the catalog.
+
+See [seeded fuzzing](docs/fuzzing.md) for timing and rewind tests and
+[PAL gameplay checks](docs/pal-play.md) for 20 reviewed gameplay outcomes.
+The catalog runner can also audit Japanese Famicom cartridges separately.
 
 ## Accuracy checks
 
@@ -112,6 +116,9 @@ to return to the ordinary release.
 | Move | Arrow keys | W A S D |
 | A and B | X and Z | H and G |
 | Select and Start | Right Shift and Return | Q and E |
+
+Desktop controls cancel opposite directions on the same axis. Recorded and
+agent inputs preserve every button combination.
 
 Two SDL gamepads can also be used. Space pauses, period advances one
 frame, Tab fast-forwards, M mutes, F11 toggles fullscreen, F5/F8 save
@@ -244,6 +251,9 @@ region. Snapshots require the same region on restore.
 PAL mode uses [312 lines and 16 PPU dots per five CPU cycles](https://www.nesdev.org/wiki/Cycle_reference_chart),
 50 Hz pacing, PAL emphasis bits, audio periods and frame interrupts. The
 library runner scores ten PAL APU programs from their displayed verdicts.
+The desktop and Zapper use the [2C07 black border](https://www.nesdev.org/wiki/PPU_rendering#PAL).
+Use `nes.image(display=True)` or the `display` operation for that picture.
+The default `image` and frame hashes retain the raw 256×240 picture.
 PAL video, OAM refresh, DMA edge cases and startup alignment still need
 comparison with physical consoles. Dendy timing is unsupported.
 

@@ -4,9 +4,41 @@ See the latest validation scope below. Continue on main with small,
 tested commits. Keep cartridge images, private paths, saves and captures
 out of Git. Build the hardware independently from references and tests.
 
-## Licensed NES coverage on December 31, 2026
+## Fuzzing and regional coverage on December 31, 2026
 
-The [current report](docs/compatibility.md) covers 638 of 1,127 cases.
+The latest optimized binary was built from the production sources in
+b3af38a. Use [the catalog report](docs/compatibility.md) and
+[fuzzing instructions](docs/fuzzing.md). Local outputs are under
+`.cache/fuzz/release/`. Use `native/results.json` with `--compare --soak`,
+`native/coverage.csv` for the per-case scores and `native/followup.json` for
+independent checks on flagged or static games. The baseline inputs are
+`new-short.jsonl` and `new-long.jsonl`. Both replayed exactly. The two
+short recordings that changed after the Japanese wiring corrections were
+Tag Team Pro-Wrestling and Terra Cresta. Mesen 2 matched both changed frames.
+
+Of 1,127 licensed NES cases, 641 completed extended replay and comparison.
+The missing 486 cases cover 484 distinct payloads. Use `missing.csv` for
+the list of 58 untested US labels, followed by other revisions and markets.
+`boards.json` maps the synthetic checks to the missing releases. Japan has
+a separate `japan.json` and `japan.csv` with 26 tested Famicom configurations,
+19 sharing a payload with NES. All 20 PAL gameplay checks passed. See
+`pal-play.log`, `pal-review/` and [the input goals](docs/pal-play.md).
+
+The raw-input Championship Pool halt reproduces with seed 65536.
+`.cache/fuzz/repro.jsonl` includes the reduced commands. Use `--dpad` for
+desktop-style controls. The first 32-round D-pad campaign passed 641
+cases. Its log is `.cache/fuzz/dpad.log`. The final build passed a fresh
+four-round run, both timing fuzz runs in `fresh.log`, 144 native tests,
+all 706 save-state migrations and 29 reviewed endpoints.
+
+The remaining gaps include the absent game revisions, hardware traces
+for input and startup alignment, the special boards discussed in the
+report and untested gameplay beyond the reviewed paths. Do not count
+shared chips or diagnostic cartridges as games.
+
+## Earlier licensed NES coverage on December 31, 2026
+
+The previous run covered 638 of 1,127 cases.
 Use `.cache/hill/native/results.json` with `--compare --soak` and all six
 reference files listed in the report. Filter `.cache/hill/native/coverage.csv` for missing cases. The current input sets are
 `.cache/hill/new-short.jsonl` and `.cache/hill/new-long.jsonl`.
