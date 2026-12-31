@@ -6,7 +6,8 @@ Run the commands in these guides from the repository root.
 
 ## Play and record
 
-- [Player guide](playing.md) covers controls, gamepads, saves, accessories and headless replay.
+- [Player guide](playing.md) covers the [game library](playing.md#game-library), controls, saves, accessories and headless replay.
+- [Recordings](playing.md#recordings) explains how to replay both controllers and export MP4 video with audio.
 - [Hardware support](hardware.md) lists cartridge mappers, NTSC and PAL timing, and power-on options.
 - [Speedrunning](speedrunning.md) explains race mode, input recording and one-frame timing tests in Super Mario Bros.
 

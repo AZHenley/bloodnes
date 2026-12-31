@@ -13,25 +13,25 @@ changes. Keep other emulators as independent comparisons.
 | CPU, bus and timing | [cpu.blood](src/cpu.blood), [bus.blood](src/bus.blood), [wait.blood](src/wait.blood) |
 | Graphics and sound | [video.blood](src/video.blood), [display.blood](src/display.blood), [audio.blood](src/audio.blood) |
 | Cartridges | [board.blood](src/board.blood) and individual mapper files in [src](src/) |
-| Desktop | [desktop.blood](src/desktop.blood) and [SDL3 host](host/desktop.c) |
+| Desktop | [desktop.blood](src/desktop.blood), [SDL3 host](host/desktop.c), [Mac library](host/mac/) and [video exporter](tools/video.py) |
 | Agent control | [control.blood](src/control.blood), [Python client](tools/agent.py), [MCP server](tools/mcp_server.py) |
 | Verification | Native tests in [src](src/) and external runners in [tests](tests/) |
 
 ## Desktop backlog
 
-Ship these in small, independently testable increments. Keep the existing
-command-line player and headless workflows available.
+The [Mac library](docs/playing.md#game-library) launches the same Blood player
+as the CLI. The first versions below have [desktop tests](docs/testing.md#desktop-features).
 
-| Feature | First usable version | Follow-up |
+| Feature | Available now | Follow-up |
 | --- | --- | --- |
-| Game library | Browse a local folder, search by title and launch NES or ZIP files | Favorites, recent games, artwork and playtime |
-| Save state manager | Choose a slot, inspect it and save or load without losing the existing F5 checkpoint | Thumbnail gallery, timestamps and undo overwrite |
-| Controller configuration | Remap both players and remember bindings | Profiles and turbo buttons |
-| Video settings | Select scaling and filtering in the player | Palettes, overscan and CRT effects |
+| Game library | Browse one folder, search, star favorites, see recent games and launch NES or ZIP files | Multiple folders, artwork and playtime |
+| Save state manager | Ten slots per game, previews, timestamps and resume | Undo overwrite and named saves |
+| Controller configuration | Remap both players' keyboard and gamepad buttons and remember bindings | Profiles and turbo buttons |
+| Video settings | Smooth or nearest filtering, integer scaling and info panel | Palettes, overscan and CRT effects |
 | Audio settings | Adjustable master volume and mute | Per-channel mixer |
 | Speed controls | Quarter, half, normal, double, quadruple and unlimited speed | Custom rates and pitch correction |
-| Input recording | Record and replay two controllers with a reproducible starting state | Timeline editing and accessory tracks |
-| Video recording | Export gameplay with synchronized audio | Capture presets and instant clips |
+| Input recording | Record and replay both controllers from power-on | Save-state starts, timeline editing and accessory tracks |
+| Video recording | Record a session or export an input movie to MP4 with audio | Capture presets and instant clips |
 
 ## Core and compatibility work
 

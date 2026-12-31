@@ -2,7 +2,7 @@
 
 [Bloodnes](../README.md) · [All guides](README.md)
 
-[Build](#build-and-play) · [Controls](#controls) · [Race mode](#race-mode) · [Headless commands](#headless-commands)
+[Build](#build-and-play) · [Library](#game-library) · [Controls](#controls) · [Recordings](#recordings) · [Race mode](#race-mode) · [Headless commands](#headless-commands)
 
 ## Build and play
 
@@ -26,6 +26,35 @@ desktop smoke test passed on that system. Earlier macOS versions remain unverifi
 Use `bin/bloodnes info` to check the selected region. See [regional timing](hardware.md#regional-timing)
 to override NTSC or PAL detection.
 
+## Game library
+
+With the Xcode command line tools installed, run
+`./dev library "/path/to/roms"` to build and open the Mac app. To build
+without launching, run `./dev app`. Open `bin/Bloodnes.app` in Finder
+to return to your last folder.
+
+**Open Folder** (Command-O) lists the .nes and .zip files directly inside
+one folder. Bloodnes leaves them in place and checks the cartridge when
+you launch it. Refresh after adding files. Search by title, star games
+for **Favorites**, or check **Recent** for the last 30 successful sessions.
+
+Select a title and click **Play** to start normally. To continue from a
+checkpoint, select a preview under **Save states** and click **Resume**.
+The newest slot is selected by default. The gallery refreshes when you
+close the player.
+
+Open **Settings** (Command-comma) to set defaults for future launches from
+the library. These preferences are stored locally.
+
+- **Controls** lets each player pick a keyboard key and gamepad button
+  for each NES button. Reusing a key swaps the two assignments. Gamepad
+  buttons swap only within the selected player.
+- **Video** offers smooth filtering, integer scaling and the info panel.
+  Turn off smoothing for sharp pixels.
+- **Volume** adjusts the player from 0 to 100%. Press **M** to mute in game.
+- **Speed** offers 25%, 50%, 100%, 200%, 400% and Max. Audio pitch follows
+  the speed. Max runs without a speed limit and silences audio.
+
 ## Controls
 
 Play with up to two SDL gamepads or use the keyboard.
@@ -46,16 +75,30 @@ agent inputs preserve every button combination.
 | Space | Pause or resume |
 | Period | Advance one frame while paused |
 | Tab | Fast-forward |
+| `-` / `=` / `0` | Slow down / speed up / return to 100% |
 | Backspace | Hold to rewind up to 600 frames (about 10 seconds) |
-| F5 / F8 | Save / load a checkpoint at `<rom-path>.state` |
+| `[` / `]` | Previous / next save slot |
+| F5 / F8 | Save / load the selected slot |
 | M | Toggle sound |
 | F11 | Toggle fullscreen |
 | Escape | Quit |
 
-F5 atomically replaces the previous state. F8 checks the format, cartridge,
+### Save states
+
+Slot 0 keeps the original `<rom-path>.state` filename. Slots 1–9 use
+`<rom-path>.1.state` through `<rom-path>.9.state`. F5 atomically replaces
+the selected state and writes a preview beside it with an extra `.png`
+extension. Older states work without previews. Choose an empty slot
+before saving if you want to keep an earlier checkpoint.
+
+F8 checks the format, cartridge,
 CPU model and checksum before loading. Use trusted local states. Desktop play
 writes battery RAM to `<rom-path>.sav` on exit. Headless commands
 leave saves untouched.
+
+The command-line player defaults to slot 0. For example, to start in slot 3
+and immediately load its contents, run
+`BLOODNES_SLOT=3 BLOODNES_RESUME=1 bin/bloodnes play "/path/to/game.nes"`.
 
 ### Info panel
 
@@ -125,6 +168,37 @@ Press the same key again to return to a gamepad.
 - **F9 · [Vaus paddle](https://www.nesdev.org/wiki/Arkanoid_controller)**. Move
   the mouse horizontally and left-click to launch. The window maps to the
   145 positions available with the normal bat in US Arkanoid.
+
+## Recordings
+
+Select a game in the library and open **Recordings**. Choose **Record Inputs**
+for a compact two-controller movie or **Record Video** for an MP4. Pick a new
+filename, play, then press **Escape** to finish. Video encoding starts when
+you exit the player. The library reveals the completed file in Finder.
+
+Use **Play Recording** to watch a saved input movie, or **Export Recording to
+MP4** to render it. Use the same cartridge revision and power-on settings.
+The input file contains only two bytes per frame, with the same button
+layout as [headless runs](#headless-commands). It has no cartridge identifier.
+
+Sessions start at power-on with fresh battery RAM and run at normal speed.
+Recording and playback leave your saves alone and disable save states,
+rewind, cheats and accessories. The limit is 10 million frames.
+
+Video requires Python 3 and FFmpeg with H.264 and AAC support
+(`brew install ffmpeg`). Exports include the game picture at 768×720 and
+48 kHz audio. The info panel, window, speaker volume and mute setting
+stay out of the file. If encoding fails after recording, look for
+`<output>.mp4.bin` beside the destination and export it to a new name.
+
+The same actions are available from the terminal.
+
+```sh
+bin/bloodnes record "/path/to/game.nes" run.bin
+bin/bloodnes watch "/path/to/game.nes" run.bin
+python3 tools/video.py "/path/to/game.nes" run.mp4 --inputs run.bin
+python3 tools/video.py "/path/to/game.nes" new-session.mp4
+```
 
 ## Race mode
 

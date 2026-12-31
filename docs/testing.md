@@ -16,6 +16,30 @@ For game tests, set `GAMES` to the directory containing your cartridges.
 The [hardware guide](hardware.md#cpu-and-power-on-settings) covers CPU test
 vectors, power-on settings and differences between recordings.
 
+## Desktop features
+
+On macOS, build the app and check the library model, player and video
+exporter with generated cartridges. The desktop test uses two virtual
+gamepads. Disconnect physical controllers for this test. The recording
+test needs FFmpeg and ffprobe on PATH.
+
+```sh
+./dev app
+codesign --verify --deep --strict bin/Bloodnes.app
+swiftc -parse-as-library -D LIBRARY_TEST host/mac/*.swift tests/library_checks.swift -o .cache/test-library
+.cache/test-library
+python3 tests/slots.py
+python3 tests/settings.py
+python3 tests/desktop.py
+python3 tests/recording.py
+```
+
+The checks exercise slot compatibility and previews, resume failures,
+remapping, filtering, volume, speed and race pacing. The virtual pads
+send all 256 masks and change inputs during playback to verify isolation.
+The export test checks NTSC and PAL frame counts, codecs and stream
+durations, then forces an encoder failure and retries from the saved inputs.
+
 ## Accuracy checks
 
 Bloodnes passed all 147 tests in the pinned [AccuracyCoin](https://github.com/100thCoin/AccuracyCoin)

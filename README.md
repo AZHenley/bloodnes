@@ -20,7 +20,7 @@ the one that lands.
 
 Bloodnes implements the CPU, graphics, audio and cartridge hardware from
 scratch in Blood. A [small C layer](host/desktop.c) connects the desktop
-player to SDL3.
+player to SDL3. The optional [Mac game library](host/mac/) uses SwiftUI.
 
 ## Speed and compatibility
 
@@ -53,6 +53,10 @@ bin/bloodnes play "/path/to/game.nes"
 ```
 
 Supply your own `.nes` file or [single-game ZIP](docs/playing.md#build-and-play).
+On Mac, run `./dev library "/path/to/roms"` to open the [game library](docs/playing.md#game-library).
+Browse favorites, resume any of ten save slots, configure both controllers,
+adjust video, audio and speed, or [record a run and export MP4](docs/playing.md#recordings).
+
 Use **arrows** to move, **X / Z** for A / B and **Return** for Start.
 Press **Space** to pause, then **period** to step one frame. Hold **Backspace** to rewind.
 Press **I** to toggle the [info panel](docs/playing.md#info-panel) with live FPS, playback state and controller inputs.
