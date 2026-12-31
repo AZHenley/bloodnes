@@ -1,5 +1,48 @@
 # Bloodnes performance experiments
 
+The [50-game comparison](speed.md) includes per-game native and Chrome
+timings [before and after optimization](speed.md#before-and-after). The
+standard builds use the same Blood source for both targets. We kept
+profile-guided optimization off for these runs.
+
+## How the 50-game build saves work
+
+- **Keep the cartridge signals on time.** The [video scheduler](../src/bus.blood)
+  still checks address transitions at the CPU's interrupt sampling point.
+  It queues the sprite setup and background fetches between visible rows.
+  MMC2 and MMC4 can change graphics banks during a tile. Bloodnes reads the
+  triggering byte from the old bank and switches before the next tile.
+  On MMC5 it waits until a pattern fetch has broken the series of repeated
+  addresses that can raise a scanline interrupt.
+- **Keep tiles intact during polling.** In the benchmark, *Gradius* reads
+  the PPU status register about 2,000 times per frame. The renderer finishes
+  a partial tile immediately when the remaining pixels could change either
+  sprite flag. Otherwise it leaves those pixels queued for the next full tile.
+- **Reuse a row only when its inputs agree.** On mappers 0–4 and 7, a
+  [complete scanline](../src/row.blood) can retain the preceding frame's
+  pixels. The key includes the scroll and shifter state, rendering controls,
+  tile banks, mirroring, revisions of mutable picture data and an exact
+  comparison of the sprite pixels. Sprite evaluation for the next row
+  has its own checks. CPU accesses, interrupt polls and audio still run.
+  A partial row breaks reuse, and loading a state discards the cache.
+  This costs a 60 KiB sprite buffer plus 240 small records per active
+  console. Scenes with frequent changes have fewer opportunities for reuse.
+- **Separate audio output from CPU events.** The [mixer](../src/audio_span.blood)
+  emits each internal sample at its original clock inside a longer run of
+  cycles. Interrupts, sample DMA and expansion audio retain their deadlines.
+  The [browser](../web/main.blood) converts 64 palette entries to RGBA once
+  per ordinary NTSC frame. PAL cropping and color emphasis have a separate path.
+
+The [verification run](testing.md#verify-an-optimization) checked 75,000
+frames and 59,898,106 audio samples. All 50 native runs matched the old
+sampled RGB and full PCM checksums. The two Wasm versions matched every
+RGBA and PCM byte and all 250 intermediate states. The native build also
+matched all 735 cartridge state migrations, 33 reviewed ending recordings
+and 147 AccuracyCoin checks. These are regression tests against selected
+workloads. They do not establish full-game accuracy.
+
+## Earlier 12-game study
+
 The standard release gained **5.3%** across 12 games by keeping partial
 scanline edges in the tile renderer. Profile-guided optimization (PGO)
 added **13.7%** on top of that, for **19.7%** total. The eight games
@@ -126,7 +169,7 @@ loss could be noise, but there was no evidence to keep the extra check
 on every instruction. This pilot used the baseline as its starting
 point. The prototype is excluded from the release.
 
-## Next experiments in priority order
+## Earlier proposals and follow-up
 
 1. **Compile short loops into Blood handlers.** Start at a frequently
    taken backward branch or JMP. Decode its target once and cache a
@@ -141,13 +184,11 @@ point. The prototype is excluded from the release.
    Reject pending interrupts, mutable code and observable fetches.
    Check every initial X, page boundary and event phase. Charge lookup
    cost only to candidate back edges.
-2. **Look ahead to the next observable event.** Try separate deadlines
-   for work that only changes rendered pixels and work that can change
-   a CPU-visible result. Carry a deferred fetch sequence across dots
-   321–336, retaining A12 edges at their original times. Stop at
-   PPUDATA, mapper changes, scroll writes and delayed mask changes.
-   The existing dot-by-dot comparison can serve as the oracle. Avoid
-   speculative execution of controller, status and mapper reads.
+2. **Look ahead to the next observable event.** The 50-game build now
+   defers the background fetches on dots 321–336. It handles A12 edges
+   at their original times and flushes before changes to graphics memory
+   or mapping. The [dot comparisons](../src/video_tests.blood) exercise
+   all three CPU alignments.
 3. **Measure a predecoded block cache before native JIT.** Use physical
    ROM pages, split at bank boundaries and discard cached links on
    mapping changes or state import. Record cumulative CPU cycles for

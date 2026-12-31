@@ -30,18 +30,20 @@ Across **33 playthroughs of 24 games**, the final video and RAM checksums
 matched [visually reviewed endings](RESUME.md#reviewed-game-endings).
 
 Bloodnes was the only emulator here to pass **all 191 hardware and cartridge
-checks**. Across [50 games](tests/speed_games.csv), it delivered **4.7× the FPS
-of Mesen 2** and finished 1.1% behind Nestopia.
+checks**. Across [50 games](tests/speed_games.csv), it delivered **88% more
+FPS than Nestopia** and **9× the FPS of Mesen 2**. Bloodnes beat Nestopia
+on 49 of 50 games.
 
 | Emulator | Headless FPS | [AccuracyCoin](docs/testing.md#accuracy-checks) | [Cartridge memory](RESUME.md#holy-mapperel) | [Konami chips](RESUME.md#vrc2-and-vrc4) |
 | --- | ---: | ---: | ---: | ---: |
-| **Bloodnes** | 4,333 | **147/147** | **35/35** | **9/9** |
-| Nestopia | 4,383 | **147/147** | 26/35 | 1/9 |
-| Mesen 2 | 917 | 143/147 | **35/35** | **9/9** |
-| FCEUmm | **18,118** | 75/147 | 21/35 | **9/9** |
+| **Bloodnes** | 8,239 | **147/147** | **35/35** | **9/9** |
+| Nestopia | 4,375 | **147/147** | 26/35 | 1/9 |
+| Mesen 2 | 912 | 143/147 | **35/35** | **9/9** |
+| FCEUmm | **18,109** | 75/147 | 21/35 | **9/9** |
 
-In [headless Chrome](docs/web.md#speed) on the same 50 games, Bloodnes
-WebAssembly ran at **2,890 FPS** and JSNES at **5,038 FPS**.
+In [headless Chrome](docs/web.md#speed), Bloodnes WebAssembly averaged
+**6,071 FPS** versus **4,939 FPS** for JSNES, a **23% lead** across the
+same 50 games. Bloodnes was faster on 36 of them.
 
 Both benchmarks report the geometric mean of per-game medians on an Apple M5 Max.<br>
 [Builds and test method](docs/testing.md#readme-comparison) · [Results by game](docs/speed.md) · [Game replay coverage](docs/compatibility.md)
@@ -103,7 +105,7 @@ or [explore a library with bots](docs/agents.md#explore-a-library-with-bots).
 | [AccuracyCoin](docs/testing.md#accuracy-checks) | **147/147** hardware diagnostics passed in both CPU modes |
 | [Licensed NES catalog](docs/compatibility.md) | All **671 tested** cartridge configurations completed extended replay (1,127 cataloged) |
 | [Game endings](RESUME.md#reviewed-game-endings) | **33 routes across 24 games** reproduced their reviewed ending scenes |
-| [Performance](docs/performance.md#results) | **4,974 FPS** geometric mean across 12 games on an Apple M5 Max with profile-guided optimization, RGB video and 48 kHz audio |
+| [Optimization checks](docs/testing.md#verify-an-optimization) | WebAssembly matched the previous build on **75,000 frames**, **59,898,106 audio samples** and **250 save states** |
 
 The [playthrough report](docs/top-ten.md) covers all 32 stages of a warpless
 *Super Mario Bros.* run, 990 hits in *Duck Hunt* and recordings that still
