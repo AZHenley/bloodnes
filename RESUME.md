@@ -4,6 +4,41 @@ See the latest validation scope below. Continue on main with small,
 tested commits. Keep cartridge images, private paths, saves and captures
 out of Git. Build the hardware independently from references and tests.
 
+## Licensed NES coverage on December 31, 2026
+
+The [current report](docs/compatibility.md) covers 638 of 1,127 cases.
+Use `.cache/hill/native/results.json` with `--compare --soak` and all six
+reference files listed in the report. Filter `.cache/hill/native/coverage.csv` for missing cases. The current input sets are
+`.cache/hill/new-short.jsonl` and `.cache/hill/new-long.jsonl`.
+Use `.cache/hill/native/followup.json` for the separate review and static
+checks. Earlier runs in `.cache/hill/` captured reference overlays. The
+strict catalog run repeated byte for byte and failed for 489 missing
+cases. The later extended run completed all 638 locally available cases.
+The remaining 88 unmatched files received no catalog credit.
+
+The combined build passed 139 native tests, 40 synthetic board fixtures,
+35 Mapperel and nine VRC checks, 706 save-state migrations, 793 updated
+input movies and 29 reviewed endpoints. The 2,560,000 instruction vectors
+used the EE model. The normal FF model passed 162 scored extended checks
+and 147/147 AccuracyCoin. EE retains five known immediate-opcode failures.
+See `.cache/hill/verify.log` and `.cache/hill/regression.log`.
+
+For physical verification prioritize controller reads during audio DMA.
+Thunder & Lightning should hold a continuous read on the matching address
+lines. Muppet Adventure should still shift on a separate read. Check
+the startup phase on hardware before changing either expectation.
+
+```sh
+python3 tests/pad_dma.py "$GAMES/Thunder & Lightning.zip" --frame 187 --pc 0x868e --skip-reads 21 --expect-fetch 0xebf6 --expect-mask 0
+python3 tests/pad_dma.py "$GAMES/Muppet Adventure - Chaos at the Carnival.zip" --frame 122 --pc 0xebba --expect-fetch 0xc20a --expect-mask 0x80
+python3 tests/paddle.py "$GAMES/Arkanoid.zip"
+```
+
+The next missing evidence includes 487 distinct cartridge payloads,
+physical Vaus conversion timing, input traces for the disputed games,
+and full-play recordings outside the reviewed set. Earlier baselines below
+are historical.
+
 ## Licensed NES coverage on December 30, 2026
 
 See the [coverage report and reproduction steps](docs/compatibility.md).

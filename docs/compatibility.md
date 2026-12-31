@@ -1,8 +1,8 @@
 # Licensed NES compatibility
 
-The December 30, 2026 run covered **630 of 1,127 catalog configurations**.
+The December 31, 2026 run covered **638 of 1,127 catalog configurations**.
 Each available case completed a deterministic input and save-state replay.
-**497 configurations were unavailable**. These counts measure test coverage.
+**489 configurations were unavailable**. These counts measure test coverage.
 They cannot establish that every level, peripheral, timing edge or ending works.
 
 ## Scope
@@ -21,21 +21,26 @@ For its second case the runner builds a temporary header for the other board.
 
 | Measurement | Result |
 | --- | ---: |
-| Distinct payloads replayed | 611 / 1,105 |
-| NTSC configurations replayed | 612 / 749 |
-| PAL configurations replayed | 18 / 378 |
-| US title labels with at least one revision replayed | 609 / 677 |
+| Distinct payloads replayed | 618 / 1,105 |
+| NTSC configurations replayed | 619 / 749 |
+| PAL configurations replayed | 19 / 378 |
+| US title labels with at least one revision replayed | 616 / 677 |
 | Cartridge mapper IDs exercised with catalog games | 15 / 18 |
-| Configurations with a separate two-core comparison | 628 / 630 |
-| Reviewed ending recordings matched | 15 / 15 across 12 games |
+| Configurations with a separate two-core comparison | 638 / 638 |
+| Reviewed ending recordings matched | 29 / 29 across 21 games |
 
-The 706 local files yielded 605 exact matches and six with repeated copies of
-the same chip. The benchmark accepts a repetition only if the halves are
-byte-identical and reduction produces a unique catalog match. It runs the
-original file. The other 95 files receive no catalog credit. All 18 PAL
-runs used region overrides on shared game data. The missing cases comprise
-137 NTSC and 360 PAL configurations covering 494 distinct payloads.
-Mappers 37, 47 and 105 have synthetic tests but no matching local game.
+Of 706 local files, 605 matched directly, six repeated identical chips and
+seven contained extra copier data. The latter seven include Donkey Kong
+Classics, which supplies both an NTSC and a PAL case. Each recovered pair
+of chips must match the catalog hash. We also replayed each original file
+against a temporary image made from those exact chips, requiring identical
+cartridge information and run signatures. The other 88 files receive no
+catalog credit. All 19 PAL cases used region overrides on shared game data.
+
+The missing cases comprise **130 NTSC and 359 PAL configurations** covering
+487 distinct payloads. Mappers 37, 47 and 105 passed synthetic bank-switching
+checks. None had a matching local release. The reference cores disagreed on
+some registers for 37 and 105. Hardware measurements are needed to resolve them.
 
 ## What passed
 
@@ -48,17 +53,31 @@ state must repeat byte for byte.
 It compares video and CPU RAM with the idle branch. For 107 cases that
 needed a longer check, the runner predicted alternate controller paths and
 compared a light gun trigger pull with a released gun. It verifies chosen
-predictions against actual execution. 520 cases changed the video and 110
+predictions against actual execution. 527 cases changed the video and 111
 changed RAM alone. A RAM change can be just a controller value stored by
 the game. A response does not establish that the game reached a playable level.
 
-The broader 706-file test had no startup halts. Of 793 previous agent movies,
-789 matched immediately. The four changed movies were The Adventures of
-Gilligan's Island, Starship Hector, Super Cars and Total Recall. The new wiring
-improved agreement with one or both reference cores in all four. All 793
-movies then reproduced the new results. The 15 reviewed end scenes still
-matched over 946,956 frames. Stadium Events also passed the Power Pad race,
-stationary control and replay tests.
+The optional extended run added 3,600 NTSC or 3,000 PAL frames per case,
+**2,285,400 frames** in total before retries. All 638 cases reproduced
+the final ten nominal seconds from a late snapshot, including the full
+serialized machine state. The script uses ordinary controllers. It can
+leave a game paused, on a menu or waiting for a peripheral.
+
+In 27 cases the last six pictures taken five seconds apart were identical.
+RAM changed in every one. Replaying these paths in two reference cores gave
+exact edge matches against both at the middle and end in all 27. A separate
+Power Pad run finished the Stadium Events 100 m race. The Zapper test hit
+10 of 10 targets in Duck Hunt. The Arkanoid test checked paddle movement,
+launch, prediction and rewind. Paddle conversion time remains approximate.
+
+All 706 local files completed startup and save-state migration checks.
+Of 793 previous input movies, 790 matched immediately. Chubby Cherub
+changed after correcting the graphics chip and board wiring. Race America
+and Castlevania II changed CPU or memory results after the controller DMA
+fix while keeping the video checksums. All 793 updated recordings replayed
+exactly. The [reviewed end scenes](../RESUME.md#reviewed-game-endings)
+covered 1,613,818 frames. Another Super Mario Bros. 3 recording still
+desynchronizes.
 
 ## Visual disagreements
 
@@ -69,30 +88,56 @@ stay in the denominator and never earn exact matches.
 
 | Timing | Samples | First reference | Nestopia | Between references |
 | --- | ---: | ---: | ---: | ---: |
-| NTSC | 1,830 | 1,639 Mesen 2 | 1,601 | 1,608 |
-| PAL | 54 | 35 FCEUmm | 37 | 34 |
+| NTSC with pads | 1,854 | 1,659 Mesen 2 | 1,658 | 1,664 |
+| PAL | 57 | 49 FCEUmm | 51 | 48 |
 
-The local Mesen 2 core crashed during forced PAL initialization. The PAL
-run used FCEUmm and Nestopia and checked both cores' region reports.
-Stadium Events used accessory input outside the two-pad comparison.
-Gauntlet's second board was tested separately in Bloodnes.
+Stadium Events used a Power Pad. Original Mesen and FCEUmm matched all
+three samples and each other after checking all twelve sensors. Including
+those samples, 1,736 of 1,914 edge maps matched at least one reference,
+1,687 matched both and 115 were solid against both. In 636 of 638 cases at
+least one sample matched one reference. The remaining two games were
+Battletoads & Double Dragon and Snake Rattle ’n Roll. Both reference cores
+also disagreed with each other at all three samples in those games.
 
-Five samples met the review rule. Both references matched each other and
+The local Mesen 2 core crashed during forced PAL initialization. We verified
+the region reported by FCEUmm and Nestopia for PAL instead. All comparisons
+disable the reference frontends' crosshairs, which previously appeared in
+the captured video. No image region is masked. The second Gauntlet board
+uses the same temporary header on all cores. A core may apply its own
+cartridge database overrides.
+
+Six samples met the review rule. Both references matched each other and
 each disagreed with Bloodnes on more than 15% of the combined edge map.
-Moving the reference inputs one frame earlier produced exact matches on
-four. The primary scores retain the original timing.
+The primary scores retain the original input timing and original files.
 
 | Game | Frames | Follow-up |
 | --- | --- | --- |
 | Ikari Warriors II | 438 | Earlier input matches both references |
 | The Immortal | 438 | Earlier input matches both references |
 | Star Soldier | 294, 438 | Earlier input matches both references |
+| Chubby Cherub | 438 | Both match when given verified chips instead of the copier image |
 | Muppet Adventure | 150 | [Controller read and audio DMA overlap](../RESUME.md#reproducing-a-controller-timing-difference) on neutral input |
 
 Physical controller-poll and video traces are still needed to decide
 which timeline matches hardware. The review rule is only a way to prioritize
 investigation. Smaller differences and scenes where the references disagree
 also need assessment.
+
+## Longer comparisons
+
+We selected all five flagged cases and both cases with no exact sample
+for 13 checks apiece on the extended controller path. Battletoads & Double
+Dragon matched at least one reference at five checkpoints. Snake Rattle ’n Roll
+matched at ten. Across the two experiments **638 of 638 available cases**
+had an exact edge match at least once. A single matching picture can be
+a title screen. It says little about sustained agreement.
+
+Of 91 additional samples, 11 met the review rule. Six matched both cores
+with earlier reference input. The other five were Chubby Cherub with
+the original copier image. Using catalog chips on the references, Nestopia
+matched all 13 Chubby Cherub samples and Mesen 2 matched five. Ikari
+Warriors II had zero exact matches in the 13 extended samples with original
+timing, despite matching in the short run. Keep the two results separate.
 
 ## Reproduction
 
@@ -115,24 +160,64 @@ Keep the binary fixed for all steps. The phase option runs the extra
 input experiment without replacing the primary score.
 
 ```sh
-uv run tests/differential.py "$GAMES" "$MOVIES" --include "$HEADERS" \
-  --core "$MESEN2" --core "$NESTOPIA" --cases "$D/base.json" \
-  --check-input-phase --output "$D/ntsc.jsonl"
-uv run tests/differential.py "$GAMES" "$MOVIES" --include "$HEADERS" \
-  --core "$FCEUMM" --core "$NESTOPIA" --cases "$D/base.json" \
-  --pal --output "$D/pal.jsonl"
+python3 tests/outer_banks.py --include "$HEADERS" --core "$MESEN2" --core "$NESTOPIA" --core "$FCEUMM"
+python3 tests/mat_host.py --include "$HEADERS" --core "$MESEN" --core "$FCEUMM"
+
+compare_catalog_cases() {
+  local name=$1 first=$2 second=$3
+  shift 3
+  uv run tests/differential.py "$GAMES" "$MOVIES" --include "$HEADERS" \
+    --core "$first" --core "$second" --cases "$D/base.json" \
+    --check-input-phase --output "$D/$name.jsonl" "$@"
+}
+compare_catalog_cases ntsc "$MESEN2" "$NESTOPIA"
+compare_catalog_cases pal "$FCEUMM" "$NESTOPIA" --pal
+compare_catalog_cases mat "$MESEN" "$FCEUMM" --power-pad
+compare_catalog_cases alternate "$MESEN2" "$NESTOPIA" --alternate-boards
+compare_catalog_cases chips "$MESEN2" "$NESTOPIA" --verify-overdumps
+compare_catalog_cases palchips "$FCEUMM" "$NESTOPIA" --pal --verify-overdumps
+
 python3 tests/compatibility.py "$GAMES" --compare "$D/base.json" \
   --references "$D/ntsc.jsonl" --references "$D/pal.jsonl" \
-  --output "$D/results.json" --csv "$D/checklist.csv" --require-all
+  --references "$D/mat.jsonl" --references "$D/alternate.jsonl" \
+  --references "$D/chips.jsonl" --references "$D/palchips.jsonl" \
+  --output "$D/results.json" --csv "$D/checklist.csv" --soak --require-comparisons
 python3 tests/endings.py "$GAMES" --jobs 6
 ```
 
-The strict command writes both reports and exits nonzero when a catalog
-case is missing. Omit `--require-all` for a local regression run. Use
-`--compare` with the preceding results to flag lost replays, changed
-signatures, lost comparisons and new review frames. Reference inputs
-must have the same executable hash, region and archive hash and two
-distinct core hashes. Use the same movies and core versions across builds.
+The example assumes a movie for each file, including a mat movie for
+Stadium Events. Use original Mesen for `MESEN` and Mesen 2 for `MESEN2`.
+Skip empty subsets and their corresponding reference arguments. Add
+`--require-all` to the catalog run to write both reports and exit nonzero
+if any release is missing. Use `--compare` against the previous results
+to detect lost replays, changed signatures, lost matches, new review
+flags or changes to the reference settings. Keep the same input movies,
+core versions, frontend and time window when comparing builds.
+
+For the follow-up, run the following in the same shell. These commands
+assume the flagged subset is NTSC only and both regions have static cases.
+The exporter skips alternate headers. The verifier reports an error if
+an alternate board needs a follow-up that it cannot verify.
+
+```sh
+(
+  for region in ntsc pal; do
+    MOVIES="$D/$region-static-movies.jsonl"
+    python3 tests/soak_movies.py "$D/results.json" --region "$region" --static-only --output "$MOVIES"
+    if [ "$region" = pal ]; then
+      compare_catalog_cases pal-static "$FCEUMM" "$NESTOPIA" --pal
+    else
+      compare_catalog_cases ntsc-static "$MESEN2" "$NESTOPIA"
+    fi
+  done
+  MOVIES="$D/review.jsonl"
+  python3 tests/soak_movies.py "$D/results.json" --region ntsc --review-only --output "$MOVIES"
+  compare_catalog_cases extended "$MESEN2" "$NESTOPIA" --every-step
+  compare_catalog_cases extended-chips "$MESEN2" "$NESTOPIA" --every-step --verify-overdumps
+)
+python3 tests/soak_review.py "$D/results.json" --review "$D/extended.jsonl" \
+  --static "$D/ntsc-static.jsonl" --static "$D/pal-static.jsonl" --output "$D/followup.json"
+```
 
 The loader's generated legacy wiring table uses cartridge CRC, mapper and
 chip sizes. Explicit NES 2.0 headers take precedence. Back up existing
