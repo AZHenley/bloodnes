@@ -174,11 +174,24 @@ per falling edge of the controller strobe. Multiple polls in one frame
 consume separate pairs. Polls after the last pair read neutral pads.
 
 ```sh
+bin/bloodnes latches /path/to/file.nes inputs.bin polls.bin
 bin/bloodnes replay /path/to/file.nes polls.bin 100000 600 endpoint.png
 python3 tests/replay.py
 ```
 
-Here the movie has up to 100,000 frames to consume the input, followed by
+`latches` plays the per-frame input and writes a new file with one pair
+for every falling edge. It accepts at most ten million frames and limits
+output to 64 MiB. To repeat the same duration, pass the returned
+`input_frame` to `replay` as the frame budget and subtract that number
+from `frames` for the tail. A program reading live buttons while strobe
+is high can observe changes absent from a latch-only recording.
+
+Append `--unplugged` to both commands to disconnect port two. Even an
+idle [standard pad](https://www.nesdev.org/wiki/NES_controller) reports
+ones after eight reads. An empty port keeps reporting zero. This can
+affect how many times a game retries a read during sample playback.
+
+In the example, replay has up to 100,000 frames to consume the input, followed by
 600 extra frames. The JSON includes the number of pairs consumed, the CPU
 cycle of the final pair, its frame and the final video and RAM checksums.
 Exit status 2 indicates a halt or timeout. `complete` only means the game
@@ -312,6 +325,10 @@ form is `[frames, pad1, 0, x, y, trigger]` with trigger 0 or 1.
 Omit accessory and extra player fields for two standard controllers.
 Run `python3 tests/lightgun.py "$DUCK_HUNT"` with a standalone US
 cartridge to exercise Game A using sprite positions and off-screen controls.
+
+To disconnect port two in Python or MCP, use
+`{"frames": 60, "p1": "Right", "unplugged": true}`. The native
+segment is `[60, 128, "unplugged"]`. Each segment selects its own devices.
 
 For a Vaus paddle, supply `{"frames": 4, "paddle": {"position": 72, "fire": true}}`
 in Python or MCP. The native form is `[frames, pad1, "paddle", position, fire]`

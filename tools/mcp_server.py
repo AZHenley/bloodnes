@@ -36,6 +36,7 @@ class Segment(BaseModel):
     frames: int = Field(ge=1, le=3600)
     p1: str = Field(default='', description='Join A B Select Start Up Down Left Right with +. Empty releases all.')
     p2: str = Field(default='', description='Same syntax as p1.')
+    unplugged: bool = Field(default=False, description='Disconnect the second controller for this step.')
     p3: str | None = Field(default=None, description='Attach Four Score. Empty releases pad 3.')
     p4: str | None = Field(default=None, description='Attach Four Score. Empty releases pad 4.')
     mat: list[Annotated[int, Field(ge=1, le=12, strict=True)]] | None = Field(

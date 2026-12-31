@@ -27,6 +27,10 @@ fn print_result(c: Console) needs { std.sys.Stdio } fails { std.sys.IoError } {
     std.sys.Stdio.write_out("{\"frames\":${c.bus.video.frames},\"cycles\":${c.bus.cycles},\"pc\":${c.cpu.pc},\"halt\":${c.cpu.halt},\"video\":${std.hash.crc32(c.bus.video.frame)},\"ram\":${std.hash.crc32(c.bus.memory)},\"result\":$result}\n")?
 }
 
+fn movie_result(machine: Console, at: u64, complete: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("{\"polls\":${machine.bus.movie_at/2},\"last_cycle\":${machine.bus.movie_cycle},\"input_frame\":$at,\"frames\":${machine.bus.video.frames},\"halt\":${machine.cpu.halt},\"complete\":$complete,\"video\":${std.hash.crc32(machine.bus.video.frame)},\"ram\":${std.hash.crc32(machine.bus.memory)}}\n")?
+}
+
 pub fn main() fails { std.sys.IoError } {
     provide { std.sys.Host, Desktop } {
         let args = std.os.args()
@@ -55,8 +59,31 @@ pub fn main() fails { std.sys.IoError } {
         if palette=="zero" { machine.bus.video.colors=zeros(32) }
         else if palette!="measured" { return fatal("BLOODNES_POWER_PALETTE must be measured or zero") }
         if !configure_cpu(mut machine) { return fatal("BLOODNES_LXA must be EE or FF") }
+        if args[0]=="latches" {
+            if args.len()==5 && args[4]=="--unplugged" { machine.bus.accessory=UNPLUGGED }
+            else if args.len()!=4 { return fatal("latches ROM frames.bin polls.bin [--unplugged]") }
+            if std.sys.Fs.exists(args[3]) ?? true { return fatal("choose a new controller output file") }
+            let source=std.sys.Fs.read_regular_bounded(args[2],20000000)?
+            let data=source.view_of()
+            if data.len()==0 || data.len()%2!=0 { return fatal("expected two pad bytes per frame") }
+            machine.bus.recording=true
+            let last:u64=0
+            for i in 0u64..data.len()/2 {
+                let before=machine.bus.movie_at
+                machine.bus.pads=[data[i*2],data[i*2+1]]
+                frame(mut machine)
+                if machine.cpu.halt { return fatal("CPU halted during recording") }
+                if machine.bus.movie_at>67108864 { return fatal("controller recording exceeds 64 MiB") }
+                if machine.bus.movie_at!=before { last=i+1 }
+            }
+            if last==0 { return fatal("no controller latches recorded") }
+            std.sys.Fs.write_atomic(args[3],machine.bus.movie)?
+            movie_result(machine,last,true)?
+            return
+        }
         if args[0]=="replay" {
-            if args.len()!=6 { return fatal("replay ROM pads.bin max_frames tail_frames screen.png") }
+            if args.len()==7 && args[6]=="--unplugged" { machine.bus.accessory=UNPLUGGED }
+            else if args.len()!=6 { return fatal("replay ROM pads.bin max_frames tail_frames screen.png [--unplugged]") }
             let limit=std.num.parse_u64(args[3]) ?? 0
             let tail=std.num.parse_u64(args[4]) ?? 10000001
             if limit==0 || limit>10000000 || tail>10000000 { return fatal("invalid replay frame budget") }
@@ -75,7 +102,7 @@ pub fn main() fails { std.sys.IoError } {
                 }
             }
             std.sys.Fs.write(args[5],screenshot(machine.bus.video))?
-            std.sys.Stdio.write_out("{\"polls\":${machine.bus.movie_at/2},\"last_cycle\":${machine.bus.movie_cycle},\"input_frame\":$at,\"frames\":${machine.bus.video.frames},\"halt\":${machine.cpu.halt},\"complete\":$complete,\"video\":${std.hash.crc32(machine.bus.video.frame)},\"ram\":${std.hash.crc32(machine.bus.memory)}}\n")?
+            movie_result(machine,at,complete)?
             if !complete || machine.cpu.halt { std.sys.Process.exit(2) }
             return
         }

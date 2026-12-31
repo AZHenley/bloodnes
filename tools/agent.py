@@ -23,13 +23,20 @@ def moves(steps):
         raise ValueError('Expected a list of steps')
     report = []
     for step in steps:
-        if not isinstance(step, dict) or set(step) - {'frames','p1','p2','p3','p4','zapper','mat','paddle'}:
+        if not isinstance(step, dict) or set(step) - {'frames','p1','p2','p3','p4','zapper','mat','paddle','unplugged'}:
             raise ValueError('Expected frames, pad inputs and optional port-two device')
         row = [step['frames'],mask(step.get('p1','')),mask(step.get('p2',''))]
         gun = step.get('zapper')
         mat = step.get('mat')
         paddle = step.get('paddle')
-        if step.get('p3') is not None or step.get('p4') is not None:
+        unplugged = step.get('unplugged', False)
+        if type(unplugged) is not bool:
+            raise ValueError('unplugged must be a boolean')
+        if unplugged:
+            if row[2] or any(step.get(k) is not None for k in ('p3','p4','zapper','mat','paddle')):
+                raise ValueError('Port two cannot be both unplugged and occupied')
+            row[2] = 'unplugged'
+        elif step.get('p3') is not None or step.get('p4') is not None:
             if mat is not None or gun is not None or paddle is not None:
                 raise ValueError('Four Score occupies both controller ports')
             row.extend([mask(step.get('p3')),mask(step.get('p4'))])

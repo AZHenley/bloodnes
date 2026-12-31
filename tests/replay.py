@@ -5,7 +5,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 import zlib
 
-from protocol import probe
+from protocol import Bloodnes, expect_error, probe
 
 BINARY=Path(__file__).resolve().parents[1]/'bin/bloodnes'
 
@@ -33,6 +33,37 @@ def main():
                 return json.loads(r.stdout)
             assert not png.exists()
 
+        # Capture three strobes in frame one and two more idle frames.
+        frames=Path(tmp)/'frames.bin'
+        for extra,mask in [([],b'\xa5\x46'),(['--unplugged'],b'\xa5\x00')]:
+            frames.write_bytes(bytes.fromhex('a5 46 19 b1 00 00'))
+            pads.unlink(missing_ok=True)
+            cmd=[BINARY,'latches',rom,frames,pads,*extra]
+            report=json.loads(subprocess.check_output(cmd))
+            assert report['frames']==3 and report['input_frame']==1 and report['polls']==3
+            assert pads.read_bytes()==mask*3
+            assert subprocess.run(cmd,capture_output=True).returncode==1
+            assert pads.read_bytes()==mask*3
+            again=json.loads(subprocess.check_output([BINARY,'replay',rom,pads,'1','2',png,*extra]))
+            assert report==again and report['ram']==zlib.crc32(bytes(1)+mask*3+bytes(2041))
+        pads.unlink()
+        for data in (b'',b'x'):
+            frames.write_bytes(data)
+            assert subprocess.run(cmd,capture_output=True).returncode==1 and not pads.exists()
+        with Bloodnes(rom) as nes:
+            action=[dict(frames=1,p1='A',unplugged=True)]
+            expect_error(nes,'run',moves=[[1,0,'unplugged',0]])
+            for other in [dict(p2='B'),dict(p3='A'),dict(mat=[1]),dict(paddle={}),dict(zapper={})]:
+                try:
+                    nes.run([dict(frames=1,unplugged=True,**other)])
+                except ValueError:
+                    pass
+                else:
+                    raise AssertionError('accepted two devices on port two')
+            predictions=nes.predict([action,[dict(frames=1,p1='A',p2='B')]])
+            assert predictions[0]!=predictions[1] and predictions[0]==nes.run(action)
+            assert nes.ram()[1:7]==bytes([1,0])*3
+
         data=bytes.fromhex('a5 46 19 b1')
         result=play(data,0)
         assert result['complete'] and not result['halt'] and result['polls']==2
@@ -49,7 +80,7 @@ def main():
         rom.write_bytes(image)
         jam=play(data,2)
         assert jam['halt'] and not jam['complete'] and jam['polls']==0
-    print('PASS poll-based controller playback, neutral tail, budget, invalid inputs and halt')
+    print('PASS latch capture, unplugged port, poll-based controller playback, neutral tail, budget, invalid inputs and halt')
 
 
 if __name__=='__main__':

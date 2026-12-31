@@ -192,3 +192,27 @@ test "a cancelled DMC request stretches one controller read without an extra clo
         assert bit==1 && c.bus.serial[port]==130 && c.bus.serial[1-port]==5
     }
 }
+
+test "an empty second NES port keeps D0 low on strobe, overreads and a DMC collision" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.accessory=UNPLUGGED
+    c.bus.pads=[1,255]
+    wr(mut c.bus,0x4016,1)
+    clock_bus(mut c.bus)
+    assert rd(mut c.bus,0x4016) & 1==1
+    c.bus.latch=0xff
+    assert rd(mut c.bus,0x4017)==0xe0
+    wr(mut c.bus,0x4016,0)
+    clock_bus(mut c.bus)
+    for i in 0..20 {
+        if i==7 {
+            c.bus.synth.left=1
+            c.bus.synth.location=0xc000
+            c.bus.synth.countdown=428
+            c.bus.synth.request_at=c.bus.cycles
+        }
+        assert rd(mut c.bus,0x4017) & 31==0
+    }
+    assert c.bus.synth.buffered
+}

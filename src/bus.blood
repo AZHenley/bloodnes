@@ -16,6 +16,7 @@ struct Bus {
     // CLI-only replay. A movie supplies a pad pair per falling edge,
     // independent of the number of controller polls in a video frame.
     movie: Vec<u8> = []
+    recording: bool = false
     movie_at: u64 = 0
     movie_cycle: u64 = 0
     pads: [u8;2] = [0,0]
@@ -40,6 +41,7 @@ struct Bus {
 }
 
 const FOUR_SCORE:u32=524288
+const UNPLUGGED:u32=2097152
 
 fn take_edge(mut b: Bus) -> bool {
     let raised = b.edge
@@ -57,7 +59,7 @@ fn finish(mut b: Bus) {
     if b.board.running || b.board.irq_delay!=0 { board_tick(mut b.board) }
     if b.polling!=b.strobe && b.cycles & 1 == 0 {
         if b.polling {
-            if b.movie.len()!=0 { latch_movie(mut b) }
+            if b.recording || b.movie.len()!=0 { latch_movie(mut b) }
             b.serial = b.pads
             if b.accessory & FOUR_SCORE != 0 {
                 b.tails=[0x0800 | (b.accessory & 255).to_u16(),0x0400 | ((b.accessory>>8) & 255).to_u16()]
@@ -409,6 +411,9 @@ fn read_port(mut b: Bus, a: u16) -> u8 {
         if a & 7 == 2 && b.video.line==241 && b.video.dot<=3 { b.video.nmi=false; b.edge=false }
     } else if a == 0x4016 || a == 0x4017 {
         if a==0x4017 && b.accessory!=0 && b.accessory & FOUR_SCORE == 0 {
+            // An empty NES port reads low indefinitely, including DMC
+            // overreads that would shift ones out of a standard pad.
+            if b.accessory==UNPLUGGED { b.latch &= 224; return b.latch }
             sync_video(mut b)
             let reading=if b.accessory & MAT_ATTACHED != 0 { mat_read(mut b) }
                 else if b.accessory & PADDLE_ATTACHED != 0 { paddle_read(mut b) }

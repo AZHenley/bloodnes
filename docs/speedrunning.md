@@ -149,3 +149,28 @@ frame 152 occurred on scanline 240, dot 34, after $0230 changed.
 Bloodnes normally returns at vblank on line 241. This is consistent with
 a difference in sampling time. The original comparison keeps both
 disagreements and makes no timing adjustment.
+
+## Super Mario Bros. 3 polling
+
+```sh
+python3 tests/smb3_polls.py "$GAMES" --fetch
+```
+
+This experiment compares the [front-loader archive's](https://github.com/alyosha-tas/NES_replay_files/tree/841749f770847cbcb5d3af38c3bb72cec46f2b48)
+frame-based BK2 and poll-based R08 warp recordings. It checks both
+input hashes and starts with striped CPU RAM. The game can sample the
+controllers several times per frame. A DMC sample fetch can cause an
+extra shift, changing whether the game retries its read.
+
+| Second port | Polls captured from BK2 | First difference from R08 | Local capture reaches rescue | Archive reaches same endpoint |
+| --- | ---: | ---: | --- | --- |
+| Standard pad | 145,774 | 1,217 | Yes | No |
+| Disconnected | 145,101 | 1,729 | Yes | No |
+
+The R08 contains 145,056 polls. After collapsing consecutive repeats,
+all three traces contain the same sequence of button combinations.
+Both local recordings reached the expected RAM and picture hashes on
+frame 38,123, including 600 neutral frames. The original R08 still
+desynchronizes. Add `--require-archive` to make this a failing check.
+Keep controller topology, clock phase, cartridge revision and the replay
+device's handling of repeated reads in mind when comparing hardware.
