@@ -16,7 +16,7 @@ struct Board {
     nina: bool = false
     mmc3: bool = false
     rom_size: u64 = 0
-    vrc_ram: u16 = 0
+    ram_bytes: u64 = 8192
     extra_banks: [u8;4] = [0,1,2,3]
     timer: u16 = 0
     running: bool = false
@@ -64,6 +64,10 @@ fn layout(mut b: Board) {
             _ => ()
         }
         b.enabled = (b.bank[3] & 16) == 0
+        // SNROM uses CHR A16 as an additional PRG RAM disable line.
+        if b.chr.len()==8192 && n<=32 && b.ram_bytes==8192 && b.bank[1] & 16 != 0 {
+            b.enabled=false
+        }
         b.mirror = match b.control & 3 { 0 => 2, 1 => 3, 2 => 1, _ => 0 }
     } else if b.id == 2 || b.id == 71 { first = v * 2 }
     else if b.id==180 { second=(v & 7)*2 }
@@ -207,18 +211,23 @@ fn cartridge(data: [u8]) -> Option<Board> {
         // Reject snapshots saved with the previous, incompatible MMC3 RAM layout.
         fingerprint^=0x484b524d
     }
-    let ram:u64=8192
-    if id==5 {
+    // The host keeps at least one page of backing storage for trainers
+    // and old states. The cartridge decoder only exposes installed RAM.
+    let ram:u64=if id==5 { 65536 } else { 8192 }
+    if v2 {
         let shift=data[10] & 15
         let battery=data[10]>>4
-        if v2 {
-            ram=if shift==0 { 0 } else { 64u64<<shift }
-            if battery!=0 { ram+=64u64<<battery }
-            if ram>131072 { return .None }
-        } else { ram=65536 }
-    }
+        ram=if shift==0 { 0 } else { 64u64<<shift }
+        if battery!=0 { ram+=64u64<<battery }
+        if (id==5 || id==69) && ram>131072 { return .None }
+        if id==1 && ram>32768 { return .None }
+        if vrc_board(id) && (ram>8192 || (shift!=0 && battery!=0)) { return .None }
+        if id!=5 && id!=1 && id!=69 && ram>8192 { ram=8192 }
+        if ram==0 && at==528 { ram=8192 }
+    } else if id==22 && f & 2 == 0 { ram=0 }
+    if no_prg_ram(id) || id==47 { ram=0 }
     let b = Board {
-        fingerprint,
+        fingerprint, ram_bytes:ram,
         mmc3:id==4 || id==47 || id==64 || id==118 || id==119, rom_size:stop-end,
         nina:id==34 && (sub==1 || (sub==0 && data[5]>1)),
         id, sub,
@@ -229,14 +238,6 @@ fn cartridge(data: [u8]) -> Option<Board> {
     }
     if vrc_board(id) {
         if sub>3 || (id==21 && sub>2) || (id==22 && sub!=0) { return .None }
-        if v2 {
-            let shift=data[10] & 15
-            let battery=data[10]>>4
-            if shift>7 || battery>7 || (shift!=0 && battery!=0) { return .None }
-            if data[10]!=0 { b.vrc_ram=64u16<<(shift | battery) }
-        } else if id!=22 || b.battery {
-            b.vrc_ram=8192
-        }
         b.enabled=vrc2(b)
         b.timer=341
         b.control=0
@@ -272,11 +273,26 @@ fn no_prg_ram(id: u8) -> bool { id==28 || id==78 || id==180 || low_register(id) 
 // These boards decode writes in the usual PRG RAM window.
 fn low_register(id: u8) -> bool { id==87 || id==101 || id==140 || id==184 }
 
+// The MMC1 family borrows CHR address lines for the RAM bank.
+// As with the outer PRG bit, assume both 4 KiB CHR selectors agree.
+fn work_address(b: Board, a: u16) -> u64 {
+    let offset=(a & 8191).to_u64()
+    if b.ram_bytes==8192 { return offset }
+    let page:u64=0
+    if b.id==1 {
+        let chr=b.bank[1].to_u64()
+        if b.ram_bytes==32768 { page=(chr>>2) & 3 }
+        else if b.ram_bytes==16384 {
+            page=if b.chr.len()==8192 { (chr>>3) & 1 } else { (chr>>4) & 1 }
+        }
+    } else if b.id==69 { page=(b.extra_banks[0] & 63).to_u64() }
+    (page*8192+offset)%b.ram_bytes
+}
+
 // MMC6 has two 512-byte regions, each with separate read/write enables.
 // The upper 3 KiB of the window repeats those same bytes.
 fn work_read(b: Board, a: u16, open_bus: u8) -> u8 {
     if vrc_board(b.id) { return vrc_ram_read(b,a,open_bus) }
-    if b.id==47 || no_prg_ram(b.id) { return open_bus }
     if b.id==69 && b.extra_banks[0] & 64 == 0 {
         let bank=(b.extra_banks[0] & 63).to_u64()
         return b.prg[(bank*8192 % b.prg.len()) + (a & 8191).to_u64()]
@@ -287,12 +303,11 @@ fn work_read(b: Board, a: u16, open_bus: u8) -> u8 {
         if b.ram_permissions & enable == 0 { return 0 }
         return b.work[(a & 1023).to_u64()]
     }
-    if b.enabled { b.work[(a & 8191).to_u64()] } else { open_bus }
+    if b.enabled && b.ram_bytes!=0 { b.work[work_address(b,a)] } else { open_bus }
 }
 
 fn work_write(mut b: Board, a: u16, value: u8) {
     if vrc_board(b.id) { vrc_ram_write(mut b,a,value); return }
-    if no_prg_ram(b.id) { return }
     if b.id==47 {
         if b.enabled && !b.protected {
             b.extra_banks[0]=value & 1
@@ -304,7 +319,10 @@ fn work_write(mut b: Board, a: u16, value: u8) {
     if mmc6(b) {
         let bits:u8=if a & 512 == 0 { 48 } else { 192 }
         if a>=0x7000 && b.ram_permissions & bits == bits { b.work[(a & 1023).to_u64()]=value }
-    } else if b.enabled && !b.protected { b.work[(a & 8191).to_u64()]=value }
+    } else if b.enabled && !b.protected && b.ram_bytes!=0 {
+        let slot=work_address(b,a)
+        b.work[slot]=value
+    }
 }
 
 fn switch_bank(mut b: Board, a: u16, data: u8, cycle: u64) {

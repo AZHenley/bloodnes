@@ -152,6 +152,13 @@ both mirroring variants. Unspecified headers use single-screen
 mirroring unless the old alternative nametable flag selects H/V.
 [Inverted UNROM](https://www.nesdev.org/wiki/UxROM) switches the upper
 PRG window on mapper 180.
+NES 2.0 headers can specify absent or mirrored PRG RAM. [MMC1](https://www.nesdev.org/wiki/MMC1)
+supports SNROM RAM disable and banked 16 or 32 KiB work RAM. This
+assumes both CHR selectors agree on the shared address lines.
+FME-7 selects RAM pages through register 8. Old snapshots and battery
+files with 8 KiB of work RAM cannot be loaded for newly banked games
+that declare larger capacities. Mixed volatile and battery RAM still
+share one save file.
 For legacy mapper 4 headers, the two known US HKROM payloads select
 MMC6 by combined PRG and CHR checksum. Explicit NES 2.0 submappers take
 precedence. Old MMC3 snapshots of these two games are incompatible.

@@ -40,21 +40,21 @@ fn vrc_layout(mut b: Board) {
 // Unspecified 23/25 headers can describe either chip. Expose the
 // VRC2 latch until the program explicitly enables VRC4 RAM.
 fn vrc_latch(b: Board) -> bool {
-    if vrc2(b) { return b.vrc_ram==0 }
+    if vrc2(b) { return b.ram_bytes==0 }
     b.sub==0 && (b.id==23 || b.id==25) && !b.enabled
 }
 
 fn vrc_ram_read(b: Board, a: u16, bus: u8) -> u8 {
     if a<0x7000 && vrc_latch(b) { return (bus & 254) | (b.serial & 1) }
-    if b.vrc_ram==0 { return bus }
-    if !b.enabled || (b.vrc_ram<=4096 && a>=0x7000) { return bus }
-    b.work[(a & (b.vrc_ram-1)).to_u64()]
+    if b.ram_bytes==0 { return bus }
+    if !b.enabled || (b.ram_bytes<=4096 && a>=0x7000) { return bus }
+    b.work[a.to_u64() & (b.ram_bytes-1)]
 }
 
 fn vrc_ram_write(mut b: Board, a: u16, value: u8) {
     if a<0x7000 && vrc_latch(b) { b.serial=value & 1 }
-    else if b.vrc_ram!=0 && b.enabled && (b.vrc_ram>4096 || a<0x7000) {
-        b.work[(a & (b.vrc_ram-1)).to_u64()]=value
+    else if b.ram_bytes!=0 && b.enabled && (b.ram_bytes>4096 || a<0x7000) {
+        b.work[a.to_u64() & (b.ram_bytes-1)]=value
     }
 }
 
