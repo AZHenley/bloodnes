@@ -1,0 +1,198 @@
+[
+  {
+    "game": "Ice Climber",
+    "sha1": "22D57AC6066529D199FCD299159D94820042C7D0",
+    "goal": "jump and break the ice above the first platform",
+    "setup": [[150, 0, 0], [4, 8, 0], [226, 0, 0], [540, 0, 0]],
+    "action": [[22, 129, 0]],
+    "control": [[22, 0, 0]],
+    "action_crc": 239323234,
+    "control_crc": 3075188237
+  },
+  {
+    "game": "Donkey Kong Jr.",
+    "sha1": "5D8CBA2011229DC67CCFF6C99E647238F260E7AF",
+    "goal": "jump toward the first vine",
+    "setup": [[150, 0, 0], [4, 8, 0], [226, 0, 0], [180, 0, 0]],
+    "action": [[5, 128, 0], [18, 129, 0]],
+    "control": [[23, 0, 0]],
+    "action_crc": 1733330478,
+    "control_crc": 336901882
+  },
+  {
+    "game": "Donkey Kong 3",
+    "sha1": "75E3AB6D075DFC20FA88DC8E420A489ACA94BEF6",
+    "goal": "score 100 with a spray shot",
+    "setup": [[150, 0, 0], [4, 8, 0], [226, 0, 0], [285, 0, 0]],
+    "action": [[25, 1, 0]],
+    "control": [[25, 0, 0]],
+    "action_crc": 407960338,
+    "control_crc": 1404331959
+  },
+  {
+    "game": "Stack-Up",
+    "sha1": "85B0031C86274A5805933C5422F7B8DCFAB75134",
+    "goal": "move right onto the arrow in Direct mode",
+    "setup": [[150, 0, 0], [4, 8, 0], [226, 0, 0], [4, 4, 0], [40, 0, 0], [4, 8, 0], [230, 0, 0]],
+    "action": [[25, 128, 0]],
+    "control": [[25, 0, 0]],
+    "action_crc": 1500801167,
+    "control_crc": 2182867334
+  },
+  {
+    "game": "Kid Icarus",
+    "sha1": "920B7E56F917690B89258A627EDACF2A4650685D",
+    "goal": "jump right from the starting ledge",
+    "setup": [[150, 0, 0], [4, 8, 0], [226, 0, 0], [4, 8, 0], [245, 0, 0]],
+    "action": [[24, 129, 0]],
+    "control": [[24, 0, 0]],
+    "action_crc": 1979093673,
+    "control_crc": 148558277
+  },
+  {
+    "game": "Urban Champion",
+    "sha1": "9DF9BB3775E8CCA0214E3765CDC0443EF81636C4",
+    "goal": "knock the opponent toward the left curb",
+    "setup": [[150, 0, 0], [4, 8, 0], [226, 0, 0], [200, 0, 0]],
+    "action": [[30, 65, 0]],
+    "control": [[30, 0, 0]],
+    "action_crc": 2493279458,
+    "control_crc": 2580268568
+  },
+  {
+    "game": "Donkey Kong Jr. Math",
+    "sha1": "A5030E82D7C38F2D51016D947CB29E6FF788367C",
+    "goal": "jump to the multiplication sign",
+    "setup": [[150, 0, 0], [4, 8, 0], [226, 0, 0], [180, 0, 0]],
+    "action": [[36, 129, 0]],
+    "control": [[36, 0, 0]],
+    "action_crc": 4261830294,
+    "control_crc": 2247823834
+  },
+  {
+    "game": "Clu Clu Land",
+    "sha1": "B04D740D624329826035E9FFCEFA6BEDEBB4A80F",
+    "goal": "turn along the row between the pegs",
+    "setup": [[150, 0, 0], [4, 8, 0], [226, 0, 0], [180, 0, 0]],
+    "action": [[35, 129, 0]],
+    "control": [[35, 0, 0]],
+    "action_crc": 690957241,
+    "control_crc": 2897891285
+  },
+  {
+    "game": "Volleyball",
+    "sha1": "BF2E3B079771BC20C48BEFBA9F05BF6504C2D6FE",
+    "goal": "toss the ball for a serve",
+    "setup": [[150, 0, 0], [4, 8, 0], [226, 0, 0], [4, 8, 0], [35, 0, 0], [4, 8, 0], [35, 0, 0], [4, 8, 0], [464, 0, 0]],
+    "action": [[6, 1, 0], [45, 0, 0]],
+    "control": [[51, 0, 0]],
+    "action_crc": 1689851362,
+    "control_crc": 3875256530
+  },
+  {
+    "game": "Mario Bros.",
+    "sha1": "BF43D93D36D7198E65B9B7C4E41DB108FE43FCBA",
+    "goal": "jump into the underside of the platform",
+    "setup": [[150, 0, 0], [4, 8, 0], [226, 0, 0], [180, 0, 0]],
+    "action": [[22, 129, 0]],
+    "control": [[22, 0, 0]],
+    "action_crc": 804293302,
+    "control_crc": 1434248592
+  },
+  {
+    "game": "Donkey Kong",
+    "sha1": "D222DBBA5BD3716BBF62CA91167C6A9D15C60065",
+    "goal": "jump right over the first girder",
+    "setup": [[150, 0, 0], [4, 8, 0], [226, 0, 0], [380, 0, 0]],
+    "action": [[25, 129, 0]],
+    "control": [[25, 0, 0]],
+    "action_crc": 2915923168,
+    "control_crc": 2747268261
+  },
+  {
+    "game": "Wrecking Crew",
+    "sha1": "DEE513DAD7223CFC81BCD859D0AAC6746349CB25",
+    "goal": "walk toward the right ladder",
+    "setup": [[150, 0, 0], [4, 8, 0], [226, 0, 0], [180, 0, 0]],
+    "action": [[38, 129, 0]],
+    "control": [[38, 0, 0]],
+    "action_crc": 38508541,
+    "control_crc": 2036999375
+  },
+  {
+    "game": "Donkey Kong Classics",
+    "sha1": "E25CE19D998243F6ECCF9998379D4FC65C563B2F",
+    "goal": "jump right in Donkey Kong game A",
+    "setup": [[150, 0, 0], [4, 8, 0], [226, 0, 0], [120, 0, 0], [3, 128, 0], [8, 0, 0], [3, 8, 0], [230, 0, 0]],
+    "action": [[30, 129, 0]],
+    "control": [[30, 0, 0]],
+    "action_crc": 500653000,
+    "control_crc": 847856582
+  },
+  {
+    "game": "Gyromite",
+    "sha1": "F81B28AF2A2CA7D784CDE8E9DCF90942A9F0D561",
+    "goal": "lower the blue pillars with pad two",
+    "setup": [[150, 0, 0], [4, 8, 0], [226, 0, 0], [4, 4, 0], [20, 0, 0], [4, 4, 0], [20, 0, 0], [4, 8, 0], [714, 0, 0]],
+    "action": [[30, 0, 1]],
+    "control": [[30, 0, 0]],
+    "action_crc": 1265046509,
+    "control_crc": 1317576104
+  },
+  {
+    "game": "Super Mario Bros.",
+    "sha1": "FACEE9C577A5262DBE33AC4930BB0B58C8C037F7",
+    "goal": "stomp the first Goomba for 100 points",
+    "setup": [[150, 0, 0], [4, 8, 0], [226, 0, 0], [83, 130, 0]],
+    "action": [[18, 131, 0], [38, 130, 0]],
+    "control": [[56, 0, 0]],
+    "action_crc": 699116493,
+    "control_crc": 1087857382
+  },
+  {
+    "game": "Wild Gunman",
+    "sha1": "598958B8253CB1E6319D351B8FC50A169D863472",
+    "goal": "win the first duel",
+    "setup": [[150, 0, 0, 128, 120, 0], [4, 8, 0, 128, 120, 1], [880, 0, 0, 128, 120, 0]],
+    "action": [[6, 0, 0, 128, 132, 1], [105, 0, 0, 128, 132, 0]],
+    "control": [[6, 0, 0, 0, 240, 1], [105, 0, 0, 0, 240, 0]],
+    "action_crc": 2532522182,
+    "control_crc": 2480187955
+  },
+  {
+    "game": "Hogan's Alley",
+    "sha1": "C200D0BF8914B2116720BF8A29B5521C3CEFA36A",
+    "goal": "score 1,000 against the rightmost target",
+    "setup": [[150, 0, 0, 128, 120, 0], [4, 8, 0, 128, 120, 1], [500, 0, 0, 128, 120, 0]],
+    "action": [[6, 0, 0, 191, 110, 1], [48, 0, 0, 191, 110, 0]],
+    "control": [[6, 0, 0, 0, 240, 1], [48, 0, 0, 0, 240, 0]],
+    "action_crc": 2467403551,
+    "control_crc": 830121775
+  },
+  {
+    "game": "Hogan's Alley",
+    "sha1": "C200D0BF8914B2116720BF8A29B5521C3CEFA36A",
+    "goal": "receive a miss for striking the civilian",
+    "setup": [[150, 0, 0, 128, 120, 0], [4, 8, 0, 128, 120, 1], [500, 0, 0, 128, 120, 0]],
+    "action": [[6, 0, 0, 128, 110, 1], [48, 0, 0, 128, 110, 0]],
+    "control": [[6, 0, 0, 0, 240, 1], [48, 0, 0, 0, 240, 0]],
+    "action_crc": 1006871398,
+    "control_crc": 830121775
+  },
+  {
+    "game": "Gumshoe",
+    "sha1": "F3250A728E7A1C21E011F187B90EE553C2D7FA7C",
+    "goal": "jump by shooting Stevenson",
+    "setup": [[150, 0, 0, 128, 120, 0], [4, 8, 0, 128, 120, 1], [300, 0, 0, 128, 120, 0], [5, 0, 0, 128, 120, 1], [440, 0, 0, 128, 120, 0]],
+    "action": [[6, 0, 0, 96, 200, 1], [14, 0, 0, 96, 200, 0]],
+    "control": [[6, 0, 0, 0, 240, 1], [14, 0, 0, 0, 240, 0]],
+    "action_crc": 2514771691,
+    "control_crc": 3778735273
+  },
+  {
+    "game": "Duck Hunt",
+    "sha1": "FB853A77E02F1CEAE933DFF762CD0C2F6E0B2E27",
+    "goal": "hit ten ducks in round one",
+    "agent": "duck_hunt"
+  }
+]
