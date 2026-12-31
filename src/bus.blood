@@ -458,6 +458,9 @@ fn power(move board: Board) -> Console {
     Console { cpu: Registers { pc:start },bus:Bus { board, synth:Synth {pcm:[]}, video:display(), memory:zeros(2048) } }
 }
 
+// Keep instruction dispatch in the frame loop so register saves and
+// restores need not repeat at each instruction boundary.
+@inline(always)
 fn advance(mut c: Console) {
     if c.cpu.halt { clock_bus(mut c.bus); return }
     if (c.bus.edge && !c.bus.defer_nmi) || c.bus.irq {
