@@ -4,10 +4,12 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
+import zlib
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
-from compatibility import changed, evidence, identify, inventory, parts, releases
+from compatibility import OVERDUMPS, changed, evidence, identify, inventory, parts, releases
 from protocol import probe
 
 
@@ -46,6 +48,25 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(identify(data,{half}),(half,'mirrored'))
         data[529]^=1
         self.assertEqual(identify(data,{half})[1],'unmatched')
+
+    def test_overdump_requires_complete_container_and_catalog_chip(self):
+        prg=bytes(32768)
+        chip=bytes([3])*16384
+        container=prg+bytes([255])*16384+chip
+        data=b'NES\x1a'+bytes([2,4,48,0])+bytes(8)+container
+        digest=sha1(prg+chip).hexdigest().upper()
+        crc=zlib.crc32(container)
+        entry=(3,2,4,2,2,zlib.crc32(prg+chip))
+        self.assertEqual(identify(data,{digest})[1],'unmatched')
+        with patch.dict(OVERDUMPS,{crc:entry}):
+            self.assertEqual(identify(data,{digest}),(digest,'overdump'))
+            self.assertEqual(identify(data,set())[1],'unmatched')
+            for at,mask in [(6,16),(7,8),(16,1),(40000,1),(60000,1)]:
+                changed=bytearray(data)
+                changed[at]^=mask
+                self.assertEqual(identify(changed,{digest})[1],'unmatched')
+            OVERDUMPS[crc]=(*entry[:5],0)
+            self.assertEqual(identify(data,{digest})[1],'unmatched')
 
     def test_duplicate_files_and_invalid_archives(self):
         with tempfile.TemporaryDirectory() as td:

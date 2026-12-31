@@ -121,3 +121,17 @@ const CART_PINS:[u64;585]=[
     0x7e7204520181022,0x7e7389888181021,0x7e90faa68088004,0x7ebf4d3f0084084,0x7ec6b63a8104002,
     0x7effc06a8081014,0x7f046b010084084,0x7f48380a8104006,0x7f926bca000080a,0x7fa9eb9f0104002,
 ]
+
+// Original CRC and geometry -> catalog CRC, starting CHR bank, CHR bank count.
+fn legacy_chr(crc: u32, id: u8, pages: u8, tiles: u8) -> u64 {
+    match crc {
+        0x06c4fd92 => if id==1 && pages==16 && tiles==32 { 0x06961be40010 } else { 0 },
+        0x0fc72a80 => if id==1 && pages==8 && tiles==16 { 0x20353e630008 } else { 0 },
+        0x238e1848 => if id==3 && pages==2 && tiles==4 { 0xbbed6e6e0202 } else { 0 },
+        0x2a79d3ba => if id==119 && pages==8 && tiles==16 { 0x383cabbf0008 } else { 0 },
+        0x398a627d => if id==0 && pages==2 && tiles==4 { 0x778330160001 } else { 0 },
+        0x703e1948 => if id==3 && pages==2 && tiles==4 { 0xab2006b40002 } else { 0 },
+        0x9474c09c => if id==1 && pages==8 && tiles==16 { 0xe7ead93b0004 } else { 0 },
+        _ => 0
+    }
+}

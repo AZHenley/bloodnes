@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha1, sha256
 import json
 import os
+import zlib
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -16,6 +17,7 @@ from zipfile import BadZipFile
 
 from endings import LIMIT, ROOT, single_member
 from explore import Bloodnes, EXE, SOLID, signature
+from cart_metadata import OVERDUMPS
 
 URL = ('https://raw.githubusercontent.com/TASEmulators/BizHawk/'
        'c6987c8e432adf1112abcd1bc7f81f3aa1793536/Assets/gamedb/NesCarts.xml')
@@ -89,11 +91,33 @@ def mirrors(data, minimum):
         yield data
 
 
+def recovered_payload(data):
+    # Match the native decoder's safeguards before claiming a catalog case.
+    if data[7]&12==8 or data[6]&4:
+        return None
+    prg,tiles=parts(data)
+    entry=OVERDUMPS.get(zlib.crc32(prg+tiles))
+    if not entry:
+        return None
+    mapper,pages,count,start,length,crc=entry
+    signed=data[7:10]==b'Dis' or data[7:12]==b'P11Ni'
+    declared=data[6]>>4 | (0 if signed else data[7]&240)
+    if (declared,data[4],data[5])!=(mapper,pages,count):
+        return None
+    chip=prg+tiles[start*8192:(start+length)*8192]
+    return chip if zlib.crc32(chip)==crc else None
+
+
 def identify(data, targets):
     prg,chr_rom=parts(data)
     digest=sha1(prg+chr_rom).hexdigest().upper()
     if digest in targets:
         return digest,'exact'
+    recovered=recovered_payload(data)
+    if recovered:
+        normalized=sha1(recovered).hexdigest().upper()
+        if normalized in targets:
+            return normalized,'overdump'
     # A copier can repeat a smaller chip. Never trim arbitrary trailing
     # bytes within declared PRG/CHR, or accept an ambiguous reduction.
     possible={sha1(p+c).hexdigest().upper() for p in mirrors(prg,16384)
@@ -253,7 +277,27 @@ def probe(key,labels,entries,refs,alternate):
                         raise ValueError('reference board changed')
                     row['review_frames']=[s['frame'] for s in ref['samples']
                         if s['between']['error']==0 and all((c['error'] or 0)>.15 for c in s['cores'])]
-            row.update(exercise(path,timing,mapper))
+            result=exercise(path,timing,mapper)
+            if kind=='overdump':
+                # Check the untouched file against an independent, temporary
+                # cartridge containing exactly the catalog chips. Require
+                # the same wiring, mapped sizes and replay signatures.
+                data=read_cart(path)
+                payload=recovered_payload(data)
+                if not payload or sha1(payload).hexdigest().upper()!=digest:
+                    raise ValueError('unverified CHR chip')
+                header=bytearray(16)
+                header[:5]=data[:5]
+                header[5]=(len(payload)-header[4]*16384)//8192
+                header[6]=((mapper & 15)<<4) | labels[0].get('mirror',data[6]&1)
+                header[7]=mapper & 240
+                canonical=Path(td)/'chips.nes'
+                canonical.write_bytes(header+payload)
+                chip_info=json.loads(subprocess.check_output([EXE,'info',canonical],timeout=10,
+                                     env=dict(os.environ,BLOODNES_REGION='auto')))
+                if info!=chip_info or result!=exercise(canonical,timing,mapper):
+                    raise ValueError('overdump differs from catalog chip replay')
+            row.update(result)
     except (OSError,RuntimeError,ValueError,KeyError,subprocess.SubprocessError,BadZipFile) as error:
         row.update(status='error',reason=str(error)[:180])
     return row

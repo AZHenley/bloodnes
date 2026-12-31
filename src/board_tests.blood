@@ -581,3 +581,13 @@ test "legacy board lookup scopes fixed wiring and PAL to exact chip sets" {
     assert legacy_pins(0,0,1,1)==0
     assert legacy_pins(0xffffffff,0,1,1)==0
 }
+
+test "legacy CHR overdump metadata requires matching image and geometry" {
+    let chip=legacy_chr(0x238e1848,3,2,4)
+    assert chip>>16==0xbbed6e6e
+    assert (chip>>8) & 255 == 2 && chip & 255 == 2
+    assert legacy_chr(0x238e1848,0,2,4)==0
+    assert legacy_chr(0x238e1848,3,1,4)==0
+    assert legacy_chr(0x238e1848,3,2,2)==0
+    assert legacy_chr(0x238e1849,3,2,4)==0
+}
