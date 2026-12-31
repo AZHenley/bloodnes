@@ -88,6 +88,10 @@ def play(case, original, rom, args, work, expected):
     return len(rows), rows[-1]['frames']
 
 
+def goal_status(cases):
+    return 2 if any(c['status'] in ('review', 'halt', 'miss') for c in cases) else 0
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('roms', type=Path)
@@ -149,7 +153,8 @@ def main():
     print(halts, 'known CPU halt reproductions')
     unresolved = sum(c['status']=='review' for c in cases.values())
     print(unresolved, 'recordings still need outcome review or resynchronization')
-    return 2 if (unresolved or halts) and args.require_goals else 0
+    print(sum(c['status']=='miss' for c in cases.values()), 'recorded target misses')
+    return goal_status(cases.values()) if args.require_goals else 0
 
 
 if __name__ == '__main__':

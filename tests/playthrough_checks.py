@@ -6,7 +6,7 @@ from pathlib import Path
 import unittest
 from zipfile import ZipFile
 
-from playthroughs import FIELDS, HERE, traces, validate
+from playthroughs import FIELDS, HERE, goal_status, traces, validate
 from route_inputs import decode, unpack
 from playthrough_report import summarize
 
@@ -100,6 +100,12 @@ class ControllerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate([failed], [failed])
         validate([failed], [failed], True)
+
+    def test_strict_goals(self):
+        goals = [dict(status=s) for s in ('ending', 'result', 'milestone')]
+        self.assertEqual(goal_status(goals), 0)
+        for status in ('miss', 'review', 'halt'):
+            self.assertEqual(goal_status(goals+[dict(status=status)]), 2)
 
     def test_manifest(self):
         with (HERE/'playthroughs.csv').open() as f:

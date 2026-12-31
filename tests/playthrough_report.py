@@ -14,12 +14,12 @@ def summarize(rows):
     for row in rows:
         outcomes[row['game']].append(row['status'])
     counts = Counter(min(statuses, key=PRIORITY.index) for statuses in outcomes.values())
-    pending = counts['review'] + counts['milestone']
     return (f"We tried {len(rows):,} distinct controller recordings on {len(outcomes):,} games.\n"
             f"We reviewed endings in {counts['ending']} games and match, race or score outcomes "
             f"in {counts['result']} more.\n"
-            f"Of the rest, {counts['miss']} missed a target, {counts['halt']} halted "
-            f"and {pending} still need review.")
+            f"Another {counts['milestone']} reached a milestone short of a full ending. "
+            f"Of the rest, {counts['miss']} missed a target,\n"
+            f"{counts['halt']} halted and {counts['review']} still need review.")
 
 
 def main():
