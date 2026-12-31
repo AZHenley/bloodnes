@@ -1,5 +1,5 @@
-// Test-only wrapper linked in a temporary build. There is no movie input
-// path in the shipping desktop player.
+// Drive both SDL gamepads through a temporary build. The shipping player
+// never reads simulated device input from stdin.
 #define bn_poll poll_desktop
 #define bn_editor editor_desktop
 #include "player.c"
@@ -144,12 +144,13 @@ uint32_t bn_poll(void) {
     }
     // Try to pause, step, load, save or select accessories during the race.
     static const SDL_Scancode shortcuts[]={SDL_SCANCODE_SPACE,SDL_SCANCODE_PERIOD,SDL_SCANCODE_F5,
-        SDL_SCANCODE_F8,SDL_SCANCODE_F6,SDL_SCANCODE_F7,SDL_SCANCODE_F9,SDL_SCANCODE_C};
+        SDL_SCANCODE_F8,SDL_SCANCODE_F6,SDL_SCANCODE_F7,SDL_SCANCODE_F9,SDL_SCANCODE_C,
+        SDL_SCANCODE_MINUS,SDL_SCANCODE_EQUALS,SDL_SCANCODE_LEFTBRACKET,SDL_SCANCODE_RIGHTBRACKET};
     static unsigned frame;
     if (frame==0 || frame==60) press(SDL_SCANCODE_I);
     press(shortcuts[frame++%SDL_arraysize(shortcuts)]);
     uint32_t keys=poll_desktop();
-    if (bn_accessory()!=0 || keys>>16 || info!=(frame<=60)) exit(6);
+    if (speeds[rate]!=100 || bn_accessory()!=0 || keys>>16 || info!=(frame<=60)) exit(6);
     // Also force the held-key flags for rewind and fast-forward.
     return keys | (3u<<20);
 }

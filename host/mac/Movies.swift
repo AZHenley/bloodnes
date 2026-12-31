@@ -37,6 +37,10 @@ enum MovieAction {
             error = "Choose a new filename to keep the existing recording."
             return
         }
+        if action == .video && FileManager.default.fileExists(atPath:output.path + ".bin") {
+            error = "An input recording already exists for that video. Choose another name or export the existing inputs."
+            return
+        }
         if video, let encoder {
             guard let tool = Bundle.main.url(forResource:"video",withExtension:"py") else {
                 error = "The video exporter is missing from this app."

@@ -340,7 +340,8 @@ static void draw_info(int mode,uint32_t period,uint32_t pads,uint64_t frame,uint
     const unsigned mint=0x56e6bf, gold=0xffce65, blue=0x82baff, red=0xff6275;
     const unsigned accent=mode==PAUSED ? gold : mode==REWIND ? red : mode==FAST ? blue : mint;
     const char *status=mode==PAUSED ? "PAUSED" : mode==REWIND ? "REWIND" :
-        mode==FAST ? "FAST FORWARD" : race ? "RACE" : "PLAYING";
+        mode==FAST ? "FAST FORWARD" : session_mode==2 ? "RECORDING" :
+        session_mode==3 ? "PLAYBACK" : race ? "RACE" : "PLAYING";
     char text[32];
     sample_rate(SDL_GetTicksNS(),frame,mode,period);
     block(0,0,PANEL,view_height(),bg);

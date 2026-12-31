@@ -18,8 +18,8 @@ def exact(stream, n):
 
 
 def encode(player, rom, inputs, folder, ffmpeg):
-    # A single emulation pass produces video and PCM. Stage only compressed
-    # video and audio on disk so long runs don't store raw frame buffers.
+    # A single emulation pass produces video and PCM. Stage compressed
+    # video and raw audio on disk so long runs don't store raw frame buffers.
     frames, odd = divmod(inputs.stat().st_size, 2)
     if not frames or odd or frames > 10_000_000:
         raise ValueError("Expected 1 to 10,000,000 pairs of pad bytes")
@@ -61,15 +61,24 @@ def main():
         parser.error('install FFmpeg with brew install ffmpeg')
     if args.output.suffix.lower() != '.mp4' or os.path.lexists(args.output):
         parser.error('choose a new .mp4 filename')
+    # Keep the tiny input movie beside the destination until the MP4 is
+    # complete. A missing codec, interrupted export or full disk is retryable.
+    inputs = args.inputs
+    if not inputs:
+        inputs = Path(str(args.output) + '.bin')
+        if os.path.lexists(inputs):
+            parser.error(f'{inputs} exists. Pick a new filename or export it with --inputs')
+        subprocess.run([args.player, 'record', args.rom, inputs], check=True)
+        recorded = inputs.stat()
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
-        inputs = args.inputs
-        if not inputs:
-            inputs = folder/'inputs.bin'
-            subprocess.run([args.player, 'record', args.rom, inputs], check=True)
         encoded = encode(args.player, args.rom, inputs, folder, args.ffmpeg)
         with encoded.open('rb') as src, args.output.open('xb') as dst:
             shutil.copyfileobj(src, dst)
+    if not args.inputs and inputs.exists():
+        current = inputs.stat()
+        if os.path.samestat(recorded, current) and recorded.st_mtime_ns == current.st_mtime_ns:
+            inputs.unlink()
 
 
 if __name__ == '__main__':

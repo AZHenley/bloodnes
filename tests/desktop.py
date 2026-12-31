@@ -56,6 +56,15 @@ def main():
         print('PASS RAM search, decimal and hex edits, freeze across frames, unlock and bounds',flush=True)
         print('PASS info panel rate, pause, mute, step, rewind, fast-forward and toggle',flush=True)
         stream = bytes(b for i in range(256) for b in [i,255-i])
+        movie = folder/'two pads.bin'
+        frames = str(len(stream)//2)
+        recorded = subprocess.check_output([exe,'record',rom,movie,frames],input=stream,env=env,timeout=15)
+        assert movie.read_bytes() == bytes(map(clean,stream))
+        # Move both virtual controllers during playback. Only the movie should
+        # reach the emulated ports, even if conflicting inputs arrive live.
+        watched = subprocess.check_output([exe,'watch',rom,movie],input=stream[::-1],env=env,timeout=15)
+        assert json.loads(watched) == json.loads(recorded)
+        print('PASS both virtual controllers recorded and played back across all 256 masks',flush=True)
         for region in ('ntsc','pal'):
             trace,_ = play(exe,rom,stream,region)
             # This diagnostic never enables rendering, so NTSC has no short frames.

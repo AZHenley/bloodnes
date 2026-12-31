@@ -1,6 +1,7 @@
 """Check the desktop movie format, replay and synchronized export with a generated probe."""
 import json
 import os
+import shlex
 from pathlib import Path
 from subprocess import check_output, run
 import sys
@@ -32,6 +33,26 @@ def test(folder,region):
     assert audio['codec_name']=='aac' and audio['sample_rate']=='48000'
     skew=abs(float(video['duration'])-float(audio['duration']))
     assert skew<0.021,skew
+    assert movie.read_bytes()==bytes([128,1,129,3])*30
+    if region=='ntsc':
+        # Simulate Escape after 12 frames, then force an encoder failure.
+        player=folder/'bounded player'
+        player.write_text('#!/bin/sh\nif [ "$1" = record ]; then set -- "$@" 12; fi\nexec '+
+                          shlex.quote(str(EXE))+' "$@"\n')
+        player.chmod(0o700)
+        live=folder/'live.mp4'
+        recovery=folder/'live.mp4.bin'
+        command=[sys.executable,'tools/video.py',rom,live,'--player',player]
+        assert run([*command,'--ffmpeg','/usr/bin/false'],env=env,capture_output=True).returncode!=0
+        assert not live.exists() and recovery.read_bytes()==bytes(24)
+        assert run(command,env=env,capture_output=True).returncode!=0
+        run([*command,'--inputs',recovery],env=env,capture_output=True,check=True)
+        assert live.exists() and recovery.exists()
+        live.unlink()
+        recovery.unlink()
+        run(command,env=env,capture_output=True,check=True)
+        assert live.exists() and not recovery.exists()
+        print('PASS recovery and retry after interrupted video export')
     print(f"PASS {region} recording, playback and 60-frame MP4 export, duration gap {skew*1000:.2f} ms")
 
 for region in ('ntsc','pal'):

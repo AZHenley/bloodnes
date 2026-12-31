@@ -137,7 +137,11 @@ struct Slot: Identifiable {
             Task { @MainActor in
                 self.player = nil
                 self.playing = nil
-                if child.terminationStatus != 0 {
+                if child.terminationStatus != 0, video, let output,
+                   arguments?.contains("--inputs") == false,
+                   FileManager.default.fileExists(atPath: output.path + ".bin") {
+                    self.error = "Video export failed. Your inputs are in \(output.lastPathComponent).bin beside the video destination. Use Export Recording to MP4 to retry."
+                } else if child.terminationStatus != 0 {
                     self.error = arguments != nil ? "Recording failed. Check the cartridge, recording and output path." :
                         resume ? "Check the cartridge and saved state. The player couldn't resume this slot." :
                         "Couldn't start \(game.title). Check the cartridge format and save files."
