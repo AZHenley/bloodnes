@@ -1,0 +1,174 @@
+"""Decode the controller-only subset of archived NES FM2, FCM and BK2 recordings.
+
+Cart and input SHA-256 pins in the route manifest select the actual bytes.
+Reset is applied at the start of its frame, followed by the two pad masks.
+"""
+from functools import lru_cache
+from hashlib import sha256
+from io import BytesIO
+from pathlib import Path
+import re
+import subprocess
+from zipfile import ZipFile
+
+from endings import LIMIT
+
+
+def member(z, name, limit=64*1024*1024):
+    if z.getinfo(name).file_size > limit:
+        raise ValueError('oversized input log')
+    return z.read(name)
+
+
+def unpack(raw):
+    if len(raw) > LIMIT:
+        raise ValueError('oversized controller archive')
+    with ZipFile(BytesIO(raw)) as z:
+        names = z.namelist()
+        if len(names) != 1 or not names[0].lower().endswith(('.fm2', '.bk2', '.fcm')):
+            raise ValueError('expected one FM2, FCM or BK2')
+        return member(z, names[0])
+
+
+@lru_cache(maxsize=1024)
+def buttons(data, bizhawk):
+    if len(data) != 8:
+        raise ValueError('expected eight buttons')
+    order = (4, 5, 6, 7, 3, 2, 1, 0) if bizhawk else (7, 6, 5, 4, 3, 2, 1, 0)
+    return sum(1 << i for c, i in zip(data, order) if c not in (32, 46))
+
+
+
+def legacy_events(movie):
+    """FCM v2. Read only timestamped controller changes, ignoring state data."""
+    def word(i):
+        return int.from_bytes(movie[i:i+4], 'little')
+    if len(movie) < 52 or word(4) != 2 or movie[8] & 36 or not (movie[8] & 10):
+        raise ValueError('expected NTSC power or reset FCM v2')
+    size, start, count = word(20), word(28), word(12)
+    if start < 52 or start + size > len(movie) or not 0 < count <= 10000000:
+        raise ValueError('invalid event extent')
+    pos, end, frame, state = start, start+size, 0, 0
+    data = bytearray(3*count)
+    while pos < end:
+        op = movie[pos]
+        pos += 1
+        length = (op >> 5) & 3
+        delay = int.from_bytes(movie[pos:pos+length], 'little')
+        pos += length
+        # Some early encoders stored one additional high byte on wrap.
+        if length in (1, 2) and delay == 0 and pos < end:
+            delay = movie[pos] << (length*8)
+            pos += 1
+        until = frame + delay
+        if pos > end or until > count:
+            raise ValueError('FCM event outside movie')
+        data[3*frame+1:3*until:3] = bytes([state & 255])*delay
+        data[3*frame+2:3*until:3] = bytes([state >> 8])*delay
+        frame = until
+        key = op & 31
+        if op & 128:
+            if key == 1 and 0 < frame < count:
+                data[frame*3] = 1
+            elif key and not (frame == 0 and key in (1,2)):
+                raise ValueError('unsupported FCM console command')
+        elif key < 16:
+            state ^= 1 << key
+        else:
+            raise ValueError('expected two standard pads')
+    data[3*frame+1::3] = bytes([state & 255])*(count-frame)
+    data[3*frame+2::3] = bytes([state >> 8])*(count-frame)
+    return data
+
+
+def decode(movie, trim):
+    """Return reset, pad 1 and pad 2 bytes per frame, plus port 2 topology."""
+    if movie.startswith(b'FCM\x1a'):
+        data = legacy_events(movie)
+        return shift(data, trim), True
+    bk = movie.startswith(b'PK')
+    if bk:
+        with ZipFile(BytesIO(movie)) as z:
+            header = member(z, 'Header.txt', LIMIT).decode('utf-8-sig').splitlines()
+            lines = member(z, 'Input Log.txt').splitlines()
+        if ('Platform NES' not in header or 'PAL 1' in header or
+                len(lines) < 4 or lines[0] != b'[Input]' or lines[-1] != b'[/Input]'):
+            raise ValueError('unsupported BK2 header')
+        key = lines[1]
+        pad = b'#P1 Up|P1 Down|P1 Left|P1 Right|P1 Start|P1 Select|P1 B|P1 A|'
+        two = b'P2 Up' in key
+        controls = pad + (pad.replace(b'P1', b'P2') if two else b'')
+        if key not in (b'LogKey:#Power|Reset|'+controls, b'LogKey:#Reset|Power|'+controls):
+            raise ValueError('unsupported BK2 controllers')
+        lines = lines[2:-1]
+    else:
+        text, mark, body = movie.partition(b'\n|')
+        header = text.decode('utf-8-sig', errors='replace').splitlines()
+        two = 'port1 1' in header
+        # Some older FCEUX files omit palFlag or carry a stale expansion
+        # port number. No expansion bytes are accepted below.
+        required = {'port0 1', 'port1 1' if two else 'port1 0', 'fourscore 0'}
+        if not mark or not required.issubset(header) or 'binary 1' in header or 'palFlag 1' in header:
+            raise ValueError('unsupported FM2 controllers or region')
+        lines = (b'|'+body).splitlines()
+    if any(line.lower().startswith(('savestate ', 'startsfromsavestate 1',
+                                    'startsfromsaveram 1')) for line in header):
+        raise ValueError('requires initial state')
+    data = bytearray()
+    for line in lines:
+        if not line or (not bk and line.startswith((b'subtitle ', b'#'))):
+            continue
+        fields = line.split(b'|')
+        # Some BizHawk archives omit all released buttons on the second
+        # pad, or retain an extra empty field for a disconnected port.
+        if bk and len(fields) == 4 and two and fields[-1] == b'':
+            fields.insert(3, b'........')
+        if bk and len(fields) == 5 and not two and fields[3:] == [b'', b'']:
+            fields.pop()
+        if (len(fields) != ((5 if two else 4) if bk else 6) or
+                fields[0] or any(fields[4:]) or (not two and fields[3])):
+            raise ValueError('malformed controller frame')
+        command = fields[1]
+        if bk:
+            command = command.upper()
+            if command not in (b'..', b'R.', b'.R', b'P.', b'.P'):
+                raise ValueError('unknown BK2 command')
+            power, reset = b'P' in command, b'R' in command
+        else:
+            if command not in (b'0', b'1', b'2'):
+                raise ValueError('unknown FM2 command')
+            power, reset = command == b'2', command == b'1'
+        if power and data:
+            raise ValueError('mid-run power cycle')
+        # First-frame power/reset coincides with a cold boot.
+        data.extend((int(bool(data) and reset), buttons(fields[2], bk),
+                     buttons(fields[3], bk) if two else 0))
+    return shift(data, trim), two
+
+
+def shift(data, trim):
+    if trim not in (-1, 0, 1) or len(data) <= trim*3 or any(data[:max(0, trim*3)]):
+        raise ValueError('invalid neutral startup trim')
+    return bytes(max(0, -trim*3)) + bytes(data[max(0, trim*3):])
+
+
+def recording(case, folder, fetch):
+    number = case['movie']
+    if not re.fullmatch('[0-9]+', number):
+        raise ValueError('expected numeric TASVideos publication ID')
+    path = Path(folder)/(number+'.zip')
+    if path.exists():
+        raw = path.read_bytes()
+    elif fetch:
+        url = f'https://tasvideos.org/{number}M?handler=Download'
+        raw = subprocess.check_output(['curl', '-fsSL', '--max-time', '60',
+                                       '--max-filesize', str(LIMIT), url])
+    else:
+        raise ValueError('missing controller archive (use --fetch)')
+    movie = unpack(raw)
+    if sha256(movie).hexdigest() != case['input_sha256']:
+        raise ValueError('controller checksum mismatch')
+    data, two = decode(movie, int(case['trim']))
+    if not path.exists():
+        path.write_bytes(raw)
+    return data, two

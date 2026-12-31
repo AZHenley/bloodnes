@@ -1,0 +1,96 @@
+"""Fast self-checks for playthrough parsers, measurements and classifications."""
+import csv
+from io import BytesIO
+import json
+from pathlib import Path
+import unittest
+from zipfile import ZipFile
+
+from playthroughs import FIELDS, HERE, traces, validate
+from route_inputs import decode, unpack
+
+
+FM2 = b'version 3\npalFlag 0\nport0 1\nport1 1\nport2 0\nfourscore 0\n'
+KEY = b'LogKey:#Power|Reset|#P1 Up|P1 Down|P1 Left|P1 Right|P1 Start|P1 Select|P1 B|P1 A|'
+
+
+def bk2(rows):
+    data = BytesIO()
+    with ZipFile(data, 'w') as z:
+        z.writestr('Header.txt', 'Platform NES\r\nPAL 0\r\n')
+        z.writestr('Input Log.txt', b'[Input]\n'+KEY+b'\n'+rows+b'[/Input]\n')
+    return data.getvalue()
+
+
+class ControllerTests(unittest.TestCase):
+    def test_two_pads(self):
+        movie = FM2+b'|2|........|........||\n|0|R......A|.L..T...||\n|1|..D.....|.....S..||'
+        self.assertEqual(decode(movie, 1), (bytes([0,129,72,1,32,4]), True))
+        self.assertEqual(decode(movie, -1)[0], bytes(3)+decode(movie,0)[0])
+
+    def test_one_pad(self):
+        data = bk2(b'|..|U..R...A|\n|.r|.DL.SsB.|\n')
+        self.assertEqual(decode(data, 0), (bytes([0,145,0,1,110,0]), False))
+        with self.assertRaises(ValueError):
+            decode(data, 1)
+
+    def test_unsupported_commands(self):
+        inputs = b'|0|........|........||\n|2|........|........||'
+        for movie in (FM2+inputs, FM2.replace(b'palFlag 0', b'palFlag 1')+inputs[:24],
+                      FM2+b'savestate abc\n'+inputs[:24], bk2(b'|..|........|\n|P.|........|\n')):
+            with self.assertRaises(ValueError):
+                decode(movie, 0)
+        data = BytesIO()
+        with ZipFile(data, 'w') as z:
+            z.writestr('other.nes', b'')
+        with self.assertRaises(ValueError):
+            unpack(data.getvalue())
+
+    def test_checkpoint_error(self):
+        row = dict.fromkeys(FIELDS, 1)
+        row['halt'] = 0
+        validate([row], [row])
+        for changed in ([], [row, row], [dict(row, pcm=2)], [dict(row, video=2)]):
+            with self.assertRaises(ValueError):
+                validate([row], changed)
+        failed = dict(row, halt=True, input_frame=0)
+        with self.assertRaises(ValueError):
+            validate([failed], [failed])
+        validate([failed], [failed], True)
+
+    def test_manifest(self):
+        with (HERE/'playthroughs.csv').open() as f:
+            cases = list(csv.DictReader(f))
+        old = {row['movie']:row for row in json.loads((HERE/'endings.json').read_text())}
+        checks = traces(HERE/'route_checks.csv')
+        self.assertEqual({row['route'] for row in cases}, checks.keys())
+        self.assertEqual(len(checks), len(cases))
+        self.assertEqual(len({row['input_sha256'] for row in cases}),len(cases))
+        for r in cases:
+            self.assertRegex(r['route'], r'^(tas|legacy)[0-9]+$')
+            self.assertIn(r['status'], ['ending','result','milestone','miss','review','halt'])
+            self.assertIn(r['ram'], ['zero','striped','ones'])
+            self.assertIn(r['port2'], ['empty','pad'])
+            if r['source']=='legacy':
+                ref = old.pop(r['movie'])
+                for field in ('cart_sha256','input_sha256'):
+                    self.assertEqual(r[field], ref[field])
+            else:
+                self.assertEqual(r['route'], 'tas'+r['movie'])
+            seq = checks[r['route']]
+            validate(seq, seq, r['status']=='halt')
+            last = seq[-1]['frames']
+            at = int(r['frames'])
+            marks = set(range(1800, last+1, 1800)) | {last}
+            if r['status']!='halt':
+                self.assertEqual(last, at+int(r['tail']))
+                marks.update(n for n in (at,at+300,at+900) if n<=last)
+            self.assertEqual([v['frames'] for v in seq], sorted(marks))
+            for x,y in zip(seq,seq[1:]):
+                self.assertLess(x['cycles'],y['cycles'])
+                self.assertLess(x['samples'],y['samples'])
+        self.assertFalse(old)
+
+
+if __name__ == '__main__':
+    unittest.main()

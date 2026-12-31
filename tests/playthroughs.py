@@ -1,0 +1,156 @@
+"""Run the long-form NES regression corpus. Finishing an input is not a win."""
+from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
+from pathlib import Path
+import argparse
+import csv
+import json
+import os
+import subprocess
+from tempfile import TemporaryDirectory
+from zipfile import BadZipFile
+
+from endings import ROOT, cartridges, inputs
+from route_inputs import recording
+
+HERE = Path(__file__).resolve().parent
+FIELDS = ('frames', 'input_frame', 'polls', 'cycles', 'pc', 'halt',
+          'video', 'ram', 'samples', 'pcm')
+
+
+def legacy(row, folder, fetch):
+    stream = inputs(row, folder, fetch)
+    if 'polls' in row['expected']:
+        return 'polls', stream, True
+    data = bytearray(len(stream)//2*3)
+    data[1::3], data[2::3] = stream[::2], stream[1::2]
+    return 'frames', data, True
+
+
+def traces(path):
+    checkpoints = {}
+    with path.open() as file:
+        for row in csv.DictReader(file):
+            checkpoints.setdefault(row['route'], []).append(
+                {key: int(row[key]) for key in FIELDS})
+    return checkpoints
+
+
+def validate(expected, actual, halt=False):
+    for wanted, got in zip(expected, actual):
+        diffs = [f'{k}={got[k]} expected {wanted[k]}' for k in FIELDS
+                 if wanted[k] != got[k]]
+        if diffs:
+            raise ValueError(f"checkpoint {wanted['frames']}: " + ', '.join(diffs))
+    if len(actual) != len(expected):
+        raise ValueError(f'{len(actual)} checkpoints, expected {len(expected)}')
+    if halt:
+        if not actual or not actual[-1]['halt'] or actual[-1]['input_frame']:
+            raise ValueError('expected recorded CPU halt before end of input')
+        return
+    if not actual or not actual[-1]['input_frame'] or any(v['halt'] for v in actual):
+        raise ValueError('halt or incomplete recording')
+
+
+def play(case, original, rom, args, work, expected):
+    if original:
+        mode, stream, connected = legacy(original, args.legacy_inputs, args.fetch)
+    else:
+        stream, connected = recording(case, args.inputs, args.fetch)
+        mode = 'frames'
+    if sha256(stream).hexdigest() != case['stream_sha256']:
+        raise ValueError('decoded input checksum mismatch')
+    if connected != (case['port2'] == 'pad'):
+        raise ValueError('controller topology mismatch')
+    if mode == 'frames' and len(stream) != 3*int(case['frames']):
+        raise ValueError('wrong frame count')
+    pad = work/'inputs.bin'
+    pad.write_bytes(stream)
+    env = dict(os.environ, BLOODNES_POWER_RAM=case['ram'], BLOODNES_REGION='ntsc',
+               BLOODNES_POWER_PALETTE='measured', BLOODNES_LXA='FF')
+    cmd = [ROOT/'bin/bloodnes', 'survey', rom, mode, pad, case['frames'], case['tail'], work]
+    if not connected:
+        cmd.append('--unplugged')
+    result = subprocess.run(cmd, env=env, capture_output=True, timeout=1200)
+    (work/'trace.jsonl').write_bytes(result.stdout)
+    halt = case['status'] == 'halt'
+    if result.returncode != (2 if halt else 0):
+        message = result.stderr.decode(errors='replace')[-300:]
+        raise ValueError(message or f'survey exit {result.returncode}: {result.stdout[-250:]}')
+    rows = [json.loads(line) for line in result.stdout.splitlines()]
+    validate(expected, rows, halt)
+    if not halt and rows[-1]['frames'] != int(case['frames']) + int(case['tail']):
+        raise ValueError('unexpected run length')
+    if original:
+        for key, value in original['expected'].items():
+            if key in rows[-1] and rows[-1][key] != value:
+                raise ValueError('original ending check changed: '+key)
+    return len(rows), rows[-1]['frames']
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('roms', type=Path)
+    p.add_argument('--fetch', action='store_true', help='fetch missing controller files only')
+    p.add_argument('--inputs', type=Path, default=ROOT/'.cache/campaign/inputs')
+    p.add_argument('--legacy-inputs', type=Path, default=ROOT/'.cache/endings/inputs')
+    p.add_argument('--output', type=Path, help='new directory for pictures, traces and failures')
+    p.add_argument('--route', action='append', help='restrict to a route ID (repeatable)')
+    p.add_argument('--jobs', type=int, default=4)
+    p.add_argument('--require-goals', action='store_true', help='also fail on unresolved goals')
+    args = p.parse_args()
+    with (HERE/'playthroughs.csv').open() as f:
+        cases = {r['route']: r for r in csv.DictReader(f)}
+    checks = traces(HERE/'route_checks.csv')
+    old = {r['movie']: r for r in json.loads((HERE/'endings.json').read_text())}
+    if cases.keys() != checks.keys() or not cases:
+        p.error('missing routes or checkpoints')
+    if args.route:
+        if set(args.route) - cases.keys():
+            p.error('unknown route')
+        cases = {key: cases[key] for key in args.route}
+    if args.jobs < 1:
+        p.error('expected positive job count')
+    index = cartridges(args.roms)
+    if args.output:
+        args.output.mkdir(parents=True, exist_ok=False)
+    for folder in (args.inputs, args.legacy_inputs):
+        folder.mkdir(parents=True, exist_ok=True)
+
+    def check(case):
+        key = case['route']
+        original = old[case['movie']] if case['source']=='legacy' else None
+        try:
+            rom = index.get(case['cart_sha256'])
+            if not rom:
+                raise ValueError('no matching cartridge')
+            with TemporaryDirectory() as tmp:
+                work = Path(tmp)
+                if args.output:
+                    work = args.output/key
+                    work.mkdir()
+                points, frames = play(case, original, rom, args, work, checks[key])
+        except (ValueError, OSError, KeyError, BadZipFile, subprocess.SubprocessError) as e:
+            print('FAIL', key, case['game'], str(e), flush=True)
+            if args.output:
+                (args.output/(key+'.error')).write_text(str(e)+'\n')
+            return 0, 0
+        print('MATCH', key, case['game'], case['status'], frames, flush=True)
+        return points, frames
+
+    with ThreadPoolExecutor(args.jobs) as pool:
+        results = list(pool.map(check, cases.values()))
+    passed = sum(int(bool(n)) for n, _ in results)
+    print(f'{passed}/{len(cases)} traces matched, {sum(n for n,_ in results)} checkpoints, '
+          f'{sum(f for _,f in results)} frames')
+    if passed != len(cases):
+        return 1
+    halts = sum(c['status']=='halt' for c in cases.values())
+    print(halts, 'known CPU halt reproductions')
+    unresolved = sum(c['status']=='review' for c in cases.values())
+    print(unresolved, 'recordings still need outcome review or resynchronization')
+    return 2 if (unresolved or halts) and args.require_goals else 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

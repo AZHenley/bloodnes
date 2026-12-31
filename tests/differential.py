@@ -57,10 +57,10 @@ def review(sample):
             all((score['error'] or 0)>0.15 for score in sample['cores']))
 
 
-def reference(host,env,rom,pads,frames,root,crop=0):
+def reference(host,env,rom,pads,frames,root,crop=0,timeout=45):
     with TemporaryDirectory(dir=root) as work:
         p=subprocess.run([*host,'--capture',rom,pads],cwd=work,env=env,
-                         capture_output=True,text=True,timeout=45,check=True)
+                         capture_output=True,text=True,timeout=timeout,check=True)
         report=json.loads(p.stdout.splitlines()[-1])
         if report['frames']!=pads.stat().st_size//3 or report['polls']<report['frames']:
             raise ValueError('incomplete movie')
