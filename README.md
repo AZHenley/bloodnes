@@ -137,9 +137,19 @@ For a light gun, set `zapper` on each step in Python or MCP. For example,
 Use x=0–255, y=0–239, or y=240 for off-screen. Keep the aim on the
 target during the game's flash after releasing the trigger. The native
 form is `[frames, pad1, 0, x, y, trigger]` with trigger 0 or 1.
-Omit both accessory fields to use the ordinary second controller.
+Omit accessory and extra player fields for two standard controllers.
 Run `python3 tests/lightgun.py "$DUCK_HUNT"` with a standalone US
 cartridge to exercise Game A using sprite positions and off-screen controls.
+
+For the [Four Score](https://www.nesdev.org/wiki/Four_Score), include
+`p3` or `p4` on every connected step. For example,
+`{"frames": 10, "p3": "A", "p4": "Left+B"}` presses buttons on both
+extra controllers in Python or MCP. An empty string keeps the adapter
+connected with all buttons on that controller released. The wire format
+is `[frames, pad1, pad2, pad3, pad4]`. The adapter uses both ports.
+The agent models the four-player serial reports. Desktop bindings
+and adapter turbo switches are outside this mode. Run
+`python3 tests/four_score.py "$ALLPADS"` with the local Allpads r8 diagnostic.
 
 For the Power Pad, use `{"frames": 30, "mat": [2, 3]}` in Python or MCP.
 An empty list releases all sensors. The wire format is
@@ -241,7 +251,7 @@ python3 tests/explore.py "$GAMES" --replay .cache/movies.jsonl --exe bin/bloodne
 ```
 
 Pass one ZIP, one NES file or a directory. Choose `--device pad` (default),
-`two-pads`, `zapper` or `mat` during exploration. The Zapper policy samples
+`two-pads`, `four-score`, `zapper` or `mat` during exploration. The Zapper policy samples
 a sprite, center screen and random aim. The mat policy tries holds and
 alternating footsteps. Use `--start-taps 2` to stop sending Start after
 two attempts, which helps avoid pausing a game in progress. Try

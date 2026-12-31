@@ -23,6 +23,24 @@ def probe(mapper=0):
     return b'NES\x1a'+bytes([2,int(mapper==119),(mapper&15)<<4,mapper&240])+bytes(8)+page*4+bytes(8192 if mapper==119 else 0)
 
 
+def four_score(rom):
+    # Sample 32 bits on each port, one byte at a time, then spin.
+    image=bytearray(probe())
+    code=bytearray.fromhex('a9 01 8d 16 40 a9 00 8d 16 40')
+    for byte in range(4):
+        code+=bytes.fromhex(f'a2 08 ad 16 40 4a 66 {byte:02x} ad 17 40 4a 66 {byte+4:02x} ca d0 f1')
+    code+=bytes([0x4c,len(code),0x80])
+    image[16:16+len(code)]=code
+    rom.write_bytes(image)
+    with Bloodnes(rom) as nes:
+        for invalid in ([1,0,0,256,1],[1,0,0,0,256]):
+            expect_error(nes,'run',moves=[invalid])
+        steps=[dict(frames=1,p1='A',p2='Start',p3='Left+B',p4='Right+Select')]
+        future=nes.predict([steps])[0]
+        assert nes.run(steps)==future
+        assert nes.ram()[:8]==bytes([1,66,8,255,8,132,4,255])
+
+
 def expect_error(nes,op,**arguments):
     before=nes.request('status')
     try:
@@ -76,7 +94,7 @@ def checks(rom):
         expect_error(nes,'predict',paths=[[[3,1,0]],[[1,256,1]]])
         expect_error(nes,'run',moves=[[3601,0,0]])
         for invalid in ([1,0,1,0],[1,0,0,4096],[1,0,1,0,0,1],[1,0,0,256,0,1],[1,0,0,0,241,1],
-                        [1,0,0,0,0,2],[1,0,0,0,0]):
+                        [1,0,0,0,0,2],[1,0,0,0,0,0,0]):
             expect_error(nes,'run',moves=[invalid])
         expect_error(nes,'cpu',steps=999999999)
         expect_error(nes,'restore',slot=2)
@@ -104,6 +122,7 @@ def checks(rom):
 if __name__=='__main__':
     with tempfile.TemporaryDirectory() as td:
         rom=Path(td)/'probe.nes'
+        four_score(rom)
         rom.write_bytes(probe())
         checks(rom)
         # Write two distinct DAC values, then halt. A trace cannot affect the live CPU.

@@ -31,6 +31,11 @@ def structs():
         lines.remove(field)
         result['Video'] = '\n'.join(lines)
         result['Bus'] += '\nvideo.' + field.strip()
+    # The Four Score shift registers follow all previous extensions.
+    lines=result['Bus'].splitlines()
+    tails,=(f for f in lines if f.strip().startswith('tails:'))
+    lines.remove(tails)
+    result['Bus']='\n'.join([*lines,tails])
     return result
 
 

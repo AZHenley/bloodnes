@@ -37,6 +37,11 @@ async def session(rom, button, expected):
         probe = (await call('predict',paths=[gun]))['outcomes'][0]
         assert await call('run',steps=gun) == probe
         assert await call('restore',slot=4)==saved
+        four = [dict(frames=3, p1='B', p3='Start', p4='Select+A')]
+        probe = (await call('predict',paths=[four]))['outcomes'][0]
+        assert await call('run',steps=four)==probe
+        assert (await client.call_tool('run',dict(steps=[dict(frames=1,p3='',mat=[])]))).isError
+        assert await call('restore',slot=4)==saved
         mat = [dict(frames=3, mat=[2,3]),dict(frames=4, mat=[6,7])]
         probe = (await call('predict',paths=[mat]))['outcomes'][0]
         assert await call('run',steps=mat) == probe

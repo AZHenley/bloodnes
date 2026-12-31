@@ -19,6 +19,8 @@ struct Bus {
     strobe: bool = false
     accessory: u32 = 0
     mat_shift: u16 = 0
+    // Second controller byte and Four Score signature behind each pad.
+    tails: [u16;2] = [0,0]
     // Transient only during frame(). A pending span contains no CPU
     // accesses to video memory or changes to cartridge mapping.
     batch: bool = false
@@ -30,6 +32,8 @@ struct Bus {
     audio_at: u64 = 0
     audio_due: u64 = 0
 }
+
+const FOUR_SCORE:u32=524288
 
 fn take_edge(mut b: Bus) -> bool {
     let raised = b.edge
@@ -45,6 +49,9 @@ fn finish(mut b: Bus) {
     if b.polling!=b.strobe && b.cycles & 1 == 0 {
         if b.polling {
             b.serial = b.pads
+            if b.accessory & FOUR_SCORE != 0 {
+                b.tails=[0x0800 | (b.accessory & 255).to_u16(),0x0400 | ((b.accessory>>8) & 255).to_u16()]
+            }
             if b.accessory & MAT_ATTACHED != 0 { b.mat_shift=mat_latch(b.accessory) }
         }
         b.polling = b.strobe
@@ -331,7 +338,7 @@ fn read_port(mut b: Bus, a: u16) -> u8 {
         b.latch=video_read(mut b.video,a & 7)
         if a & 7 == 2 && b.video.line==241 && b.video.dot<=3 { b.video.nmi=false; b.edge=false }
     } else if a == 0x4016 || a == 0x4017 {
-        if a==0x4017 && b.accessory!=0 {
+        if a==0x4017 && b.accessory!=0 && b.accessory & FOUR_SCORE == 0 {
             sync_video(mut b)
             let reading=if b.accessory & MAT_ATTACHED != 0 { mat_read(mut b) }
                 else { zapper_read(b.video,b.accessory) }
@@ -340,7 +347,14 @@ fn read_port(mut b: Bus, a: u16) -> u8 {
         }
         let port = (a & 1).to_u64()
         let bit = if b.polling { b.pads[port] & 1 } else { b.serial[port] & 1 }
-        if !b.polling { b.serial[port] = 128 | (b.serial[port] >> 1) }
+        if !b.polling {
+            let incoming:u8=128
+            if b.accessory & FOUR_SCORE != 0 {
+                incoming=((b.tails[port] & 1)<<7).to_u8()
+                b.tails[port]=0x8000 | (b.tails[port]>>1)
+            }
+            b.serial[port]=incoming | (b.serial[port]>>1)
+        }
         b.latch = (b.latch & 224) | bit
     } else if a == 0x4015 { return (b.latch & 32) | read_status(mut b) }
     else {

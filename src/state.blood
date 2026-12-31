@@ -64,10 +64,11 @@ fn thaw(mut c: Console, data: [u8]) -> bool {
     if le32(data,4)==STATE_SCHEMA { return restore_payload(mut c,data[14..end]) }
     // Previous schemas lack one or more trailing device and video fields.
     let missing:u64=match le32(data,4) {
-        0x3f732363 => 40,
-        0x4d174aab => 38,
-        0x3973a813 => 36,
-        0x2b14c45d => 1,
+        0xe952dd25 => 4,
+        0x3f732363 => 44,
+        0x4d174aab => 42,
+        0x3973a813 => 40,
+        0x2b14c45d => 5,
         _ => return false,
     }
     let payload=data[14..end].to_vec()

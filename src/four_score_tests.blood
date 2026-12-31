@@ -1,0 +1,27 @@
+namespace bloodnes
+
+test "Four Score shifts both ports independently and restores in the middle of a report" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.pads=[0x81,0x3e]
+    c.bus.accessory=FOUR_SCORE | 0xa537
+    wr(mut c.bus,0x4016,1)
+    let _=rd(mut c.bus,0)
+    let _=rd(mut c.bus,0)
+    assert rd(mut c.bus,0x4016) & 1 == 1
+    assert rd(mut c.bus,0x4017) & 1 == 0
+    wr(mut c.bus,0x4016,0)
+    let _=rd(mut c.bus,0)
+    let _=rd(mut c.bus,0)
+    c.bus.accessory=FOUR_SCORE
+    for i in 0u8..11 { assert rd(mut c.bus,0x4016) & 1 == ((0x083781u32>>i) & 1).to_u8() }
+    let saved=freeze(c)
+    for _ in 0..2 {
+        for i in 0u8..32 {
+            let bit=rd(mut c.bus,0x4017) & 1
+            assert bit==((0xff04a53eu32>>i) & 1).to_u8()
+            if i>=11 { assert rd(mut c.bus,0x4016) & 1 == ((0xff083781u32>>i) & 1).to_u8() }
+        }
+        assert thaw(mut c,saved)
+    }
+}

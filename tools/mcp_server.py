@@ -30,6 +30,8 @@ class Segment(BaseModel):
     frames: int = Field(ge=1, le=3600)
     p1: str = Field(default='', description='Join A B Select Start Up Down Left Right with +. Empty releases all.')
     p2: str = Field(default='', description='Same syntax as p1.')
+    p3: str | None = Field(default=None, description='Attach Four Score. Empty releases pad 3.')
+    p4: str | None = Field(default=None, description='Attach Four Score. Empty releases pad 4.')
     mat: list[Annotated[int, Field(ge=1, le=12, strict=True)]] | None = Field(
         default=None, max_length=12, description='Port-two Power Pad sensors, side B. Empty list releases all.')
     zapper: Zapper | None = Field(default=None, description='Replace pad 2 with a light gun for this step.')

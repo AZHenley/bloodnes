@@ -23,7 +23,7 @@ def signature(report):
 
 
 def neutral(device, frames):
-    extra = {'zapper': [0,240,0], 'mat': [0]}.get(device, [])
+    extra = {'zapper': [0,240,0], 'mat': [0], 'four-score': [0,0]}.get(device, [])
     return [frames,0,0,*extra]
 
 
@@ -49,6 +49,16 @@ def choices(rng, tap, frames, device, nes):
         # Alternate pressure on adjoining sensors at roughly 6 Hz.
         left = rng.choice([16,32,64])
         paths.append([[min(5,frames-i),0,0,left << ((i//5)%2)] for i in range(0,frames,5)])
+        return paths
+    if device == 'four-score':
+        if tap:
+            paths.append([[2,8,8,8,8],[frames-2,0,0,0,0]])
+        else:
+            paths.append([[frames,129,65,130,66]])
+        for player in (2,3):
+            buttons=[0]*4
+            buttons[player]=rng.choice([1,2,4,8,16,32,64,128])
+            paths.append([[2,*buttons],[frames-2,0,0,0,0]])
         return paths
     if device == 'two-pads':
         paths.append([[2,8,8],[frames-2,0,0]] if tap else [[frames,129,65]])
@@ -175,7 +185,7 @@ def main():
     source.add_argument('--replay', type=Path, help='play the recorded inputs and check each boundary')
     source.add_argument('--rerecord', type=Path, help='reuse recorded inputs, replacing expected results in a new output file')
     source.add_argument('--retry-review', type=Path, help='explore only review flags from an earlier run')
-    parser.add_argument('--device', choices=('pad','two-pads','zapper','mat'), default='pad',
+    parser.add_argument('--device', choices=('pad','two-pads','four-score','zapper','mat'), default='pad',
                         help='exploration inputs. Replay always uses the recorded devices')
     parser.add_argument('--exe', type=Path, default=EXE)
     parser.add_argument('--jobs', type=int, default=6)

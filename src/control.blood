@@ -66,7 +66,7 @@ fn plan(list: std.json.Value, mut remaining: u64) -> Option<Vec<Segment>> {
     let path: Vec<Segment>=[]
     for j in 0u64..list.len() {
         let row=list.at_view(j) ?? return .None
-        if !row.is_array() || (row.len()!=3 && row.len()!=4 && row.len()!=6) { return .None }
+        if !row.is_array() || row.len()<3 || row.len()>6 { return .None }
         let n=arg_at(row,0) ?? return .None
         let x=arg_at(row,1) ?? return .None
         let y=arg_at(row,2) ?? return .None
@@ -76,6 +76,11 @@ fn plan(list: std.json.Value, mut remaining: u64) -> Option<Vec<Segment>> {
             let buttons=arg_at(row,3) ?? return .None
             if y!=0 || buttons>4095 { return .None }
             accessory=MAT_ATTACHED | buttons.to_u32()
+        } else if row.len()==5 {
+            let third=arg_at(row,3) ?? return .None
+            let fourth=arg_at(row,4) ?? return .None
+            if third>255 || fourth>255 { return .None }
+            accessory=FOUR_SCORE | third.to_u32() | (fourth.to_u32()<<8)
         } else if row.len()==6 {
             let px=arg_at(row,3) ?? return .None
             let py=arg_at(row,4) ?? return .None
