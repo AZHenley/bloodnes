@@ -101,6 +101,9 @@ def evaluate(rom, *, as_dumped=False):
             data=bytearray(rom.read_bytes())
             data[7]|=8
             data[8]=4<<4  # NES 2.0 mapper 4.4, NEC MMC3
+            # Preserve the iNES default 8 KiB work RAM for the $6000
+            # result mailbox. Zero explicitly disconnects it in NES 2.0.
+            data[10]=7
             rom=tmp/'revision-a.nes'
             rom.write_bytes(data)
             name+=' (NEC MMC3)'
@@ -186,5 +189,5 @@ if __name__=='__main__':
             print(verdict,name,info,flush=True)
             totals[verdict]=totals.get(verdict,0)+1
     print(totals)
-    if any(k in totals for k in ('FAIL','HALT','ERROR')) or coin_failed:
+    if any(k in totals for k in ('FAIL','HALT','ERROR','UNSCORED')) or coin_failed:
         raise SystemExit(1)
