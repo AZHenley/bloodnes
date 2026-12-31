@@ -70,6 +70,23 @@ bin/bloodnes info /path/to/file.nes
 bin/bloodnes play /path/to/file.zip
 ```
 
+For a profile-guided build, install the matching LLVM `llvm-profdata`
+tool and pass representative local games to `./dev pgo`. On macOS the
+script uses `xcrun`. Set `LLVM_PROFDATA` to override the tool path.
+
+```sh
+./dev pgo "$GAME_A" "$GAME_B" "$GAME_C" "$GAME_D"
+```
+
+Training alternates the two controller scripts from `tests/gameplay.py`
+for 1,500 frames per cartridge. Use `--frames N` to change that duration.
+The script builds a fresh reference, collects temporary profiles, then
+checks frame counts, sampled video and every PCM sample by rolling hash
+before replacing `bin/bloodnes`. A warning about unprofiled functions is
+expected because the scripts exercise only part of the emulator.
+Benchmark on separate games to check generalization. Run `./dev build`
+to return to the ordinary release.
+
 | Action | Player 1 | Player 2 |
 | --- | --- | --- |
 | Move | Arrow keys | W A S D |
@@ -417,10 +434,10 @@ and replaying a second input sequence. Audio delivery buffers are excluded.
 `bin/bloodnes bench GAME.nes inputs.bin` runs one frame per pair of
 controller bytes, produces desktop RGB and 48 kHz PCM without opening a
 window, and reports a sampled video checksum and audio frame count.
-Compare two release builds with the same `bench` command. This checks
+Compare release builds with the same `bench` command. This checks
 for matching benchmark reports, including the sampled image hash and
 audio sample count. For audio regressions, add `--check-pcm` when
-comparing two Bloodnes builds from `86c4b56` onward. This also compares
+comparing Bloodnes builds from `86c4b56` onward. This also compares
 a rolling checksum of every signed sample, in playback order. Leave it
 off for timing runs and comparisons with external cores.
 
@@ -429,6 +446,9 @@ python3 tests/compare.py "$ZELDA" "$MEGAMAN" --reference "$OLD_BINARY" --trials 
 ```
 
 Add a pair to run the same two controller scripts on two more cartridges.
+Add `--variant FILE` for each extra Bloodnes build. All Bloodnes reports
+must agree. Use a multiple of the number of builds for `--trials` so
+each binary runs first equally often.
 The report gives the geometric mean of the per-game medians. The optional
 JSON file contains the individual rates, checksums and aggregate results
 in invocation order, without cartridge filenames.

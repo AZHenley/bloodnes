@@ -44,6 +44,9 @@ def benchmark(args, folder):
     programs = [([args.exe.resolve(), 'bench'], env)]
     if args.reference:
         programs.append(([args.reference.resolve(strict=True), 'bench'], env))
+    for extra in args.variant:
+        programs.append(([extra.resolve(strict=True), 'bench'], env))
+    native = len(programs)
     for cmd,core_env in core_hosts(args,folder):
         if args.native_video:
             cmd.append('--native-video')
@@ -75,16 +78,17 @@ def benchmark(args, folder):
                 fps, report, label = run([*cmd,rom,pad],folder,env,n)
                 if args.native_video and (report['width'],report['height'])!=(256,240):
                     raise RuntimeError(f'{label} did not produce 256x240 video')
-                if args.check_pcm and idx<2 and 'pcm_hash' not in report:
+                if args.check_pcm and idx<native and 'pcm_hash' not in report:
                     raise RuntimeError(f'{cmd[0]} does not report a PCM hash')
                 if trial < 0:
                     continue
                 if previous.setdefault(idx,(report,label)) != (report,label):
                     raise RuntimeError(f'{label} inconsistent result {previous[idx]} vs {report}')
                 rates[idx].append(fps)
-        if args.reference and previous[0][0] != previous[1][0]:
-            raise RuntimeError(f'Bloodnes benchmark reports differ for script {game}: '
-                               f'{previous[0][0]} vs {previous[1][0]}')
+        for idx in range(1,native):
+            if previous[0][0] != previous[idx][0]:
+                raise RuntimeError(f'Bloodnes build {idx} differs for script {game}: '
+                                   f'{previous[0][0]} vs {previous[idx][0]}')
         # Check the script actually affects the image on each core.
         # Core palettes differ, so compare only within one executable.
         if args.frames>=600:
@@ -97,6 +101,8 @@ def benchmark(args, folder):
             report, label = previous[idx]
             if args.reference and idx==1:
                 label = 'Bloodnes reference'
+            elif 1 < idx < native:
+                label = f'Bloodnes variant {idx-1}'
             summaries[idx]['label']=label
             summaries[idx]['games'].append(dict(script=game%2,median_fps=median(items),
                                                 trials_fps=items,report=report))
@@ -124,7 +130,9 @@ if __name__ == '__main__':
                         help='two more cartridges to exercise with scripts 0 and 1, repeatable')
     parser.add_argument('--output',type=Path,help='save all trials and geometric means in JSON')
     parser.add_argument('--reference', type=Path, help='previous Bloodnes build with the bench command')
-    parser.add_argument('--check-pcm', action='store_true', help='compare every sample via rolling hash across two Bloodnes builds')
+    parser.add_argument('--variant', type=Path, action='append', default=[],
+                        help='another Bloodnes build to rotate alongside --exe and --reference, repeatable')
+    parser.add_argument('--check-pcm', action='store_true', help='compare every sample via rolling hash across Bloodnes builds')
     parser.add_argument('--native-video', action='store_true', help='disable NTSC filtering and cropping on supported cores and require 256x240')
     parser.add_argument('--include', type=Path, help='directory containing libretro.h')
     parser.add_argument('--core', type=Path, action='append', default=[])
@@ -132,14 +140,19 @@ if __name__ == '__main__':
     parser.add_argument('--frames', type=int, default=1500)
     parser.add_argument('--trials', type=int, default=4)
     args = parser.parse_args()
+    if args.variant and not args.reference:
+        parser.error('--variant requires --reference')
     if args.check_pcm and (not args.reference or args.core):
         parser.error('--check-pcm requires --reference and no external cores')
     if not args.core and not args.reference:
         parser.error('provide --reference or --core')
     if args.core and not args.include:
         parser.error('--core requires --include')
-    if args.reference and args.reference.resolve() == args.exe.resolve():
-        parser.error('use distinct binaries for --reference and --exe')
+    binaries = [args.exe, *args.variant]
+    if args.reference:
+        binaries.append(args.reference)
+    if len({p.resolve() for p in binaries}) != len(binaries):
+        parser.error('use distinct binaries for --reference, --exe and --variant')
     if args.frames < 120 or args.trials < 1:
         parser.error('at least 120 frames and one trial required')
     with TemporaryDirectory() as td:

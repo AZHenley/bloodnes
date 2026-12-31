@@ -10,6 +10,7 @@ if [ ! -f .cache/include/SDL3/SDL.h ]; then
 fi
 case "${1:-build}" in
   build) mkdir -p bin; blood build bloodnes.main --release --opt 3 --lto full -o bin/bloodnes ;;
+  pgo) shift; exec python3 tools/pgo.py "$@" ;;
   test) blood test --all-reaching ;;
   *) exec blood "$@" ;;
 esac
