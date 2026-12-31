@@ -145,3 +145,37 @@ fn legacy_unrom(crc: u32) -> u32 {
         _ => 0
     }
 }
+
+// Fixed 32 KiB PRG (5) and SOROM split RAM (2).
+fn legacy_mmc1(crc: u32, pages: u8, tiles: u8) -> u8 {
+    match crc {
+        0x1394f57e => if pages==2 && tiles==2 { 5 } else { 0 },
+        0x198c2f41 => if pages==2 && tiles==4 { 5 } else { 0 },
+        0x2225c20f => if pages==16 && tiles==0 { 2 } else { 0 },
+        0x3322105a => if pages==2 && tiles==16 { 5 } else { 0 },
+        0x339437f6 => if pages==2 && tiles==4 { 5 } else { 0 },
+        0x3824f7a5 => if pages==2 && tiles==4 { 5 } else { 0 },
+        0x40ed2a9d => if pages==2 && tiles==4 { 5 } else { 0 },
+        0x4642dda6 => if pages==16 && tiles==0 { 2 } else { 0 },
+        0x46931ea0 => if pages==2 && tiles==4 { 5 } else { 0 },
+        0x482c79af => if pages==2 && tiles==4 { 5 } else { 0 },
+        0x489ef6a2 => if pages==2 && tiles==16 { 5 } else { 0 },
+        0x4d345422 => if pages==2 && tiles==16 { 5 } else { 0 },
+        0x51bee3ea => if pages==2 && tiles==16 { 5 } else { 0 },
+        0x6bb6a0ce => if pages==2 && tiles==4 { 5 } else { 0 },
+        0x71bf075f => if pages==2 && tiles==4 { 5 } else { 0 },
+        0x8b7d3c75 => if pages==2 && tiles==4 { 5 } else { 0 },
+        0x9735d267 => if pages==2 && tiles==4 { 5 } else { 0 },
+        0x99a9f57e => if pages==2 && tiles==4 { 5 } else { 0 },
+        0xa8f4d99e => if pages==2 && tiles==4 { 5 } else { 0 },
+        0xaaed295c => if pages==2 && tiles==4 { 5 } else { 0 },
+        0xc6182024 => if pages==16 && tiles==0 { 2 } else { 0 },
+        0xde581355 => if pages==2 && tiles==4 { 5 } else { 0 },
+        0xdf4edc13 => if pages==2 && tiles==4 { 5 } else { 0 },
+        0xe5fcc4c1 => if pages==2 && tiles==4 { 5 } else { 0 },
+        0xec0fc2de => if pages==2 && tiles==4 { 5 } else { 0 },
+        0xfdf4569b => if pages==2 && tiles==4 { 5 } else { 0 },
+        0xfdff80d5 => if pages==2 && tiles==2 { 5 } else { 0 },
+        _ => 0
+    }
+}

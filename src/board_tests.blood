@@ -608,3 +608,43 @@ test "UNROM capture removes only copies of the actual fixed bank" {
     raw[16384]=0
     assert unrom_windows(raw,expected) is .None
 }
+
+test "MMC1 fixed program boards retain CHR switching without changing CPU A14" {
+    let raw=board_fixture(1)
+    raw[4]=2; raw[5]=4; raw[7]=8; raw[8]=80
+    let fixed=cartridge(raw) ?? return assert false
+    raw[8]=0
+    let banked=cartridge(raw) ?? return assert false
+    for bit in 0u64..5 {
+        let v=if bit==0 { 1u8 } else { 0u8 }
+        switch_bank(mut fixed,0xe000,v,10+bit*3)
+        switch_bank(mut banked,0xe000,v,10+bit*3)
+    }
+    for bit in 0u64..5 {
+        switch_bank(mut fixed,0xa000,2u8>>bit.to_u8(),40+bit*3)
+    }
+    assert program(fixed,0x8000)==0 && program(fixed,0xc000)==2
+    assert program(banked,0x8000)==2 && program(banked,0xc000)==2
+    assert fixed.tiles[0]==8192
+    assert legacy_mmc1(0x198c2f41,2,4)==5 && legacy_mmc1(0x198c2f41,2,2)==0
+    assert legacy_mmc1(0xc49fcab4,2,4)==0
+}
+
+test "SOROM battery saves retain only the nonvolatile chip" {
+    let raw=board_fixture(1)
+    raw[6]=18; raw[7]=8; raw[10]=0x77
+    let b=cartridge(raw) ?? return assert false
+    assert legacy_mmc1(0x2225c20f,16,0)==2 && legacy_mmc1(0x2225c20f,8,0)==0
+    work_write(mut b,0x6000,13)
+    b.bank[1]=8; layout(mut b)
+    work_write(mut b,0x6000,77)
+    let bytes=battery_bytes(b)
+    assert bytes.len()==8192 && bytes[0]==13
+    let fresh=cartridge(raw) ?? return assert false
+    assert load_battery(mut fresh,bytes)
+    assert work_read(fresh,0x6000,0)==13
+    fresh.bank[1]=8; layout(mut fresh)
+    assert work_read(fresh,0x6000,9)==0
+    assert load_battery(mut fresh,b.work)
+    assert work_read(fresh,0x6000,9)==0
+}
