@@ -1,0 +1,196 @@
+[
+  {
+    "game": "Zelda II",
+    "movie": "3254.zip",
+    "cart_sha256": "4cfc55e1521e58039d502f2a5ff16c233b84c0a05b1048185c75c971f3814c16",
+    "input_sha256": "63e2ec28aeea980dfbd644348e3bb7cb23e5a75fe2ad59da03d3b6f972b3a424",
+    "tail": 450,
+    "expected": {
+      "frames": 164282,
+      "cycles": 4892399517,
+      "video": 963495059,
+      "ram": 32756240
+    }
+  },
+  {
+    "game": "Adventure Island",
+    "movie": "Adventure_Island.r08",
+    "cart_sha256": "53bfc94fce46a25188f84f102810406f686a7fb13fb5e4ae8f13760106acb969",
+    "input_sha256": "7abd2f9525b5f76e9a15c89b779bb43271d60f027b78dce3f7895aa8b8726674",
+    "tail": 600,
+    "expected": {
+      "frames": 129547,
+      "polls": 127452,
+      "last_cycle": 3840076324,
+      "video": 1209700353,
+      "ram": 88364774
+    }
+  },
+  {
+    "game": "Bionic Commando",
+    "movie": "Bionic_Commando_All_Items.r08",
+    "cart_sha256": "aeb61fd5cf5a5ed73344c46a43f8a8d539f601ff57e8f56c49bc1caea4ab3d9e",
+    "input_sha256": "4c3766b9b6497f1e915a48627abb51f706a83cae49830a02f25201af98a6254f",
+    "tail": 3000,
+    "expected": {
+      "frames": 69819,
+      "polls": 61274,
+      "last_cycle": 1989872860,
+      "video": 3975510235,
+      "ram": 3126078608
+    }
+  },
+  {
+    "game": "Super Mario Bros.",
+    "movie": "3728.zip",
+    "cart_sha256": "fcb6a0ef3a20c19b356005fbb21dc8009563b1cb5a9aaebc8e9386b4a8c5912e",
+    "input_sha256": "a9a3403b639cd30bd06d721ebb44449555ac64f979d95b3ce1c77642bc4ba423",
+    "tail": 450,
+    "skip": 1,
+    "expected": {
+      "frames": 67566,
+      "cycles": 2012147068,
+      "video": 1509813398,
+      "ram": 2530072494
+    }
+  },
+  {
+    "game": "8 Eyes",
+    "movie": "Eight_Eyes.r08",
+    "cart_sha256": "023ab097517f092eba4b8f0b8b7978f0554205f8d9602619c195f8cffb49bd33",
+    "input_sha256": "fc64118ed2e9d5653ec461e4416049ca1d860f0984ff3d31d67344dcc476f0a1",
+    "tail": 600,
+    "expected": {
+      "frames": 61295,
+      "polls": 53932,
+      "last_cycle": 1807497022,
+      "video": 3770674441,
+      "ram": 2069254719
+    }
+  },
+  {
+    "game": "Bionic Commando",
+    "movie": "Bionic_Commando.r08",
+    "cart_sha256": "aeb61fd5cf5a5ed73344c46a43f8a8d539f601ff57e8f56c49bc1caea4ab3d9e",
+    "input_sha256": "0829107c5e5f4ff804e10b44e7cc01f33d21b0a153bc10052617ed79661e71fa",
+    "tail": 3000,
+    "expected": {
+      "frames": 47812,
+      "polls": 41576,
+      "last_cycle": 1334492862,
+      "video": 3975510235,
+      "ram": 2295579656
+    }
+  },
+  {
+    "game": "Double Dragon II",
+    "movie": "2481.zip",
+    "cart_sha256": "c564704993cf79c94db5c2954792e99e86100586d0ef1d4bf1aefc6d008d4c0f",
+    "input_sha256": "ac9b372d5eb86a8e942d2e8130d19fac709afe64f2e7548c7105570d6103e688",
+    "tail": 900,
+    "expected": {
+      "frames": 34422,
+      "cycles": 1025102037,
+      "video": 3683441893,
+      "ram": 333839507
+    }
+  },
+  {
+    "game": "Double Dragon",
+    "movie": "double_dragon.r08",
+    "cart_sha256": "8f2f9ba926280edd3652745e1d04a30ecce64089fbf3f022a35b4039a2dd7b66",
+    "input_sha256": "49c85afe9b5a860e23c666bef408c80e12e6e859f8cb368c742f35d1ddab5e0c",
+    "tail": 600,
+    "expected": {
+      "frames": 32472,
+      "polls": 13830,
+      "last_cycle": 949135044,
+      "video": 2552482467,
+      "ram": 3852255394
+    }
+  },
+  {
+    "game": "Double Dragon II",
+    "movie": "double_dragon_2_2p.r08",
+    "cart_sha256": "c564704993cf79c94db5c2954792e99e86100586d0ef1d4bf1aefc6d008d4c0f",
+    "input_sha256": "6f2bbd1aa36d232f0c06fe01d582b1c2b77953769ad36dd36fd0f83678707a5b",
+    "tail": 1800,
+    "expected": {
+      "frames": 31947,
+      "polls": 14959,
+      "last_cycle": 897777278,
+      "video": 1798406877,
+      "ram": 4209033595
+    }
+  },
+  {
+    "game": "IronSword",
+    "movie": "Ironsword_V2.r08",
+    "cart_sha256": "aab5e0ecc46e575b1b396bd63d8fa4f3bd740061f3157a1d4afdf9f7f2dabd88",
+    "input_sha256": "41dfe00d835105f35c2201b2bccf3426f1193d2fad535982ff1335ca82aadfa4",
+    "tail": 1800,
+    "expected": {
+      "frames": 27609,
+      "polls": 23235,
+      "last_cycle": 768574532,
+      "video": 154109127,
+      "ram": 3408416433
+    }
+  },
+  {
+    "game": "Mighty Bomb Jack",
+    "movie": "Mighty_Bomb_Jack_v3.r08",
+    "cart_sha256": "b67e79c4e982633bf91cc8b69603ea9086192a798142162c204d31a941d4eb26",
+    "input_sha256": "fce632bcf2ac1fb72075e1f0465d877717764e6c90aa30e1987d2212bb671f60",
+    "tail": 600,
+    "expected": {
+      "frames": 22200,
+      "polls": 21374,
+      "last_cycle": 643228578,
+      "video": 3360786570,
+      "ram": 2943897178
+    }
+  },
+  {
+    "game": "Super Mario Bros.",
+    "movie": "1715.zip",
+    "cart_sha256": "fcb6a0ef3a20c19b356005fbb21dc8009563b1cb5a9aaebc8e9386b4a8c5912e",
+    "input_sha256": "66f28af696f95f642ae962829d51a4d7071ee3255cf39b277c84c6f3ff6e191b",
+    "tail": 450,
+    "skip": 1,
+    "expected": {
+      "frames": 18317,
+      "cycles": 545487107,
+      "video": 3085546540,
+      "ram": 2331602580
+    }
+  },
+  {
+    "game": "Strider",
+    "movie": "strider.r08",
+    "cart_sha256": "d4fc5610f1355c545d1ecf21502c31a9d21a31e0d4f0043c7c8d8f199bea2a73",
+    "input_sha256": "b81bffe56496fe8fd368dc1c7de85fdb3c8890d04c193d2233eb57c6890ef138",
+    "tail": 600,
+    "expected": {
+      "frames": 11769,
+      "polls": 21941,
+      "last_cycle": 332587644,
+      "video": 1873747588,
+      "ram": 1624428053
+    }
+  },
+  {
+    "game": "Archon",
+    "movie": "Archon.r08",
+    "cart_sha256": "751d3bf4722ce117d8ab7ff78059f42206ead5299716d91d5ff27d3900d555ad",
+    "input_sha256": "f9184d051fed6c8ed0aeaa1611a3068a1e01ee35af572359871bdba2de9fc2cc",
+    "tail": 1800,
+    "expected": {
+      "frames": 5458,
+      "polls": 1739,
+      "last_cycle": 108911172,
+      "video": 1309546782,
+      "ram": 3112633346
+    }
+  }
+]

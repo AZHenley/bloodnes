@@ -86,6 +86,36 @@ Replaying on the older `98a2b16` build produced two timing differences
 associated with cancelled DMC reads and delayed reloads. Verify against
 hardware before drawing conclusions about those games.
 
+## Reviewed game endings
+
+Run `python3 tests/endings.py "$GAMES" --fetch` after building. All 14
+recordings across 11 games reproduced reviewed end scenes over 724,515
+frames. These are selected regression cases. The expected checksums
+come from Bloodnes after visual inspection. They establish repeatability,
+without certifying every frame or alternative path.
+
+Ten controller streams come from the
+[front-loader replay archive](https://github.com/alyosha-tas/NES_replay_files/tree/841749f770847cbcb5d3af38c3bb72cec46f2b48).
+They cover Mighty Bomb Jack, Adventure Island, both Double Dragon games,
+8 Eyes, IronSword, Strider, two Bionic Commando routes and a completed
+Archon match (dark side wins). The archive reports console playback.
+Bloodnes uses one pair per latch from power-on. Of 35 candidate streams,
+34 exhausted the input in the initial budget but only ten had confirmed
+endpoints here. Castlevania and Super Mario Bros. 3 still showed early
+stages. The Bugs Bunny Birthday Blowout run exceeded 50,000 frames.
+Revision, startup conditions, recording alignment and emulator errors
+all need investigation before attributing a desync to the core.
+
+Four frame-based inputs come from TASVideos
+[Super Mario Bros.](https://tasvideos.org/1715M),
+[the warpless route](https://tasvideos.org/3728M),
+[Zelda II](https://tasvideos.org/3254M) and
+[Double Dragon II](https://tasvideos.org/2481M).
+The Mario recordings omit the first neutral frame to align startup.
+The manifest pins each input payload and the cartridge bytes after
+the 16-byte header, plus the neutral tail length and final state checks.
+No cartridge or screenshot is included.
+
 ## Test results
 
 | Test | Result |
@@ -186,6 +216,12 @@ Separately the synthetic ROM checks [PPU frame timing](https://www.nesdev.org/wi
 over the same span with rendering on and off. It expects 341 × 262 dots
 per frame minus one on alternating rendered frames, allowing up to eight
 dots total for the endpoints of a three-cycle CPU loop.
+
+The extended run also passed all seven
+[hardware-tested VBL/NMI ROMs](https://github.com/christopherpow/nes-test-roms/blob/95d8f621ae55cee0d09b91519a8989ae0e64753b/vbl_nmi_timing/readme.txt)
+and ten [PPU timing singles](https://github.com/christopherpow/nes-test-roms/blob/95d8f621ae55cee0d09b91519a8989ae0e64753b/ppu_vbl_nmi/readme.txt).
+Their single-dot checks cover a documented CPU/PPU phase relationship.
+Actual power-on alignment can differ.
 
 ## Static audio levels on a real chip
 

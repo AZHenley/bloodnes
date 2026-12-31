@@ -113,6 +113,18 @@ cycle of the final pair, its frame and the final video and RAM checksums.
 Exit status 2 indicates a halt or timeout. `complete` only means the game
 latched all pairs. Check the endpoint to establish the outcome.
 
+To replay the [reviewed endings](RESUME.md#reviewed-game-endings), supply a
+directory of local iNES files or single-game ZIPs. The optional download
+gets the public controller inputs only. Later runs can omit `--fetch`.
+
+```sh
+python3 tests/endings.py "$GAMES" --fetch --jobs 4
+```
+
+The test requires all matching cartridges and checks movie hashes, CPU
+timing, video and RAM. Inspect the PNG files under `.cache/endings/screens`
+when a result changes.
+
 Implemented mapper IDs are 0, 1, 2, 3, 4, 5, 7, 9, 10, 11, 13, 31,
 34, 47, 64, 66, 69, 71, 79, 87, 101, 113, 118, 119, 140, 184 and 232.
 Board support varies. [Jaleco 87 and 101](https://www.nesdev.org/wiki/INES_Mapper_087),
