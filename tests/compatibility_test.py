@@ -182,7 +182,8 @@ class CatalogTests(unittest.TestCase):
                 scores=evidence([path],'build')
                 self.assertEqual(scores['cart','ntsc'],measured)
                 self.assertEqual(scores['cart','ntsc',206],other)
-            for rows in ([dict(measured,samples=[])],[measured,dict(unscored,movie='new')]):
+            for rows in ([dict(measured,samples=[])],[dict(measured,scan=[1,3])],
+                         [measured,dict(unscored,movie='new')]):
                 path.write_text(''.join(json.dumps(r)+'\n' for r in rows))
                 with self.assertRaises(ValueError):
                     evidence([path],'build')

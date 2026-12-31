@@ -77,13 +77,47 @@ def reference(host,env,rom,pads,frames,root):
         return result
 
 
-def exercise(path,record,hosts,exe,window,check_phase=False,chip=None,mat=False,every_step=False):
+def scan_steps(steps,first,last):
+    """Split at requested frames without shifting inputs or dropping the trailing window."""
+    if not 1<=first<=last or last-first>=120:
+        raise ValueError('scan expects 1 to 120 consecutive frames starting at frame 1 or later')
+    split=[]
+    targets=set()
+    elapsed=0
+    boundary=first
+    for step in steps:
+        moves=[]
+        for count,*pads in step['moves']:
+            if not 1<=count<=3600:
+                raise ValueError('invalid movie')
+            while boundary<=last and elapsed+count>=boundary:
+                take=boundary-elapsed
+                moves.append([take,*pads])
+                targets.add(len(split))
+                split.append(dict(moves=moves))
+                moves=[]
+                count-=take
+                elapsed=boundary
+                boundary+=1
+            if count:
+                moves.append([count,*pads])
+                elapsed+=count
+        if moves:
+            split.append(dict(moves=moves))
+    if elapsed<last:
+        raise ValueError('scan extends beyond movie')
+    return split,targets
+
+
+def exercise(path,record,hosts,exe,window,check_phase=False,chip=None,mat=False,every_step=False,scan=None):
     steps=record['steps']
     if any(len(m)!=(4 if mat else 3) for s in steps for m in s['moves']):
         return dict(status='ACCESSORY')
     if not steps or (every_step and len(steps)>120):
         raise ValueError('expected a nonempty movie with at most 120 steps for dense sampling')
     targets=range(len(steps)) if every_step else {0,len(steps)//2,len(steps)-1}
+    if scan:
+        steps,targets=scan_steps(steps,*scan)
     inputs=bytearray()
     images={}
     with Bloodnes(path,executable=exe) as nes:
@@ -174,7 +208,10 @@ def main():
                         help='supplemental comparison of raw Bloodnes input with exact catalog chips on the reference cores')
     parser.add_argument('--cases',type=Path,help='restrict movies to replayed cartridges in a compatibility JSON report')
     parser.add_argument('--check-input-phase',action='store_true',help='also try inputs one frame earlier on two reference cores')
-    parser.add_argument('--every-step',action='store_true',help='compare every step of a short movie (up to 120 steps)')
+    sampling=parser.add_mutually_exclusive_group()
+    sampling.add_argument('--scan',type=int,nargs=2,metavar=('FIRST','LAST'),
+                          help='compare every frame in an inclusive range of up to 120 frames')
+    sampling.add_argument('--every-step',action='store_true',help='compare every step of a short movie (up to 120 steps)')
     parser.add_argument('--pal',action='store_true',help='request PAL timing on all cores and verify their reported region')
     parser.add_argument('--output',type=Path,required=True)
     args=parser.parse_args()
@@ -188,6 +225,10 @@ def main():
     host=sha256(Path(__file__).with_name('core_host.c').read_bytes()).hexdigest()
     cores=[sha256(core.read_bytes()).hexdigest() for core in args.core]
     records=[json.loads(line) for line in args.movies.read_text().splitlines()]
+    if args.scan:
+        first,last=args.scan
+        if not 1<=first<=last or last-first>=120:
+            parser.error('select 1 to 120 frames starting at frame 1 or later')
     chips={}
     if args.power_pad:
         records=[r for r in records if all(len(m)==4 for s in r['steps'] for m in s['moves'])]
@@ -214,6 +255,8 @@ def main():
            if f.is_file() and f.suffix.lower() in ('.nes','.zip')}
     if not records or any(r['sha256'] not in files for r in records):
         parser.error('missing movie or cartridge')
+    if args.scan and any(sum(m[0] for s in r['steps'] for m in s['moves'])<last for r in records):
+        parser.error('scan extends beyond a selected movie')
     with TemporaryDirectory() as td:
         hosts=list(core_hosts(args,Path(td).resolve()))
         if args.pal:
@@ -232,7 +275,7 @@ def main():
                     image=alternate_image(read_cart(path),alt['payload'],alt['mapper'])
                     path=Path(td)/f"{key}.nes"
                     path.write_bytes(image)
-                row=exercise(path,record,hosts,args.exe,args.window,args.check_input_phase,chips.get(key),args.power_pad,args.every_step)
+                row=exercise(path,record,hosts,args.exe,args.window,args.check_input_phase,chips.get(key),args.power_pad,args.every_step,args.scan)
                 if key in chips:
                     row['chip_payload']=chips[key]['payload']
             except (OSError,ValueError,RuntimeError,subprocess.SubprocessError,zipfile.BadZipFile) as exc:
@@ -241,6 +284,8 @@ def main():
                 row['alternate_mapper']=alternates[key]['mapper']
             if args.power_pad:
                 row['power_pad']=True
+            if args.scan:
+                row['scan']=args.scan
             actions=[s['moves'] for s in record['steps']]
             movie=sha256(json.dumps(actions,separators=(',',':')).encode()).hexdigest()
             return dict(sha256=key,region=timing,build=build,host=host,cores=cores,window=args.window,movie=movie,**row)

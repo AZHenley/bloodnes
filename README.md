@@ -567,6 +567,13 @@ frames, reporting the offset and the number of differing edges divided
 by the union. Set `--window 0` for strict frame alignment. Two solid
 pictures are inconclusive. Accessory movies are listed separately.
 
+For a closer look, use `--every-step` to check all segment boundaries or
+`--scan 619 738` to check frames 619 through 738 inclusive. A scan can
+cover up to 120 frames. Each selected movie must reach the last frame.
+The runner keeps all original input, including the frames following the
+scan, so that the comparison window still has the same inputs. Scan
+reports are for diagnosis and are excluded from catalog scores.
+
 With two references, `REVIEW` marks samples where their edge maps
 match exactly and each differs from Bloodnes by over 15%. Investigate
 input timing, startup state and board selection before drawing conclusions.

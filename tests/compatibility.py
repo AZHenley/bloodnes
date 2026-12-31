@@ -282,6 +282,8 @@ def evidence(paths,build):
     for path in paths:
         for line in path.read_text().splitlines():
             row=json.loads(line)
+            if 'scan' in row:
+                raise ValueError('frame scans cannot replace catalog comparison samples')
             hosts.add(row.get('host'))
             if len(hosts)>1:
                 raise ValueError('inconsistent reference frontends')
