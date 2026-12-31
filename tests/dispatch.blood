@@ -1,0 +1,45 @@
+namespace bloodnes
+
+// Only compiled in a temporary copy of the emulator by dispatch.py.
+// 256 breaks a pair at an interrupt, halt, wait skip or non-ROM PC.
+@derive(std.Json)
+struct Dispatch {
+    previous: u64 = 256
+    deadline: u64 = 0
+    skipped: u64 = 0
+    steps: u64 = 0
+    stable: u64 = 0
+    room: Vec<u64> = Vec.filled(33,0u64)
+    pairs: Vec<u64> = Vec.filled(65536,0u64)
+    inside: Vec<u64> = Vec.filled(65536,0u64)
+}
+
+fn count_step(mut c: Console) {
+    let pc=c.cpu.pc
+    let ordinary=pc>=32768 && !c.bus.irq && !c.bus.edge && !c.cpu.halt
+    let op=if ordinary { peek(c.bus,pc).to_u64() } else { 256 }
+    let now=c.bus.cycles
+    let limit=c.bus.stable_until
+    let room=if limit>now { limit-now } else { 0 }
+    c.stats.room[if room>32 { 32 } else { room }]+=1
+    c.stats.steps+=1
+    advance(mut c)
+    let stable=ordinary && c.bus.cycles<=limit && c.bus.stable_until==limit
+    if stable { c.stats.stable+=1 }
+    if op<256 && c.stats.previous<256 {
+        let pair=c.stats.previous*256+op
+        c.stats.pairs[pair]+=1
+        if stable && c.stats.deadline==limit { c.stats.inside[pair]+=1 }
+    }
+    c.stats.deadline=if stable { limit } else { 0 }
+    c.stats.previous=op
+}
+
+fn count_wait(mut c: Console, pc: u16) {
+    let start=c.bus.cycles
+    wait_loop(mut c,pc)
+    if start!=c.bus.cycles {
+        c.stats.skipped+=c.bus.cycles-start
+        c.stats.previous=256
+    }
+}

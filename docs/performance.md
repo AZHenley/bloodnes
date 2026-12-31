@@ -1,0 +1,198 @@
+# Bloodnes performance experiments
+
+The standard release gained **5.3%** across 12 games by keeping partial
+scanline edges in the tile renderer. Profile-guided optimization (PGO)
+added **13.7%** on top of that, for **19.7%** total. The eight games
+excluded from the final training run gained **20.1%**. The biggest
+remaining CPU opportunity appears to be short, frequently repeated
+loops. Fusing runs of index updates lost 0.5% in a pilot.
+
+## Results
+
+FPS on an Apple M5 Max, Blood 0.0.25, full LTO, optimization level 3.
+Each cell is the median of six launches of the same 1,500-frame script.
+The harness rotates launch order so each build occupies each position
+twice. Each game has a separate 120-frame warmup per build. Times
+include process startup, 256×240 video conversion and 48 kHz audio.
+Aggregate rows use geometric means. [Individual trials](performance.csv)
+include checksums from a separate PCM verification pass.
+
+| Game | Baseline 57e35d8 | Scanline change 11a784c | Scanline + PGO | Total gain |
+| --- | ---: | ---: | ---: | ---: |
+| Zelda | 4,843.4 | 5,085.2 | 5,816.7 | +20.1% |
+| Mega Man | 4,843.3 | 5,130.7 | 5,807.0 | +19.9% |
+| Super Mario Bros. 3 | 4,267.2 | 4,467.9 | 5,062.6 | +18.6% |
+| Mega Man III | 3,747.6 | 3,935.3 | 4,365.6 | +16.5% |
+| Super Mario Bros. | 5,367.2 | 5,714.3 | 6,619.0 | +23.3% |
+| Contra | 3,763.5 | 3,949.0 | 4,437.4 | +17.9% |
+| Castlevania | 3,685.9 | 3,877.3 | 4,379.2 | +18.8% |
+| Metroid | 4,087.0 | 4,311.1 | 4,778.8 | +16.9% |
+| Battletoads | 4,171.7 | 4,410.0 | 4,955.3 | +18.8% |
+| Kirby’s Adventure | 3,719.2 | 3,877.1 | 4,311.9 | +15.9% |
+| Ninja Gaiden | 4,120.0 | 4,351.2 | 5,139.3 | +24.7% |
+| Gradius | 3,626.8 | 3,799.4 | 4,551.4 | +25.5% |
+| Training games | 4,207.5 | 4,432.0 | 5,005.1 | +19.0% |
+| Held-out games | 4,128.7 | 4,343.9 | 4,958.5 | +20.1% |
+| All 12 | 4,154.8 | 4,373.0 | 4,974.0 | +19.7% |
+| Original four | 4,400.9 | 4,628.0 | 5,227.1 | +18.8% |
+
+The final training set used Super Mario Bros., Contra, Battletoads
+and Kirby’s Adventure in that order. The original four are the first
+four rows. Earlier exploratory profiles included other games from this
+set. Held-out here means excluded from the final compiler profile.
+These numbers apply to the scripted workloads and this host. They
+do not rank emulators or estimate speed during a whole playthrough.
+
+Both new builds reproduced the previous 706 cartridge startup reports,
+706 state and replay comparisons, 793 scripted bot replays and 15
+reviewed endpoints. All 12 benchmark games matched across the three
+builds on sampled RGB, sample count and a rolling checksum over every
+PCM sample. AccuracyCoin scored 147/147 with both LXA settings. The
+extended suite retained its five known failures on EE and passed all
+162 checks on FF. See [validation details](../RESUME.md#test-results).
+
+## What the CPU spends time on
+
+A four-second macOS sample of the baseline with symbols and repeated
+controller scripts put 780 of 3,251 main-thread samples in
+`sync_video` on Zelda and 612 of 3,412 on Mega Man III. These are
+top-of-stack samples, including code inlined into the function.
+The combined `frame` and `rd` counts went from 377 on Zelda to
+1,086 on Mega Man III. Zelda spends much of its time waiting for an
+interrupt. Mega Man III actively computes through that interval.
+
+The [dispatch profiler](../tests/dispatch.py) counted 117,691,231 calls
+to the ordinary CPU step on the new scanline build. The existing
+[wait detector](../src/wait.blood) advanced another 179,648,988 CPU
+cycles. Counts are pooled, so active games contribute more observations.
+
+| CPU cycles left before an existing event deadline | Share of step entries |
+| --- | ---: |
+| At least 4 | 62.0% |
+| At least 8 | 49.1% |
+| At least 16 | 28.3% |
+| At least 24 | 14.2% |
+| At least 32 | 4.1% |
+
+These are cumulative counts. A deadline is an upper bound. An I/O
+access, page crossing, DMA or mapper write can shorten a useful run.
+60.6% of all steps began in ROM and completed with the same deadline
+still valid. Adjacent ROM instructions that both fit the same deadline
+accounted for 48.6 pairs per 100 steps. Pairs overlap. They cannot
+all be fused, and these percentages do not measure CPU time.
+
+## What worked
+
+**Batch across CPU cycle boundaries.** Three video dots elapse per
+CPU clock. That grouping rarely lines up with eight-pixel tiles.
+Previously a clock straddling a row boundary could force most of a
+tile through the per-dot renderer. Now the scheduler queues the
+visible portion of that clock. It still samples the interrupt on
+the first dot, pulls mapper A12 low on dot 1 during rendering, flushes
+before the horizontal reload on dot 257 and uses the ordinary path
+for delayed port operations. This extends the [NESdev catch-up
+technique](https://www.nesdev.org/wiki/Catch-up) to the edges of a
+batch. A new test flushes a clone on every clock around both edges
+and compares full state to individual dots, including MMC3 and scroll
+wrap. See [clock_devices](../src/bus.blood) and [the tests](../src/video_tests.blood).
+
+**Optimize the emulator at build time.** The [Blood performance
+guide](https://github.com/anomalyco/blood/blob/dev/docs/guide/perf.md)
+describes collecting execution profiles and merging them via LLVM.
+The new [build command](../tools/pgo.py) trains on actual rendering,
+CPU and audio activity. It checks the trained binary against a fresh
+ordinary build before installing it. No cartridge, profile or
+per-game decision table ships in the source. Rebuild the profile
+after source changes. The compiler reported zero stale functions and
+283 unprofiled live functions, so there is room to train on additional
+workloads such as branching agents, saves and expansion chips.
+
+## What failed
+
+**Fusing repeated index operations.** [Ertl and Gregg](https://doi.org/10.1145/780822.781162)
+describe reducing interpreter dispatch with superinstructions.
+The most common adjacent pair here was INX followed by INX, appearing
+4.21 times per 100 dispatches. Only 2.60 pairs per 100 fit an existing
+stable window. On Mega Man III the corresponding figures were 25.37
+and 15.58.
+
+The prototype reused the implied instruction’s dummy read of the next
+ROM byte. If it matched INX, INY, DEX or DEY just executed, the CPU
+combined repeated copies up to the current deadline, preserving the
+last bus byte and final flags. It checked for interrupts and stopped
+at address wrap. Across three trials per game the geometric mean went
+from 4,163.1 to 4,141.2 fps. Mega Man III gained only 0.7%. That small
+loss could be noise, but there was no evidence to keep the extra check
+on every instruction. This pilot used the baseline as its starting
+point. The prototype is excluded from the release.
+
+## Next experiments in priority order
+
+1. **Compile short loops into Blood handlers.** Start at a frequently
+   taken backward branch or JMP. Decode its target once and cache a
+   description keyed by physical PRG mapping and PC. A likely first
+   case is DEX/BNE. It occurred 17.76 times per 100 steps in Battletoads,
+   with 11.90 pairs inside a single deadline. For a same-page two-byte
+   branch back to DEX, each taken iteration costs five cycles. Skip
+   at most the smaller of the available five-cycle slots and the number
+   of iterations before X reaches one, treating initial zero as 256.
+   Leave the terminal iteration and any event-crossing instruction to
+   the ordinary CPU. Reproduce N/Z, PC and the branch dummy-read byte.
+   Reject pending interrupts, mutable code and observable fetches.
+   Check every initial X, page boundary and event phase. Charge lookup
+   cost only to candidate back edges.
+2. **Look ahead to the next observable event.** Try separate deadlines
+   for work that only changes rendered pixels and work that can change
+   a CPU-visible result. Carry a deferred fetch sequence across dots
+   321–336, retaining A12 edges at their original times. Stop at
+   PPUDATA, mapper changes, scroll writes and delayed mask changes.
+   The existing dot-by-dot comparison can serve as the oracle. Avoid
+   speculative execution of controller, status and mapper reads.
+3. **Measure a predecoded block cache before native JIT.** Use physical
+   ROM pages, split at bank boundaries and discard cached links on
+   mapping changes or state import. Record cumulative CPU cycles for
+   every instruction prefix. Select the longest prefix fitting the
+   current deadline. A block that cannot fit returns directly to the
+   interpreter. Use runtime guards for indexed address crossings and
+   memory-mapped accesses. The 8-cycle and 16-cycle rows above explain
+   why compiling only long blocks would waste many opportunities.
+   [QEMU’s block chaining](https://www.qemu.org/docs/master/devel/tcg.html)
+   and [instruction budgeting](https://www.qemu.org/docs/master/devel/tcg-icount.html)
+   are useful precedents. Bloodnes needs bus-cycle budgets and exact
+   interrupt polls for each exit.
+4. **Consider a native JIT if dispatch remains expensive.** The
+   [beebjit 6502 implementation](https://scarybeastsecurity.blogspot.com/2020/04/clocking-6502-to-15ghz.html)
+   illustrates flag elimination and code invalidation. A
+   [copy-and-patch compiler](https://fredrikbk.com/copy-and-patch.html)
+   could assemble precompiled fragments for proven hot prefixes.
+   Account for [Apple silicon JIT memory protections](https://developer.apple.com/documentation/apple-silicon/porting-just-in-time-compilers-to-apple-silicon),
+   compilation time, cache size and invalidation in benchmarks.
+   Preserve interpreter execution for instruction stepping, traces,
+   RAM code and unsupported boards. Measure cold agent launches and
+   long sessions separately. No native JIT was benchmarked here.
+
+## Reproduce
+
+Keep a release of `57e35d8` at `$BASELINE`. Run from the repository
+root with local ROM or ZIP paths. The scripts alternate in table order.
+
+```sh
+./dev build
+cp bin/bloodnes .cache/ordinary
+./dev pgo "$SMB" "$CONTRA" "$BATTLETOADS" "$KIRBY"
+python3 tests/dispatch.py "$ZELDA" "$MEGAMAN" "$SMB3" "$MEGAMAN3" \
+  "$SMB" "$CONTRA" "$CASTLEVANIA" "$METROID" "$BATTLETOADS" "$KIRBY" "$NINJA" "$GRADIUS"
+
+set -- "$ZELDA" "$MEGAMAN" --pair "$SMB3" "$MEGAMAN3" \
+  --pair "$SMB" "$CONTRA" --pair "$CASTLEVANIA" "$METROID" \
+  --pair "$BATTLETOADS" "$KIRBY" --pair "$NINJA" "$GRADIUS" \
+  --reference "$BASELINE" --variant .cache/ordinary --native-video
+python3 tests/compare.py "$@" --trials 1 --check-pcm
+python3 tests/compare.py "$@" --trials 6 --output .cache/performance.json
+```
+
+The dispatch profiler builds an instrumented copy in a temporary
+directory and verifies its reports against the installed binary.
+Its counters are absent from the timed builds. The `pairs` line counts
+adjacent opcodes fetched at $8000 or above (assumed ROM here) and `inside` restricts those pairs to an unchanged
+clock deadline. Interrupts, waits and non-ROM execution break a pair.

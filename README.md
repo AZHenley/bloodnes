@@ -431,6 +431,12 @@ and replaying a second input sequence. Audio delivery buffers are excluded.
 
 ## Headless performance comparison
 
+See the [performance experiments](docs/performance.md) for the 12-game
+measurements, opcode pair profiles, and the tradeoffs between
+superinstructions, lookahead and a native JIT. Run
+`python3 tests/dispatch.py "$GAME_A" "$GAME_B"` to profile your own
+cartridges after building.
+
 `bin/bloodnes bench GAME.nes inputs.bin` runs one frame per pair of
 controller bytes, produces desktop RGB and 48 kHz PCM without opening a
 window, and reports a sampled video checksum and audio frame count.

@@ -288,7 +288,7 @@ No cartridge or screenshot is included.
 
 | Test | Result |
 | --- | --- |
-| Native tests | 122 passed, zero lint findings |
+| Native tests | 123 passed, zero lint findings |
 | [NES6502 vectors](https://github.com/SingleStepTests/65x02/tree/main/nes6502) | 2,560,000 passed with EE, 4,422 disagreements with FF |
 | [nestest](https://github.com/christopherpow/nes-test-roms/tree/master/other) | 8,991 instruction boundaries matched |
 | Native agent | 256 pad masks, branching, restores, breakpoints, 37 mapper IDs |
@@ -527,6 +527,19 @@ wait. The DMA tests cover scheduled requests inside a visible line
 and a write between arming sprite DMA and the first stalled read.
 
 ## Current speed comparison
+
+The [12-game performance study](docs/performance.md) compares
+`57e35d8`, scanline batching in `11a784c` and a profile-guided build.
+Geometric means were 4,155, 4,373 and 4,974 fps. The PGO binary is
+installed locally. Use `./dev build` for the ordinary release.
+Both versions matched all 706 startup and cross-build snapshot
+comparisons, 793 bot replays, 15 reviewed endpoints and all 12
+benchmark PCM checks. Repeated index operations alone did not yield
+a general speedup. Start with short loops or background fetches for
+the next experiment. The new dispatch profiler runs separately from
+timing measurements.
+
+### Earlier comparison with external cores
 
 Build `52489fc` improved throughput by **12.0%** over `3214707` on the
 Apple M5 Max. The two builds ran in the same benchmark. The changes
