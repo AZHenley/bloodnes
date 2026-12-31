@@ -194,5 +194,55 @@
     "sha1": "FB853A77E02F1CEAE933DFF762CD0C2F6E0B2E27",
     "goal": "hit ten ducks in round one",
     "agent": "duck_hunt"
+  },
+  {
+    "game": "Super Mario Bros. + Tetris + Nintendo World Cup",
+    "sha1": "16151504C01A3E89C7893A87567B0F31DC651D96",
+    "goal": "jump right in World 1-1",
+    "setup": [[150, 0, 0], [4, 8, 0], [250, 0, 0], [4, 8, 0], [240, 0, 0]],
+    "action": [[45, 128, 0], [16, 129, 0]],
+    "control": [[61, 0, 0]],
+    "action_crc": 3763046267,
+    "control_crc": 2750631996
+  },
+  {
+    "game": "Super Mario Bros. + Tetris + Nintendo World Cup",
+    "sha1": "16151504C01A3E89C7893A87567B0F31DC651D96",
+    "goal": "soft drop the first piece in Tetris",
+    "setup": [[150, 0, 0], [4, 32, 0], [12, 0, 0], [4, 8, 0], [450, 0, 0], [4, 8, 0], [100, 0, 0], [4, 8, 0], [100, 0, 0], [4, 8, 0], [100, 0, 0]],
+    "action": [[43, 32, 0]],
+    "control": [[43, 0, 0]],
+    "action_crc": 430226915,
+    "control_crc": 3788198333
+  },
+  {
+    "game": "Super Mario Bros. + Tetris + Nintendo World Cup",
+    "sha1": "16151504C01A3E89C7893A87567B0F31DC651D96",
+    "goal": "run right at kickoff in Nintendo World Cup",
+    "setup": [[150, 0, 0], [4, 32, 0], [12, 0, 0], [4, 32, 0], [12, 0, 0], [4, 8, 0], [250, 0, 0], [4, 8, 0], [100, 0, 0], [4, 8, 0], [100, 0, 0], [4, 8, 0], [100, 0, 0], [4, 8, 0], [100, 0, 0], [4, 8, 0], [120, 0, 0], [4, 8, 0], [120, 0, 0]],
+    "action": [[50, 129, 0]],
+    "control": [[50, 0, 0]],
+    "action_crc": 2947520517,
+    "control_crc": 103753715
+  },
+  {
+    "game": "Baseball",
+    "sha1": "1168BCADC228F43B7FD9C66187D5F309131DD847",
+    "goal": "swing at the first pitch",
+    "setup": [[150, 0, 0], [4, 8, 0], [240, 0, 0], [4, 1, 0], [60, 0, 0], [4, 1, 0], [180, 0, 0], [210, 0, 0], [96, 0, 0]],
+    "action": [[9, 1, 0]],
+    "control": [[9, 0, 0]],
+    "action_crc": 1535317344,
+    "control_crc": 5431002
+  },
+  {
+    "game": "Popeye Rev A",
+    "sha1": "7CE202E72B7942E3F6030EBF220E8BBB695DE9D8",
+    "goal": "walk left from the starting platform",
+    "setup": [[150, 0, 0], [4, 8, 0], [340, 0, 0], [155, 0, 0]],
+    "action": [[55, 64, 0]],
+    "control": [[55, 0, 0]],
+    "action_crc": 2089863236,
+    "control_crc": 3915951484
   }
 ]

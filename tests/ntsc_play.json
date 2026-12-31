@@ -1,0 +1,42 @@
+[
+  {
+    "game": "Super Spike V'Ball + Nintendo World Cup",
+    "sha1": "4DB565C13702AA461EE22A83F6E3E93E89A9F51B",
+    "goal": "toss the ball for the first serve",
+    "setup": [[150, 0, 0], [4, 8, 0], [270, 0, 0], [4, 8, 0], [100, 0, 0], [4, 8, 0], [100, 0, 0], [4, 8, 0], [100, 0, 0], [4, 8, 0], [100, 0, 0], [430, 0, 0], [4, 8, 0], [300, 0, 0], [700, 0, 0]],
+    "action": [[30, 1, 0]],
+    "control": [[30, 0, 0]],
+    "action_crc": 3599451302,
+    "control_crc": 2796812784
+  },
+  {
+    "game": "Super Spike V'Ball + Nintendo World Cup",
+    "sha1": "4DB565C13702AA461EE22A83F6E3E93E89A9F51B",
+    "goal": "run right with the ball in Nintendo World Cup",
+    "setup": [[150, 0, 0], [4, 32, 0], [12, 0, 0], [4, 8, 0], [270, 0, 0], [4, 8, 0], [100, 0, 0], [4, 8, 0], [100, 0, 0], [4, 8, 0], [100, 0, 0], [4, 8, 0], [100, 0, 0], [4, 8, 0], [120, 0, 0], [4, 8, 0], [120, 0, 0]],
+    "action": [[50, 129, 0]],
+    "control": [[50, 0, 0]],
+    "action_crc": 2370874177,
+    "control_crc": 1928369694
+  },
+  {
+    "game": "Popeye Rev A",
+    "sha1": "7CE202E72B7942E3F6030EBF220E8BBB695DE9D8",
+    "goal": "walk left from the starting platform",
+    "setup": [[150, 0, 0], [4, 8, 0], [340, 0, 0], [155, 0, 0]],
+    "action": [[55, 64, 0]],
+    "control": [[55, 0, 0]],
+    "action_crc": 2089863236,
+    "control_crc": 3915951484
+  },
+  {
+    "game": "Baseball",
+    "sha1": "1168BCADC228F43B7FD9C66187D5F309131DD847",
+    "goal": "pitch the ball",
+    "setup": [[150, 0, 0], [4, 8, 0], [240, 0, 0], [4, 1, 0], [60, 0, 0], [4, 1, 0], [180, 0, 0], [210, 0, 0]],
+    "action": [[20, 1, 0]],
+    "control": [[20, 0, 0]],
+    "action_crc": 2207607418,
+    "control_crc": 1049052765
+  }
+]

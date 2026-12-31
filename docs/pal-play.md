@@ -1,15 +1,18 @@
-# PAL gameplay checks
+# Regional gameplay checks
 
-The 19 locally available PAL cartridge payloads also appear in NTSC
-catalog entries. This test selects PAL timing explicitly and uses the
-catalog runner's cartridge identification rules. No ROM is included.
+The runner verifies 25 PAL gameplay outcomes across all 22 locally
+matched PAL cases. The NTSC suite adds four checks on three cartridges.
+Baseball and Popeye share program and graphics chips between regions.
+The two multicarts have different games and hardware. The manifest for
+each timing selects files by payload SHA-1. No ROM is included.
 
 ```sh
 python3 tests/pal_play.py "$GAMES" --screens .cache/pal-review --movies .cache/pal-movies
+python3 tests/pal_play.py "$GAMES" --region ntsc --screens .cache/ntsc-review --movies .cache/ntsc-movies
 ```
 
-The December 31 run passed **20 checks across 19 games**. Each of the
-15 standard-controller cases and four fixed light-gun cases starts
+The December 31 run passed **25 PAL and four NTSC checks**. Each of the
+24 standard-controller cases and four fixed light-gun cases starts
 from power-on. At a known point the agent saves a snapshot and predicts
 two paths of equal duration. It executes both, checks the picture
 against the reviewed raw video CRC for each path and repeats the action
@@ -28,6 +31,12 @@ The control fires offscreen at the same time. The twentieth check runs
 the adaptive Duck Hunt agent with ten aimed hits and ten offscreen
 controls in round one.
 
+The nine new paths exercise both regional versions of Baseball and Popeye
+and all five selections across the two multicarts. They cover a pitch,
+a swing, walking left, a serve toss, both World Cup kickoffs, a jump in
+World 1-1 and a Tetris soft drop. Each starts from power-on so the test
+also exercises menu selection and switching cartridge banks.
+
 ## Compare the standard-controller scenes
 
 Use a fresh movie directory for each export. Trusted libretro cores
@@ -39,14 +48,22 @@ do
   uv run tests/differential.py "$GAMES" ".cache/pal-movies/$side.jsonl" \
     --include "$HEADERS" --core "$FCEUMM" --core "$NESTOPIA" --pal \
     --output ".cache/pal-movies/$side-results.jsonl"
+  uv run tests/differential.py "$GAMES" ".cache/ntsc-movies/$side.jsonl" \
+    --include "$HEADERS" --core "$MESEN2" --core "$NESTOPIA" \
+    --output ".cache/ntsc-movies/$side-results.jsonl"
 done
 ```
 
-Of 30 final pictures, 14 matched FCEUmm and 23 matched Nestopia
-on the locations of color changes within two frames. The reference
-cores agreed on 12 pictures. Bloodnes matched both on all 12.
-Five pictures matched neither core exactly. These came from Ice Climber,
-Donkey Kong 3 and Gyromite. The comparison does not assess color
-accuracy, light-gun timing or untested gameplay. The reviewed CRCs
-were recorded on Bloodnes and can detect later regressions. Physical
-console captures are still needed to settle the differences.
+The comparisons cover final pictures on both branches. A match requires
+identical locations of color changes within two frames.
+
+| Region | Pictures | First reference | Nestopia | At least one | References agree |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| PAL | 40 | 20 FCEUmm | 31 | 33 | 19 |
+| NTSC | 8 | 5 Mesen 2 | 7 | 7 | 6 |
+
+The reviewed checksums come from Bloodnes. They detect future changes
+but cannot establish hardware accuracy. In particular, the PAL World Cup
+kickoff differs from both references. The short Popeye walk matches
+Nestopia in both regions, while a longer input sequence diverges.
+These checks do not measure color accuracy or light-gun timing.

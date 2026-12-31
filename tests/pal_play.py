@@ -1,4 +1,4 @@
-"""Verify reviewed gameplay outcomes on shared NTSC and PAL cartridge payloads."""
+"""Verify reviewed PAL or NTSC gameplay outcomes, including multicart selection."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
@@ -15,7 +15,7 @@ def frames(moves):
     return sum(m[0] for m in moves)
 
 
-def compare(nes,case,screens,number):
+def compare(nes,case,screens,number,region):
     start=nes.request('run',moves=case['setup'])
     if start['jammed'] or start['frame']!=frames(case['setup']):
         raise ValueError('game setup failed')
@@ -36,10 +36,16 @@ def compare(nes,case,screens,number):
         elapsed=frames(case[label])
         if actual['jammed'] or actual['frame']!=start['frame']+elapsed:
             raise ValueError('halt or incomplete branch')
-        # 312 scanlines * 341 dots * 5/16 clocks per dot. The host stops
-        # after the current CPU instruction, possibly including OAM DMA.
-        if abs(actual['cycles']-start['cycles']-elapsed*33247.5)>550:
-            raise ValueError('unexpected PAL frame cadence')
+        # NTSC rendering skips one dot on odd frames. Allow either
+        # rendering state, plus an instruction or OAM DMA at the boundary.
+        cycles=actual['cycles']-start['cycles']
+        if region=='pal':
+            low=high=elapsed*312*341*5/16
+        else:
+            high=elapsed*262*341/3
+            low=high-((elapsed+1)//2)/3
+        if not low-550<=cycles<=high+550:
+            raise ValueError(f'unexpected {region.upper()} frame cadence')
         if actual!=forecast:
             raise ValueError('prediction differs from execution')
         if actual['image_crc']!=case[label+'_crc']:
@@ -68,6 +74,7 @@ def write_movies(directory,cases,carts):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('games',type=Path)
+    parser.add_argument('--region',choices=('pal','ntsc'),default='pal')
     parser.add_argument('--jobs',type=int,default=4)
     parser.add_argument('--movies',type=Path,help='export both pad branches for differential.py')
     parser.add_argument('--screens',type=Path,help='save paired action and control PNGs for inspection')
@@ -76,12 +83,12 @@ def main():
         parser.error('expected a game directory and positive worker count')
     if args.screens:
         args.screens.mkdir(parents=True,exist_ok=True)
-    cases=json.loads(Path(__file__).with_suffix('.json').read_text())
+    cases=json.loads(Path(__file__).with_name(args.region+'_play.json').read_text())
     targets={case['sha1'] for case in cases}
     carts,_,_=inventory(args.games,targets)
     if args.movies:
         write_movies(args.movies,cases,carts)
-    env=dict(os.environ,BLOODNES_REGION='pal',BLOODNES_POWER_RAM='zero',
+    env=dict(os.environ,BLOODNES_REGION=args.region,BLOODNES_POWER_RAM='zero',
              BLOODNES_POWER_PALETTE='measured',BLOODNES_LXA='FF')
     def check(item):
         number,case=item
@@ -100,7 +107,7 @@ def main():
                         if nes.ram()[HITS]!=10:
                             raise ValueError('round incomplete')
                     else:
-                        compare(nes,case,args.screens,number)
+                        compare(nes,case,args.screens,number,args.region)
                 finally:
                     timer.cancel()
         except (ValueError,RuntimeError,OSError,AssertionError,subprocess.SubprocessError) as exc:
@@ -110,7 +117,7 @@ def main():
         return True
     with ThreadPoolExecutor(args.jobs) as pool:
         passed=sum(pool.map(check,enumerate(cases,1)))
-    print(f'{passed}/{len(cases)} PAL gameplay checks across {len(targets)} target cartridges')
+    print(f'{passed}/{len(cases)} {args.region.upper()} gameplay checks across {len(targets)} target cartridges')
     return int(passed!=len(cases))
 
 
