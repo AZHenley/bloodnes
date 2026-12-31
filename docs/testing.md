@@ -178,6 +178,34 @@ For the separate Node and command-line examples, set `ZELDA`, `MEGAMAN`,
 `SMB3` and `MEGAMAN3` to the paths of The Legend of Zelda, Mega Man,
 Super Mario Bros. 3 and Mega Man III, respectively.
 
+### Verify an optimization
+
+Keep a copy of each build before editing the core. Use the same Blood
+toolchain and Node version for both builds. From the repository root,
+after building both targets, save the references in a fresh directory.
+
+```sh
+mkdir -p .cache
+BASE=$(mktemp -d "$PWD/.cache/speed-base.XXXXXX")
+cp bin/bloodnes bin/web/bloodnes.wasm "$BASE/"
+```
+
+After the change, rebuild and compare all 50 games in the same shell.
+
+```sh
+./dev build
+./dev web
+python3 tests/speed_verify.py "$GAMES" --reference "$BASE/bloodnes" \
+  --wasm-reference "$BASE/bloodnes.wasm"
+```
+
+The [verification runner](../tests/speed_verify.py) compares sampled RGB
+and full PCM checksums from both native builds and the new WebAssembly
+build. For the two Wasm builds it also compares [every output byte](../tests/speed_verify.mjs)
+for all 1,500 frames of each game and the serialized state every 300 frames.
+These checks test for changes relative to a known build. Run them separately
+from speed measurements to avoid CPU contention.
+
 ## Headless performance comparison
 
 See the [performance experiments](performance.md) for the 12-game
