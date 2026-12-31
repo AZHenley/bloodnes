@@ -11,7 +11,8 @@ struct Registers {
     y: u8 = 0
     p: u8 = 36
     halt: bool = false
-    lxa_mask: u8 = 0xee
+    // Immediate LAX on the console used for the instruction ROMs.
+    lxa_mask: u8 = 0xff
 }
 
 @overflow(wrap)

@@ -29,9 +29,9 @@ pub fn main() fails { std.sys.IoError } {
         let palette=std.os.env("BLOODNES_POWER_PALETTE") ?? "measured"
         if palette=="zero" { machine.bus.video.colors=zeros(32) }
         else if palette!="measured" { return fatal("BLOODNES_POWER_PALETTE must be measured or zero") }
-        let model=std.os.env("BLOODNES_LXA") ?? "EE"
-        if model=="FF" { machine.cpu.lxa_mask=255 }
-        else if model!="EE" { return fatal("BLOODNES_LXA must be EE or FF") }
+        let model=std.os.env("BLOODNES_LXA") ?? "FF"
+        if model=="EE" { machine.cpu.lxa_mask=238 }
+        else if model!="FF" { return fatal("BLOODNES_LXA must be EE or FF") }
         if args[0]=="bench" {
             if args.len()!=3 { return fatal("bench ROM inputs.bin") }
             let pads=std.sys.Fs.read(args[2])?

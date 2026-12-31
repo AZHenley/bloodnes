@@ -23,3 +23,19 @@ test "snapshot retains sound phase, pipeline and RAM but discards queued audio" 
     assert freeze(c)==expected
     assert pcm.len()>0 && c.bus.synth.pcm==pcm
 }
+
+test "immediate LAX distinguishes console and trace models and states stay model specific" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.memory[0]=0xab
+    c.bus.memory[1]=17
+    c.cpu.pc=0
+    let saved=freeze(c)
+    advance(mut c)
+    assert c.cpu.a==17 && c.cpu.x==17 && c.cpu.p & 130 == 0
+    assert thaw(mut c,saved)
+    c.cpu.lxa_mask=0xee
+    assert !thaw(mut c,saved)
+    advance(mut c)
+    assert c.cpu.a==0 && c.cpu.x==0 && c.cpu.p & 130 == 2
+}
