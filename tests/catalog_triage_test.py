@@ -1,6 +1,12 @@
 """Metadata index and image matching tests with synthetic cartridge data."""
 from hashlib import sha1
 import unittest
+from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import xml.etree.ElementTree as ET
+
+from catalog_gaps import components, partial_matches
 
 from catalog_triage import classify, entries
 from protocol import probe
@@ -11,6 +17,28 @@ def line(name,data):
 
 
 class TriageTests(unittest.TestCase):
+    def test_shared_chip_does_not_mix_types_or_archives(self):
+        data=probe()
+        digest=sha1(data[16:]).hexdigest().upper()
+        root=ET.fromstring(f"""<database><game class="Licensed">
+            <cartridge system="NES-NTSC" dump="ok" sha1="game">
+              <board mapper="0"><prg size="32k" sha1="{digest}"/></board>
+            </cartridge>
+            <cartridge system="NES-PAL-A" dump="ok" sha1="pal">
+              <board mapper="0"><chr size="32k" sha1="{digest}"/></board>
+            </cartridge></game></database>""")
+        key=('GAME','ntsc',0)
+        chips=components(root,{key,('PAL','pal',0)})
+        with TemporaryDirectory() as td:
+            path=Path(td)/'probe.nes'
+            path.write_bytes(data)
+            archive=sha256(data).hexdigest()
+            self.assertEqual(partial_matches(chips,path.parent,{archive}),{key:{('prg',archive)}})
+            self.assertFalse(partial_matches(chips,path.parent,set()))
+            path.write_bytes(data+b'footer')
+            with self.assertRaisesRegex(ValueError,'changed'):
+                partial_matches(chips,path.parent,{archive})
+
     def test_payload_and_whole_image_have_distinct_scope(self):
         data=probe()+bytes(128)
         payload=data[16:-128]
