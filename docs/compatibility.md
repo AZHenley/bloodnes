@@ -10,7 +10,8 @@ They cannot establish that every level, peripheral, timing edge or ending works.
 The benchmark uses a [pinned copy of BootGod's NesCartDB](https://github.com/TASEmulators/BizHawk/blob/c6987c8e432adf1112abcd1bc7f81f3aa1793536/Assets/gamedb/NesCarts.xml)
 dated August 20, 2016. It includes licensed NES-NTSC, NES-PAL-A and NES-PAL-B
 cartridges marked as good dumps, including competition and multicart entries.
-It excludes unreleased games, test carts and Famicom hardware. The database
+It excludes games marked Unreleased or Test Cart and Famicom hardware.
+Some otherwise eligible games include prototype cartridges. The database
 is a historical inventory and may omit official releases.
 
 Each case combines the SHA-1 of the program and graphics chips, the mapper ID
@@ -52,7 +53,9 @@ The [metadata inventory](catalog-triage.md) classifies the remaining files.
 Across the 85 unmatched archives, 32 have at least one complete program
 or graphics region matching a chip in 39 missing cases. Shared graphics
 can occur in distinct games or regions. These partial matches receive no
-release credit. The missing list includes 58 uncovered US title labels.
+release credit. The [cartridge search](cartridge-search.md) identifies all
+58 uncovered US labels, including 56 retail titles, and lists the revisions
+that would exercise the three remaining mapper IDs.
 
 ## Hardware and regional coverage
 
