@@ -6,6 +6,7 @@ fi
 cd "$(dirname "$0")"
 export PATH="$PWD/.blood/toolchain:$PATH"
 export BLOOD_TOOLCHAIN=0.0.25
+if [ "${1:-build}" = web ]; then exec sh web/build.sh; fi
 if [ ! -f .cache/include/SDL3/SDL.h ]; then
   inc=$(pkg-config --variable=includedir sdl3)
   mkdir -p .cache/include

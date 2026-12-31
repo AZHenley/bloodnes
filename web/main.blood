@@ -1,0 +1,139 @@
+namespace bloodnes
+
+// Every instance owns its console. The JS host holds only a checked handle
+// and scratch buffers. No browser objects or native pointers cross this ABI.
+@export("bn_open")
+pub fn web_open(data: [u8], timing: u32, ram: u32, ee: bool) -> u64 {
+    if data.len()>8388608 { return 0 }
+    let image=unpack(data.to_vec()) ?? return 0
+    let board=cartridge(image) ?? return 0
+    if timing!=0 { board.pal=timing==2 }
+    let c=power(move board)
+    if ram!=0 {
+        for i in 0u64..2048 {
+            if ram==2 || i & 4 != 0 { c.bus.memory[i]=255 }
+        }
+    }
+    if ee { c.cpu.lxa_mask=0xee; c.lxa_pinned=true }
+    std.hot.box_new(timeline(move c))
+}
+
+@export("bn_close")
+pub fn web_close(handle: u64) {
+    let t:Timeline=std.hot.box_into_inner(handle)
+}
+
+@export("bn_movie")
+pub fn web_movie(handle: u64, input: [u8]) -> bool {
+    if input.len()%2!=0 || input.len()>67108864 { return false }
+    let t:Timeline=std.hot.box_take(handle)
+    t.live.bus.movie=input.to_vec()
+    t.live.bus.movie_at=0
+    std.hot.box_put(handle,move t)
+    true
+}
+
+fn raster_web(p: Video, mut out: [u32]) {
+    for y in 0u64..240 {
+        for x in 0u64..256 {
+            let i=y*256+x
+            let rgb=if p.last_line==311 && (y==0 || x<2 || x>=254) { 0u32 } else { pixel_rgb(p,i) }
+            out[i]=0xff000000 | ((rgb & 255)<<16) | (rgb & 0xff00) | (rgb>>16)
+        }
+    }
+}
+
+fn web_step(mut c: Console, pads: u32, mut video: [u32], mut pcm: [i16]) -> i32 {
+    if c.bus.movie.len()==0 { c.bus.pads=[(pads & 255).to_u8(),(pads>>8).to_u8()] }
+    c.bus.synth.audible=pcm.len()!=0
+    frame(mut c)
+    if video.len()==61440 { raster_web(c.bus.video,mut video) }
+    let n=c.bus.synth.pcm.len()
+    if n>pcm.len() { return -1 }
+    for i in 0u64..n { pcm[i]=c.bus.synth.pcm[i] }
+    c.bus.synth.pcm.clear()
+    c.bus.synth.audible=false
+    n.to_i32()
+}
+
+@export("bn_frame")
+pub fn web_frame(handle: u64, pads: u32, mut video: [u32], mut pcm: [i16]) -> i32 {
+    let t:Timeline=std.hot.box_take(handle)
+    remember(mut t.past,t.live)
+    let n=web_step(mut t.live,pads,mut video,mut pcm)
+    std.hot.box_put(handle,move t)
+    n
+}
+
+fn web_report(c: Console) -> str {
+    let b=c.bus.board.work
+    let result=if b[1]==222 && b[2]==176 && b[3]==97 { b[0].to_u16() } else { 256u16 }
+    "{\"mapper\":${c.bus.board.id},\"mirror\":${c.bus.board.mirror},\"battery\":${c.bus.board.battery},\"prg\":${c.bus.board.prg.len()},\"chr\":${c.bus.board.chr.len()},\"frames\":${c.bus.video.frames},\"cycles\":${c.bus.cycles},\"pc\":${c.cpu.pc},\"pal\":${c.bus.board.pal},\"halt\":${c.cpu.halt},\"video\":${std.hash.crc32(c.bus.video.frame)},\"ram\":${std.hash.crc32(c.bus.memory)},\"result\":$result,\"polls\":${c.bus.movie_at/2},\"last_cycle\":${c.bus.movie_cycle}}"
+}
+
+@export("bn_request")
+pub fn web_request(handle: u64, input: [u8], mut output: [u8]) -> u32 {
+    let t:Timeline=std.hot.box_take(handle)
+    let answer=if input.len()==0 { web_report(t.live) } else { control(mut t,input) }
+    std.hot.box_put(handle,move t)
+    let bytes=std.bytes.Bytes.new()
+    bytes.push_str(answer)
+    let data=bytes.view_of()
+    if data.len()>output.len() { return 0 }
+    for i in 0u64..data.len() { output[i]=data[i] }
+    data.len().to_u32()
+}
+
+@export("bn_test")
+pub fn web_test(handle: u64, limit: u32) {
+    let t:Timeline=std.hot.box_take(handle)
+    let waiting=0u32
+    for _ in 0u32..limit {
+        frame(mut t.live)
+        let b=t.live.bus.board.work
+        if b[1]==222 && b[2]==176 && b[3]==97 {
+            if b[0]<128 { break }
+            if b[0]==129 {
+                waiting+=1
+                if waiting==9 { reset_button(mut t.live) }
+            } else { waiting=0 }
+        }
+    }
+    std.hot.box_put(handle,move t)
+}
+
+// Ten fields per instruction, in the same order as the native trace command.
+@export("bn_trace")
+pub fn web_trace(handle: u64, pc: u16, mut records: [u32]) {
+    let t:Timeline=std.hot.box_take(handle)
+    t.live.cpu.pc=pc
+    for i in 0u64..records.len()/10 {
+        let r=t.live.cpu
+        let at=i*10
+        records[at]=r.pc.to_u32()
+        records[at+1]=peek(t.live.bus,r.pc).to_u32()
+        records[at+2]=r.a.to_u32()
+        records[at+3]=r.x.to_u32()
+        records[at+4]=r.y.to_u32()
+        records[at+5]=r.p.to_u32()
+        records[at+6]=r.s.to_u32()
+        records[at+7]=t.live.bus.cycles.to_u32()
+        records[at+8]=t.live.bus.video.line.to_u32()
+        records[at+9]=t.live.bus.video.dot.to_u32()
+        advance(mut t.live)
+    }
+    std.hot.box_put(handle,move t)
+}
+
+@export("bn_ram")
+pub fn web_ram(handle: u64, mut dest: [u8]) -> u32 {
+    let t:Timeline=std.hot.box_take(handle)
+    if dest.len()==2048 {
+        for i in 0u64..2048 { dest[i]=t.live.bus.memory[i] }
+    }
+    let polls=(t.live.bus.movie_at/2).to_u32()
+    std.hot.box_put(handle,move t)
+    polls
+}
+
+pub fn main() {}
