@@ -24,6 +24,11 @@ player to SDL3. The optional [Mac game library](host/mac/) uses SwiftUI.
 
 ## Speed and compatibility
 
+**All 646 US retail games we tested** loaded and passed save-state replay
+on desktop and WebAssembly. That covers [646 of 675 titles in our catalog](docs/cartridge-search.md).
+Across **33 playthroughs of 24 games**, the final video and RAM checksums
+matched [visually reviewed endings](RESUME.md#reviewed-game-endings).
+
 Bloodnes was the only emulator in this run to pass **all 191 hardware and
 cartridge checks**. Across four games, it delivered **5× the FPS of Mesen 2**
 and **17% more FPS than Nestopia**.
