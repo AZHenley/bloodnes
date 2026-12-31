@@ -130,7 +130,7 @@ if __name__=='__main__':
         rom.write_bytes(probe())
         checks(rom)
         # Power-on RAM is recorded in the snapshot and survives a soft reset.
-        for mode,pattern in [('zero',bytes(8)),('striped',bytes(4)+bytes([255])*4)]:
+        for mode,pattern in [('zero',bytes(8)),('ones',bytes([255])*8),('striped',bytes(4)+bytes([255])*4)]:
             with Bloodnes(rom,env=dict(os.environ,BLOODNES_POWER_RAM=mode)) as nes:
                 assert nes.ram()==pattern*256
                 state=nes.export_state()

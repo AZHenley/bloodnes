@@ -50,7 +50,8 @@ def fm2(data,skip):
         if not row.startswith(b'|'):
             continue
         _,command,p1,p2,extra,end=row.split(b'|')
-        if command!=b'0' and (stream or command!=b'1'):
+        # A power command on the first input coincides with our cold start.
+        if command!=b'0' and (stream or command not in (b'1',b'2')):
             raise ValueError('unsupported movie command')
         if extra or end or len(p1)!=8 or len(p2)!=8:
             raise ValueError('unexpected controller record')

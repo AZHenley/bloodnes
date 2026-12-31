@@ -425,5 +425,34 @@
       "video": 3375686098,
       "ram": 1720004150
     }
+  },
+  {
+    "game": "The Legend of Zelda",
+    "movie": "1685.zip",
+    "cart_sha256": "ec0d4ebf6d2fcecd1d95fef7329954efe79676959bc281ea908b226459bc6dc2",
+    "input_sha256": "b5ec1cf2ee681eb3d3d4dfdba2aa3915b9a4f0b2ac07b4cad568451b0493a1fa",
+    "tail": 600,
+    "expected": {
+      "frames": 82222,
+      "cycles": 2448609993,
+      "video": 2284876442,
+      "ram": 2520435352
+    }
+  },
+  {
+    "game": "Golf",
+    "movie": "Golf.r08",
+    "cart_sha256": "ed887d66b669a68804216f8a504bddf57389d4db61472e5b0cc30dea6755915a",
+    "input_sha256": "304ec59bf2fc32ce998fddae1e4eeb66b1672f1cd51831f3d5af91bcc2b2c50f",
+    "power_ram": "ones",
+    "tail": 1200,
+    "expected": {
+      "frames": 19136,
+      "polls": 1971,
+      "last_cycle": 534111494,
+      "input_frame": 17936,
+      "video": 3099231401,
+      "ram": 2528191937
+    }
   }
 ]
