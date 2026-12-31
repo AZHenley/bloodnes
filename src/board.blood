@@ -302,6 +302,11 @@ fn cartridge(data: [u8]) -> Option<Board> {
         if v2 && (data[11]>9 || (shift!=0 && shift<7)) { return .None }
         chr_ram=if !v2 || shift==0 { 32768 } else { 64u64<<shift }
     }
+    // Tag Team Pro-Wrestling on NAMCOT-3311 has no MMC1. A signed
+    // copier header wrongly selects mapper 1 for this 32+8 KiB pair.
+    if signed && id==1 && data[4]==2 && tiles==1 && crc==0x32fa246f {
+        id=0
+    }
     // Early iNES dumps label some Namco 108 boards as MMC3. Only
     // correct known PRG+CHR images, never an explicit NES 2.0 board.
     if !v2 && id==4 && data[4]<=8 {

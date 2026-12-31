@@ -83,13 +83,23 @@ def generate(data):
             system=cart.get('system','')
             if not system.startswith('NES-PAL'):
                 non_pal.add(cart.get('sha1'))
-            if (not system.startswith('NES-') or game.get('class')!='Licensed' or
+            # Also include hardwired Japanese NROM, UxROM and CNROM boards.
+            # Include overlapping entries in the same ambiguity check.
+            if system=='Famicom':
+                if cart.find('board').get('mapper') not in ('0','2','3'):
+                    continue
+            elif not system.startswith('NES-'):
+                continue
+            if (game.get('class')!='Licensed' or
                 game.get('subclass') in ('Unreleased','Test Cart') or cart.get('dump')!='ok'):
                 continue
             board=cart.find('board')
             mapper=int(board.attrib['mapper'])
             prg=sum(int(x.attrib['size'][:-1]) for x in board.findall('prg'))
             tiles=sum(int(x.attrib['size'][:-1]) for x in board.findall('chr'))
+            # A legacy iNES header cannot express an 8 KiB PRG chip.
+            if system=="Famicom" and prg==8:
+                continue
             assert prg%16==tiles%8==0 and mapper<256
             key=int(cart.attrib['crc'],16)<<24 | mapper<<16 | prg//16<<8 | tiles//8
             if mapper==1:

@@ -27,7 +27,7 @@ SYSTEMS = {'NES-NTSC':'ntsc', 'NES-PAL-A':'pal', 'NES-PAL-B':'pal'}
 MOVES = [[2,8,0],[88,0,0],[2,8,0],[88,0,0],[60,129,0],[60,66,0],[60,0,0]]
 
 
-def catalog(path, fetch):
+def catalog(path, fetch, scope='nes'):
     if not path.exists() and fetch:
         with urlopen(URL, timeout=30) as response:
             data=response.read(4*1024*1024)
@@ -38,16 +38,18 @@ def catalog(path, fetch):
     data=path.read_bytes()
     if sha256(data).hexdigest()!=DIGEST:
         raise ValueError('wrong catalog checksum')
-    return releases(ET.fromstring(data))
+    return releases(ET.fromstring(data),scope)
 
 
-def releases(root):
+def releases(root,scope='nes'):
+    # Separate inventories. A shared chip can legitimately occur in both.
+    systems={'nes':SYSTEMS,'famicom':{'Famicom':'ntsc'}}[scope]
     result=defaultdict(list)
     for game in root:
         if game.get('class')!='Licensed' or game.get('subclass') in ('Unreleased','Test Cart'):
             continue
         for cart in game.findall('cartridge'):
-            timing=SYSTEMS.get(cart.get('system'))
+            timing=systems.get(cart.get('system'))
             if not timing or cart.get('dump')!='ok':
                 continue
             board=cart.find('board')
@@ -463,6 +465,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('folder',type=Path)
     parser.add_argument('--catalog',type=Path,default=ROOT/'.cache/licensed/nes.xml')
+    parser.add_argument('--scope',choices=['nes','famicom'],default='nes')
     parser.add_argument('--fetch',action='store_true',help='fetch only pinned cartridge metadata')
     parser.add_argument('--references',type=Path,action='append',default=[],help='same-build two-core differential JSONL')
     parser.add_argument('--output',type=Path,required=True)
@@ -480,7 +483,7 @@ def main():
         parser.error('output exists, choose a new report path')
     if os.getenv('BLOODNES_REGION','auto')!='auto':
         parser.error('unset BLOODNES_REGION so the catalog controls timing')
-    cases=catalog(args.catalog,args.fetch)
+    cases=catalog(args.catalog,args.fetch,args.scope)
     targets={k[0] for k in cases}
     index,files,other=inventory(args.folder,targets)
     build=sha256(EXE.read_bytes()).hexdigest()
@@ -508,7 +511,7 @@ def main():
             print('REVIEW',row['labels'][0]['name'],row['review_frames'])
     if args.compare:
         old=json.loads(args.compare.read_text())
-        if old['catalog']!=DIGEST or (old['references'] and not refs):
+        if old['catalog']!=DIGEST or old.get('scope','nes')!=args.scope or (old['references'] and not refs):
             parser.error('comparison requires the same catalog and reference coverage')
         current={(r['payload'],r['region'],r['mapper']):r for r in rows}
         for previous in old['cases']:
@@ -519,7 +522,7 @@ def main():
                 failed=True
     if sha256(EXE.read_bytes()).hexdigest()!=build:
         parser.error('executable changed during benchmark')
-    report=dict(catalog=DIGEST,build=build,files=files,summary=summary,cases=rows,other=other,
+    report=dict(catalog=DIGEST,scope=args.scope,build=build,files=files,summary=summary,cases=rows,other=other,
                 references=[sha256(path.read_bytes()).hexdigest() for path in args.references])
     args.output.parent.mkdir(parents=True,exist_ok=True)
     with args.output.open('x') as output:
