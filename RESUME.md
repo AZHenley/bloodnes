@@ -35,19 +35,21 @@ and CATALOG.tsv. Without an override, it looks for a populated
 
 ## Latest validation scope
 
-Build `0d40385` passed the following replay, agent and device tests.
-Run them with local copies of the named standalone games.
+Build `178caaf` passed cross-process migration and replay on all 706
+cartridges across 20 mappers, plus the agent and controller movie
+tests. The device-specific results below are from `0d40385`.
+Run the checks with local copies of the named standalone games.
 
 ```sh
 python3 tools/state_codec.py --check
 python3 tests/states.py "$GAMES"
+python3 tests/replay.py
 python3 tests/explore_checks.py
 python3 tests/lightgun.py "$DUCK_HUNT"
 python3 tests/four_score.py "$ALLPADS"
 python3 tests/power_pad.py "$ATHLETIC_WORLD" "$DANCE_AEROBICS" "$TRACK_MEET" --stadium-events "$STADIUM_EVENTS"
 ```
 
-All 706 cartridges matched after migration to a second process and replay.
 State tests cover five previous BNS2 layouts,
 including the one before the delayed PPU operations were saved.
 New trailing fields start at zero on import. BNS1 files must be recreated.
@@ -115,23 +117,30 @@ states. These runs check execution and repeatability, not completion.
 
 ## Reviewed game endings
 
-Run `python3 tests/endings.py "$GAMES" --fetch` after building. All 14
-recordings across 11 games reproduced reviewed end scenes over 724,515
+Run `python3 tests/endings.py "$GAMES" --fetch` after building. All 15
+recordings across 12 games reproduced reviewed end scenes over 946,956
 frames. These are selected regression cases. The expected checksums
 come from Bloodnes after visual inspection. They establish repeatability,
 without certifying every frame or alternative path.
 
-Ten controller streams come from the
+Eleven controller streams come from the
 [front-loader replay archive](https://github.com/alyosha-tas/NES_replay_files/tree/841749f770847cbcb5d3af38c3bb72cec46f2b48).
 They cover Mighty Bomb Jack, Adventure Island, both Double Dragon games,
-8 Eyes, IronSword, Strider, two Bionic Commando routes and a completed
-Archon match (dark side wins). The archive reports console playback.
-Bloodnes uses one pair per latch from power-on. Of 35 candidate streams,
+8 Eyes, IronSword, Strider, two Bionic Commando routes, StarTropics and a
+completed Archon match (dark side wins). The archive reports console playback.
+Bloodnes uses one pair per latch from power-on. Of 35 initial candidates,
 34 exhausted the input in the initial budget but only ten had confirmed
 endpoints here. Castlevania and Super Mario Bros. 3 still showed early
 stages. The Bugs Bunny Birthday Blowout run exceeded 50,000 frames.
 Revision, startup conditions, recording alignment and emulator errors
 all need investigation before attributing a desync to the core.
+
+StarTropics was tested separately after the MMC6 correction. Bloodnes
+reached the final boss at poll 882,800, consumed poll 882,980 on frame
+221,541, and entered the ending slideshow. The fixture checks frame
+222,441. Extending the neutral tail to 10,500 frames reached the Nintendo
+closing screen. The archive supplies the button sequence. The recorded
+CPU cycle of the final poll is a Bloodnes regression value.
 
 Four frame-based inputs come from TASVideos
 [Super Mario Bros.](https://tasvideos.org/1715M),

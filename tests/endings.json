@@ -1,5 +1,19 @@
 [
   {
+    "game": "StarTropics",
+    "movie": "Star_Tropics.r08",
+    "cart_sha256": "69de2c7552fa81ca5921da0e457abf1be35f18ffbad159788a76141be59c9f6b",
+    "input_sha256": "582169006923e02ea0d020136016668f642cfbffdec7e7d13ad754f9251611c4",
+    "tail": 900,
+    "expected": {
+      "frames": 222441,
+      "polls": 882980,
+      "last_cycle": 6597573456,
+      "video": 4195123750,
+      "ram": 2916870207
+    }
+  },
+  {
     "game": "Zelda II",
     "movie": "3254.zip",
     "cart_sha256": "4cfc55e1521e58039d502f2a5ff16c233b84c0a05b1048185c75c971f3814c16",
