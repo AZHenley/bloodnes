@@ -29,11 +29,11 @@ def run(command, cwd, env, frames):
     return frames/seconds, report, label
 
 
-def core_hosts(args, folder):
+def core_hosts(args, folder, source='core_host.c'):
     for index, core in enumerate(args.core):
         core = core.resolve(strict=True)
         exe = folder / f'host{index}'
-        subprocess.run(['cc','-O3','-I',args.include,ROOT/'tests/core_host.c',core,'-o',exe], check=True)
+        subprocess.run(['cc','-O3','-I',args.include,ROOT/'tests'/source,core,'-o',exe], check=True)
         print(core.name, sha256(core.read_bytes()).hexdigest())
         yield [exe],dict(os.environ,DYLD_LIBRARY_PATH=str(core.parent),
                          LD_LIBRARY_PATH=str(core.parent))

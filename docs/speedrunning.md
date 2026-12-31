@@ -120,3 +120,32 @@ reached 1-2 and matched a headless replay with no missed deadlines.
 Median sample to SDL presentation return was 0.48 ms and the 95th
 percentile was 1.91 ms on this run. Host load and the video driver
 can change these measurements.
+
+## CPU memory at frame boundaries
+
+Add `--ram` to the two-core command to read the full 2 KiB of CPU
+RAM after every frame from power-on on the 25 standard-pad paths.
+The runner requires the nine watched bytes to agree, covering world,
+level, horizontal position, vertical position, routine, motion, game
+mode and one score digit. It counts **all** other differences and prints
+the first one. Use `--strict-ram` to fail on any difference anywhere.
+
+| Core | Full RAM identical | Byte differences | Watched differences |
+| --- | ---: | ---: | ---: |
+| Nestopia | 16,829 / 16,829 | 0 | 0 |
+| Mesen2 | 16,804 / 16,829 | 28 | 0 |
+
+Each jump case runs 500 frames. Each flagpole case runs 1,943. The
+counts include repeated prefixes. The Mesen2 differences were confined
+to $022C in all 25 cases and $0230 in the three flagpole cases, one
+frame after pressing Start. Both references and Bloodnes agreed again
+at the next frame boundary. The strict check therefore fails on Mesen2.
+
+As a separate diagnostic, we stepped Bloodnes instruction by instruction
+with the pad released after the first Start frame. The full Mesen2 RAM
+sample for frame 42 on the flagpole approach occurred in Bloodnes on
+scanline 239, dot 153, after $0234 changed. The jump case sample at
+frame 152 occurred on scanline 240, dot 34, after $0230 changed.
+Bloodnes normally returns at vblank on line 241. This is consistent with
+a difference in sampling time. The original comparison keeps both
+disagreements and makes no timing adjustment.

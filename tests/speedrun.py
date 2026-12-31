@@ -160,7 +160,7 @@ def flagpole(rom, source):
             before = advance(nes,pads,1320,1942)
             after = advance(nes,pads,1942,1943)
             check(f'level transition {tap}', (pose(before)[1],pose(after)[1]), (1,2 if tap==1297 else 1))
-        jobs.append((f'flagpole {tap}', moves(pads[:1360]), (1250,1360)))
+        jobs.append((f'flagpole {tap}', moves(pads), (1250,1360)))
     print('PASS standard pad flagpole glitch at 1297, misses at 1296 and 1298')
     return jobs
 
@@ -189,8 +189,12 @@ def main():
     parser.add_argument('--inputs', type=Path, default=ROOT/'.cache/endings/inputs')
     parser.add_argument('--fetch', action='store_true', help='download missing controller files only')
     parser.add_argument('--include', type=Path)
+    parser.add_argument('--ram',action='store_true',help='also compare system RAM and require the gameplay bytes to match')
+    parser.add_argument('--strict-ram',action='store_true',help='require every byte of system RAM to match on every frame')
     parser.add_argument('--core', action='append', type=Path)
     args = parser.parse_args()
+    if (args.ram or args.strict_ram) and not args.core:
+        parser.error('RAM comparisons need a reference --core')
     if args.core and not args.include:
         parser.error('--core needs --include for libretro.h')
     os.environ.update(BLOODNES_REGION='ntsc', BLOODNES_POWER_RAM='zero',
@@ -214,6 +218,9 @@ def main():
     jobs = jumps(rom) + flagpole(rom,recordings['1715.zip'])
     if args.core:
         references(args,rom,jobs)
+    if args.ram or args.strict_ram:
+        from ram_compare import compare_jobs
+        compare_jobs(args,rom,[(name,path) for name,path,_ in jobs],set(WATCH+[0x7e1]))
     for name,pads in recordings.items():
         route(rom,cases[name],pads)
     with TemporaryDirectory() as tmp:
