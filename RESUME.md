@@ -4,6 +4,24 @@ See the latest validation scope below. Continue on main with small,
 tested commits. Keep cartridge images, private paths, saves and captures
 out of Git. Build the hardware independently from references and tests.
 
+## Licensed NES coverage on December 30, 2026
+
+See the [coverage report and reproduction steps](docs/compatibility.md).
+The tested Blood core was c6022b5. The local baseline is in
+`.cache/licensed/release/`. Use `licensed.json` with the compatibility
+runner and filter `checklist.csv` by status for missing cases. The
+successful reference files are `refs.jsonl` and `pal-verified.jsonl`.
+The earlier `pal-refs.jsonl` contains failed Mesen initialization attempts.
+Use `new-short.jsonl` and `new-long.jsonl` for future fixed input checks.
+Four short movies changed after correcting the board wiring. Both new
+movie sets replayed exactly. A second full catalog run reproduced the
+first report byte for byte. The strict check returned 1 for the missing
+497 cases. No covered case failed the replay checks.
+
+Next prioritize physical timing traces for the four flagged games and
+more cartridge revisions, especially PAL-only releases and mappers 37,
+47 and 105. The earlier NTSC-only counts below are historical.
+
 ## Repeat the checks
 
 Use Blood 0.0.25, SDL3, pkg-config and Python 3.9+. The optional MCP

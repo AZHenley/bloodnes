@@ -7,6 +7,13 @@ lives in a small C shim. The CPU, PPU, APU and cartridge hardware run in Blood.
 
 [Development plan](PLAN.md) · [Validation results and ongoing work](RESUME.md)
 
+## Game compatibility
+
+The [licensed-cartridge benchmark](docs/compatibility.md) replayed 630 of
+1,127 catalog configurations. It checks region, cartridge wiring, controller
+response and snapshot replay. The report lists missing cases, independent
+video comparisons and the limits of current gameplay verification.
+
 ## Accuracy checks
 
 Bloodnes passed all 147 tests in the pinned [AccuracyCoin](https://github.com/100thCoin/AccuracyCoin)
@@ -220,7 +227,7 @@ and most specialty controllers are still missing.
 ### Regional timing
 
 Bloodnes uses NTSC by default. It reads PAL from NES 2.0 byte 12 and
-clean iNES byte 9. Use `BLOODNES_REGION=pal` or `BLOODNES_REGION=ntsc`
+clean iNES byte 9. Known PAL-only legacy payloads also select PAL. Use `BLOODNES_REGION=pal` or `BLOODNES_REGION=ntsc`
 for a regionless or dual-region game. `bin/bloodnes info FILE` shows the selected
 region. Snapshots require the same region on restore.
 
