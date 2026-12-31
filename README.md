@@ -348,3 +348,29 @@ repeatability, and compares each script to an idle run for tests of at
 least 600 frames. Process startup and teardown are timed. Different
 renderers, sound mixers, power-on states and default options affect the
 measurements. The script checks throughput, not identical game progress.
+
+### Compare bot movies across cores
+
+Replay a local JSONL movie set created by `tests/explore.py`. The
+comparison uses the same controller bytes on every core. Supply one
+or two trusted libraries as for the speed test.
+
+```sh
+uv run tests/differential.py "$GAMES" "$MOVIES" --include "$HEADERS" \
+  --core "$NESTOPIA" --core "$FCEUMM" --output .cache/edges.jsonl
+```
+
+The first, middle and last segment boundaries are sampled. Each
+256×240 screen becomes a map of horizontal and vertical color changes.
+This ignores palette substitutions that preserve pixel equality.
+For each external core the runner chooses the closest map within two
+frames, reporting the offset and the number of differing edges divided
+by the union. Set `--window 0` for strict frame alignment. Two solid
+pictures are inconclusive. Accessory movies are listed separately.
+
+With two references, `REVIEW` marks samples where their edge maps
+match exactly and each differs from Bloodnes by over 15%. Investigate
+input timing, startup state and board selection before drawing conclusions.
+JSONL results contain cartridge hashes and measurements. Raw captures
+are temporary. Run the metric checks with
+`uv run --with numpy --with pillow tests/differential_checks.py`.

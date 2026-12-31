@@ -1,0 +1,180 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["numpy==2.6.0", "pillow==13.0.0"]
+# ///
+"""Replay agent movies against Libretro. Rank structural disagreements for review."""
+import argparse
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
+from io import BytesIO
+import json
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+from threading import Timer
+import zipfile
+
+import numpy as np
+from PIL import Image
+
+from compare import core_hosts
+from explore import Bloodnes, EXE
+
+
+def edges(a):
+    # Equality of adjacent colors survives a one-to-one palette change.
+    return np.concatenate(((a[:,1:]!=a[:,:-1]).ravel(), (a[1:]!=a[:-1]).ravel()))
+
+
+def compare(a,b):
+    diff=int(np.count_nonzero(a!=b))
+    union=int(np.count_nonzero(a|b))
+    return dict(different=diff,union=union,error=diff/union if union else None)
+
+
+def best(a,candidates):
+    choices=[]
+    for offset,b in candidates.items():
+        score=compare(a,b)
+        score['offset']=offset
+        choices.append(score)
+    def rank(x):
+        # Two solid screens are inconclusive, even if both are black.
+        return (x['error'] if x['error'] is not None else 1,abs(x['offset']))
+    return min(choices,key=rank)
+
+
+def label(score):
+    if score['error'] is None:
+        return 'solid'
+    return 'exact' if score['different']==0 else 'different'
+
+
+def review(sample):
+    return (sample['between']['error']==0 and
+            all((score['error'] or 0)>0.15 for score in sample['cores']))
+
+
+def reference(host,env,rom,pads,frames,root):
+    with TemporaryDirectory(dir=root) as work:
+        p=subprocess.run([*host,'--capture',rom,pads],cwd=work,env=env,
+                         capture_output=True,text=True,timeout=45,check=True)
+        report=json.loads(p.stdout.splitlines()[-1])
+        if report['frames']!=pads.stat().st_size//3 or report['polls']<report['frames']:
+            raise ValueError('incomplete movie')
+        result={}
+        with (Path(work)/'screens.bin').open('rb') as file:
+            for frame in frames:
+                width=int.from_bytes(file.read(1),'little')
+                if width not in (2,4):
+                    raise ValueError('bad capture')
+                pixels=np.fromfile(file,dtype=f'u{width}',count=256*240).reshape(240,256)
+                result[frame]=edges(pixels)
+            if file.read(1):
+                raise ValueError('extra capture')
+        return result
+
+
+def exercise(path,record,hosts,exe,window):
+    steps=record['steps']
+    if any(len(m)!=3 for s in steps for m in s['moves']):
+        return dict(status='ACCESSORY')
+    targets=sorted({0,len(steps)//2,len(steps)-1})
+    inputs=bytearray()
+    images={}
+    with Bloodnes(path,executable=exe) as nes:
+        watchdog=Timer(45,nes.proc.kill)
+        watchdog.start()
+        try:
+            for index,step in enumerate(steps):
+                moves=step['moves']
+                for n,a,b in moves:
+                    if not 1<=n<=3600:
+                        raise ValueError('invalid movie')
+                    inputs+=bytes([a,b,0])*n
+                state=nes.request('run',moves=moves)
+                if state['jammed']:
+                    return dict(status='HALT',frame=state['frame'])
+                if state['frame']!=len(inputs)//3:
+                    raise ValueError('incomplete run')
+                if index in targets:
+                    with Image.open(BytesIO(nes.image())) as pic:
+                        rgb=np.asarray(pic.convert('RGBA')).view(np.uint32).reshape(240,256)
+                        images[state['frame']]=edges(rgb)
+        finally:
+            watchdog.cancel()
+    inputs+=bytes(3*window)
+    frames=sorted({i for f in images for i in range(max(1,f-window),f+window+1)})
+    for f in frames:
+        inputs[f*3-1]=1
+    with TemporaryDirectory() as td:
+        folder=Path(td).resolve()
+        rom=folder/'cart.nes'
+        if zipfile.is_zipfile(path):
+            with zipfile.ZipFile(path) as z:
+                entry=z.infolist()[0]
+                if entry.file_size>8388608:
+                    raise ValueError('large cartridge')
+                rom.write_bytes(z.read(entry))
+        else:
+            rom.write_bytes(path.read_bytes())
+        pads=folder/'movie.bin'
+        pads.write_bytes(inputs)
+        refs=[reference(cmd,env,rom,pads,frames,folder) for cmd,env in hosts]
+    samples=[]
+    for f,image in images.items():
+        scores=[best(image,{i-f:r[i] for i in frames if abs(i-f)<=window}) for r in refs]
+        sample=dict(frame=f,cores=scores)
+        if len(refs)==2:
+            sample['between']=best(refs[0][f],{i-f:refs[1][i] for i in frames if abs(i-f)<=window})
+        samples.append(sample)
+    return dict(status='COMPARED',mapper=state['mapper'],samples=samples)
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('folder',type=Path)
+    parser.add_argument('movies',type=Path)
+    parser.add_argument('--include',type=Path,required=True)
+    parser.add_argument('--core',type=Path,action='append',required=True)
+    parser.add_argument('--exe',type=Path,default=EXE)
+    parser.add_argument('--jobs',type=int,default=6)
+    parser.add_argument('--window',type=int,choices=range(6),default=2)
+    parser.add_argument('--output',type=Path,required=True)
+    args=parser.parse_args()
+    if len(args.core)>2 or args.jobs<1:
+        parser.error('use one or two cores and positive jobs')
+    records=[json.loads(line) for line in args.movies.read_text().splitlines()]
+    files={sha256(f.read_bytes()).hexdigest():f for f in args.folder.rglob('*')
+           if f.is_file() and f.suffix.lower() in ('.nes','.zip')}
+    if not records or any(r['sha256'] not in files for r in records):
+        parser.error('missing movie or cartridge')
+    with TemporaryDirectory() as td:
+        hosts=list(core_hosts(args,Path(td).resolve()))
+        def check(record):
+            key=record['sha256']
+            try:
+                row=exercise(files[key],record,hosts,args.exe,args.window)
+            except (OSError,ValueError,RuntimeError,subprocess.SubprocessError,zipfile.BadZipFile) as exc:
+                row=dict(status='ERROR',reason=type(exc).__name__,code=getattr(exc,'returncode',None))
+            return dict(sha256=key,**row)
+        counts=Counter()
+        with args.output.open('x') as out,ThreadPoolExecutor(args.jobs) as pool:
+            for row in pool.map(check,records):
+                print(json.dumps(row,separators=(',',':')),file=out,flush=True)
+                counts[row['status']]+=1
+                for sample in row.get('samples',[]):
+                    for i,score in enumerate(sample['cores']):
+                        counts[f'core{i+1} '+label(score)]+=1
+                    if 'between' in sample:
+                        counts['references '+label(sample['between'])]+=1
+                        if review(sample):
+                            print('REVIEW',row['sha256'],sample['frame'])
+                            counts['review samples']+=1
+        print(dict(counts))
+        return int(bool(counts['ERROR'] or counts['HALT']))
+
+
+if __name__=='__main__':
+    raise SystemExit(main())
