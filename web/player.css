@@ -1,0 +1,43 @@
+:root{color-scheme:dark;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#faf1e6;background:#121116}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 32% 0,#281922 0,transparent 64%)}
+main{max-width:948px;padding:0 28px 24px;margin:auto}
+header,.bar,.metrics,dd,#empty{display:flex;align-items:center}
+header{height:84px;justify-content:space-between}
+header img{max-width:57%;height:auto}
+#status,.label,.metrics{font:600 12px ui-monospace,monospace;letter-spacing:.05em}
+#status{color:#d2c8d2}
+#status:before{display:inline-block;content:"";background:#9b8c9d;width:8px;height:8px;border-radius:50%;margin-right:9px}
+#status[data-mode=Playing]:before{background:#61e1a4;box-shadow:0 0 12px #61e1a470}
+#status[data-mode=Paused]:before{background:#ffc568}
+.columns{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:20px}
+aside,.player{background:#211f27;border:1px solid #3b3640;border-radius:18px}
+.player{align-self:start;padding:14px;box-shadow:0 16px 55px #07050960}
+#screen{position:relative;aspect-ratio:256/240;background:#060509;overflow:hidden;border-radius:6px}
+#screen:fullscreen{width:100%;height:100%;border-radius:0}
+canvas{display:block;width:100%;height:100%;object-fit:contain;image-rendering:pixelated}
+#empty{position:absolute;inset:0;justify-content:center;flex-direction:column;background:radial-gradient(ellipse,#301e2a,transparent 72%),radial-gradient(#392630 1px,transparent 1px) 0 0/16px 16px,#110f15;text-align:center}
+#empty[hidden]{display:none}
+.drag #screen{outline:3px dashed #ff5365}
+h1{margin:18px 0 0;letter-spacing:-.04em;font-size:clamp(20px,3vw,28px)}
+p{margin:4px 0 22px;color:#bfb3c2;font-size:14px}
+button{font:inherit;font-size:14px;font-weight:600;cursor:pointer;padding:9px 12px;background:#302e38;color:inherit;border:1px solid #494550;border-radius:8px}
+button:hover:enabled{background:#413b49}
+button:focus-visible{outline:2px solid #ff8694;outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+button.primary{background:#f33852;border-color:#ff6579;color:white;padding:11px 26px}
+button.primary:hover:enabled{background:#d52642}
+.bar{gap:7px;margin-top:14px}
+#full{margin-left:auto}
+aside{padding:24px;align-self:start}
+.label{text-transform:uppercase;color:#ff697b;letter-spacing:.12em}
+h2{font-size:21px;letter-spacing:-.03em;margin:9px 0;overflow-wrap:anywhere}
+.metrics{justify-content:space-between;color:#c6bac9;letter-spacing:0;font-size:11px}
+#actions{margin-top:22px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#actions button{padding-inline:5px}
+#notice{font-size:13px;margin:14px 0 20px;padding-bottom:18px;border-bottom:1px solid #3e3845}
+dl{display:grid;grid-template-columns:auto auto;align-items:center;row-gap:10px;font-size:14px}
+dd{margin:0;gap:4px;justify-content:end}
+kbd{min-width:24px;text-align:center;font:13px/24px ui-monospace,monospace;padding:0 5px;border:1px solid #494550;border-bottom-width:3px;background:#312e39;border-radius:5px}
+small{color:#baacbf}
+@media(max-width:770px){main{max-width:570px;padding:0 12px 20px}.columns{grid-template-columns:100%}header{height:68px}.bar button{padding:8px 6px;font-size:13px}#empty svg{height:20%}.player{padding:10px}.bar{margin-top:10px}#empty p{font-size:12px}}

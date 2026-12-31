@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#121116">
+<link rel="icon" href="data:,">
+<title>Bloodnes · NES player</title>
+<link rel="stylesheet" href="player.css">
+<script type="module" src="player.mjs"></script>
+</head>
+<body>
+<main>
+<header>
+  <img src="bloodnes.svg" alt="Bloodnes" width="240" height="46">
+  <span id="status" role="status">Loading core</span>
+</header>
+<div class="columns">
+  <section class="player" aria-label="NES player">
+    <div id="screen">
+      <canvas id="display" width="256" height="240" aria-label="Game display"></canvas>
+      <div id="empty">
+        <svg width="84" height="84" viewBox="0 0 32 32" shape-rendering="crispEdges" aria-hidden="true">
+          <path fill="#100e16" d="M3 2h26v29H3z"/>
+          <path fill="#bdb3b8" d="M3 1h26v28H3z"/>
+          <path fill="#f6e9d5" d="M3 1h25v1H4v26H3z"/>
+          <path fill="#8d828b" d="M6 1h4v21H6zM3 23h26v1H3zM7 26h18v3H7z"/>
+          <path fill="#29242e" d="M6 2h4v1H6zm0 3h4v1H6zm0 3h4v1H6zm0 3h4v1H6zm0 3h4v1H6zm0 3h4v1H6zM12 1h14v20H12z"/>
+          <path fill="#ff3c57" d="M13 2h12v5H13zm5 7h2v2h1v2h1v3h-1v1h-4v-1h-1v-3h1v-2h1z"/>
+          <path fill="#ffd6bc" d="M14 3h8v1h-8zm3 10h1v2h-1z"/>
+        </svg>
+        <h1>Drop a game here</h1>
+        <p>Choose a local .nes or single-game .zip</p>
+        <button class="primary" id="open" disabled>Open game</button>
+      </div>
+    </div>
+    <div class="bar">
+      <button id="pause" disabled>Pause</button>
+      <button id="step" disabled>Step</button>
+      <button id="sound" disabled>Mute</button>
+      <button id="full" disabled>Fullscreen</button>
+    </div>
+  </section>
+  <aside>
+    <div class="label">Cartridge</div>
+    <h2 id="title">No game loaded</h2>
+    <div class="metrics"><span id="region">—</span><span id="fps">— FPS</span><span id="frame">Frame 0</span></div>
+    <div id="actions">
+      <button id="change" disabled>Open game</button>
+      <button id="restart" disabled>Restart</button>
+      <button id="save" disabled>Save state</button>
+      <button id="restore" disabled>Load state</button>
+    </div>
+    <p id="notice" aria-live="polite">Games stay on your device.</p>
+    <div class="label">Keyboard</div>
+    <dl>
+      <dt>Move</dt><dd><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd></dd>
+      <dt>A / B</dt><dd><kbd>X</kbd><kbd>Z</kbd></dd>
+      <dt>Start / Select</dt><dd><kbd>Enter</kbd><kbd>Shift</kbd></dd>
+      <dt>Pause</dt><dd><kbd>Space</kbd></dd>
+      <dt>Step while paused</dt><dd><kbd>.</kbd></dd>
+    </dl>
+    <small>Or connect a standard gamepad.</small>
+  </aside>
+</div>
+<input type="file" accept=".nes,.zip" id="file" hidden>
+</main>
+</body>
+</html>

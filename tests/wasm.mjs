@@ -7,9 +7,16 @@ import {Bloodnes} from '../bin/web/core.mjs';
 const [command, path, a, b, c, d] = process.argv.slice(2);
 const module = await WebAssembly.compile(readFileSync(new URL('../bin/web/bloodnes.wasm',import.meta.url)));
 const env = process.env;
-const nes = new Bloodnes(module,readFileSync(path),{
-  region:env.BLOODNES_REGION, ram:env.BLOODNES_POWER_RAM, ee:env.BLOODNES_LXA==='EE'
-});
+let nes;
+try {
+  nes = new Bloodnes(module,readFileSync(path),{
+    region:env.BLOODNES_REGION, ram:env.BLOODNES_POWER_RAM, ee:env.BLOODNES_LXA==='EE'
+  });
+} catch (error) {
+  if (error.message!=='Unsupported or invalid cartridge') throw error;
+  console.error('invalid header, unsupported mapper or truncated data');
+  process.exit(1);
+}
 const print = o=>console.log(JSON.stringify(o));
 function screen(dest) {
   if (dest) writeFileSync(dest, Buffer.from(nes.request({op:'image'}),'base64'));

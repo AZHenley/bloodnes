@@ -12,6 +12,9 @@ for f in src/*.blood; do
   cp "$f" "$work/src/"
 done
 cp web/main.blood "$work/src/"
+if [ -z "${BLOOD_CC:-}${BLOOD_WASM_LD:-}${BLOOD_ZIG:-}" ] && [ -x .cache/web/compiler/ziglang/zig ]; then
+  export BLOOD_ZIG="$PWD/.cache/web/compiler/ziglang/zig"
+fi
 if [ -n "${BLOOD_ZIG:-}" ]; then
   export BLOOD_CC="$PWD/web/zig-cc"
   export BLOOD_WASM_LD="$PWD/web/zig-ld"
@@ -21,4 +24,4 @@ elif command -v brew >/dev/null; then
 fi
 (cd "$work" && blood build bloodnes.main --release --opt 3 --target wasm32-unknown --emit cdylib -o bloodnes.wasm)
 mv "$work/bloodnes.wasm" bin/web/
-cp web/*.mjs bin/web/
+cp web/*.mjs web/index.html web/player.css docs/assets/bloodnes.svg bin/web/
