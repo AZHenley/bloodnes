@@ -108,6 +108,54 @@ pub fn main() fails { std.sys.IoError } {
             if !complete || machine.cpu.halt { std.sys.Process.exit(2) }
             return
         }
+        // Record intermediate evidence while playing a controller stream.
+        // Frame records are reset, pad 1, pad 2. Poll records are pad pairs.
+        if args[0]=="survey" {
+            if args.len()==8 && args[7]=="--unplugged" { machine.bus.accessory=UNPLUGGED }
+            else if args.len()!=7 { return fatal("survey ROM frames|polls inputs.bin limit tail directory [--unplugged]") }
+            let polls=args[2]=="polls"
+            let limit=std.num.parse_u64(args[4]) ?? 0
+            let tail=std.num.parse_u64(args[5]) ?? 10000001
+            if (!polls && args[2]!="frames") || limit==0 || limit>10000000 || tail>10000000 {
+                return fatal("invalid survey mode or frame budget")
+            }
+            let data=std.sys.Fs.read_regular_bounded(args[3],67108864)?
+            if data.len()==0 || (polls && data.len()%2!=0) || (!polls && data.len()!=3*limit) {
+                return fatal("invalid survey stream length")
+            }
+            if polls { machine.bus.movie=data.view_of().to_vec() }
+            machine.bus.synth.audible=true
+            let at:u64=0
+            let pcm:u32=2166136261
+            let samples:u64=0
+            for i in 0u64..limit+tail {
+                if !polls {
+                    if i<limit {
+                        let row=data.view_of()
+                        if row[i*3]==1 { reset_button(mut machine) }
+                        else if row[i*3]!=0 { return fatal("invalid reset command") }
+                        machine.bus.pads=[row[i*3+1],row[i*3+2]]
+                    } else { machine.bus.pads=[0,0] }
+                }
+                frame(mut machine)
+                pcm=pcm_hash(machine.bus.synth.pcm,pcm)
+                samples+=machine.bus.synth.pcm.len()
+                machine.bus.synth.pcm.clear()
+                let n=i+1
+                if at==0 && (if polls { machine.bus.movie_at==machine.bus.movie.len() } else { n==limit }) { at=n }
+                let done=at!=0 && n==at+tail
+                let failed=machine.cpu.halt || (n==limit && at==0)
+                if n%1800==0 || n==at || (at!=0 && (n==at+300 || n==at+900)) || done || failed {
+                    let path="${args[6]}/$n.png"
+                    if std.sys.Fs.exists(path) ?? true { return fatal("choose an empty survey directory") }
+                    std.sys.Fs.write(path,screenshot(machine.bus.video))?
+                    std.sys.Stdio.write_out("{\"frames\":$n,\"input_frame\":$at,\"polls\":${machine.bus.movie_at/2},\"cycles\":${machine.bus.cycles},\"pc\":${machine.cpu.pc},\"halt\":${machine.cpu.halt},\"video\":${std.hash.crc32(machine.bus.video.frame)},\"ram\":${std.hash.crc32(machine.bus.memory)},\"samples\":$samples,\"pcm\":$pcm}\n")?
+                }
+                if failed { std.sys.Process.exit(2) }
+                if done { break }
+            }
+            return
+        }
         if args[0]=="record" {
             if args.len()<3 || args.len()>4 { return fatal("record ROM new-inputs.bin [frames]") }
             if std.sys.Fs.exists(args[2]) ?? true { return fatal("Choose a new recording filename") }
