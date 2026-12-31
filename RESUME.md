@@ -15,6 +15,8 @@ git status -sb
 ./dev check && ./dev lint && ./dev build && ./dev test
 tests/cpu.sh
 python3 tests/protocol.py
+python3 tests/expansion.py
+python3 tests/mmc5_ram.py
 uv run tests/mcp_stdio.py
 python3 tests/diagnostics.py --accuracycoin
 BLOODNES_LXA=FF python3 tests/diagnostics.py --accuracycoin
@@ -34,6 +36,30 @@ and CATALOG.tsv. Without an override, it looks for a populated
 `~/Dropbox/ROMs/NES/Diagnostics` and falls back to .cache/library.
 
 ## Latest validation scope
+
+The 37-mapper build matches `ab52a63` on all 706 local games across
+20 mapper IDs for serialized states after 242 frames, 173 additional
+CPU steps and replay. All 706 startup reports, 793 bot replays, 15
+reviewed endpoints and four benchmark PCM hashes matched. The new
+mapper IDs have diagnostic and synthetic coverage. The 706-game set
+contains no mapper 19, 24 or 26 games.
+
+The local [audio probes](https://github.com/bbbradsmith/nes-audio-tests/tree/99ef107f3f3ffe19f72937507ca0820a4f5c34cd)
+produced 440.39 Hz on VRC6a and VRC6b, with identical PCM, and
+440.03 Hz on Namco 163. The test checks the APU reference pulse,
+a silent gap, cartridge pitch and amplitude, preview isolation and
+replay from an imported state. These are digital measurements.
+Gain, aliasing, oscillator startup and mid-song timing still need
+comparison with physical boards. VRC6 and Namco states append the
+chip state under distinct schema IDs. Existing IDs are unchanged.
+
+The [MMC5 RAM diagnostic](https://github.com/perilsensitive/nes_test_roms/tree/3eab7a917dda3638ee851021917f6395a0fb949c/mmc5ramsize)
+displays 128 bank selections per ROM. All 15 supported variants matched
+the expected aliases and undriven reads, including ETROM (banks 0–3
+and 4–7 select separate chips). Six further images request 256 KiB
+to 1 MiB. The mapper exposes only four bank bits, so Bloodnes still
+rejects those images. The new battery tests cover internal Namco RAM,
+both ETROM chips in snapshots and migration of the old combined save.
 
 The frame optimizations matched the previous build (`3214707`) on
 serialized states after startup, instruction stepping and replay across
@@ -262,10 +288,10 @@ No cartridge or screenshot is included.
 
 | Test | Result |
 | --- | --- |
-| Native tests | 110 passed, zero lint findings |
+| Native tests | 122 passed, zero lint findings |
 | [NES6502 vectors](https://github.com/SingleStepTests/65x02/tree/main/nes6502) | 2,560,000 passed with EE, 4,422 disagreements with FF |
 | [nestest](https://github.com/christopherpow/nes-test-roms/tree/master/other) | 8,991 instruction boundaries matched |
-| Native agent | 256 pad masks, branching, restores, breakpoints, 34 mapper IDs |
+| Native agent | 256 pad masks, branching, restores, breakpoints, 37 mapper IDs |
 | MCP | 16 tools exercised by two concurrent isolated clients |
 | Core diagnostic ROMs | 53/54 default, 54/54 with FF |
 | Extended with EE (default) | 157 passed, 5 failed, 4 behavioral probes matched |
@@ -482,7 +508,7 @@ registers and flags and that the branch would still be taken. It
 retains the data bus value after either instruction, including BIT
 where the memory byte can differ from the accumulator. This excludes
 polling a hardware register.
-Boards with fetch-sensitive translation (MMC2, MMC4 and MMC5) keep
+Boards with fetch-sensitive translation (MMC2, MMC4, MMC5, VRC6 and Namco 163) keep
 the ordinary path. Stepping, breakpoints and traces see every opcode.
 
 The fast path advances only whole instructions within each stable
@@ -661,8 +687,8 @@ read and latch enable the emulator uses the preceding data byte. This
 deterministic choice cannot reproduce all analog feedback outcomes.
 Three unscored raster and color demos also changed their image hashes.
 With the default EE model, other catalog diagnostics yield 43 passes
-(including nine VRC reports), 177 run-only results, one instruction
-failure and 12 rejected headers. Six are expansion audio probes and
+(including nine VRC reports), 180 run-only results, one instruction
+failure and nine rejected headers. Three are VRC7 audio probes and
 six request more than 128 KiB of MMC5 work RAM. The 35 Holy Mapperel
 probes above are outside this catalog. Audio probes still require
 listening checks.
@@ -770,7 +796,7 @@ published dump. The newer results use the verified cartridge.
 The frame runner postpones visible pixels until a CPU access or a scanline
 boundary requires them. Whole tiles with stable mapping use one fetch
 sequence per eight pixels. Partial tiles use individual dots. MMC3 A12 transitions still run at their original interrupt polling
-phase. Instruction stepping and MMC2, MMC4 and MMC5 use the original
+phase. Instruction stepping and MMC2, MMC4, MMC5, VRC6 and Namco 163 use the original
 visible-dot path. No pending pixels survive a frame call.
 
 On `f27691d` against `a305b63`, all 706 cartridge reports matched exactly at 240 and
@@ -845,6 +871,13 @@ establish an overall speed or accuracy ranking.
 
 ## Next experiments
 
+Add mapper 85 with VRC7 FM audio and verify the three remaining
+expansion sound probes. Test mapper 19, 24 and 26 games against
+independent recordings with matching inputs, particularly IRQ splits,
+audio channel transitions and battery saves. The nametable preview
+in the agent shows physical RAM, so use the rendered image to check
+CHR-backed nametables.
+
 1. Compare mid-frame scroll changes with hardware, especially the
    Zelda split, Klax and the earlier Rolling Thunder issue. Keep
    the three-dot scheduler differential test and pixel-plane test intact.
@@ -852,7 +885,7 @@ establish an overall speed or accuracy ranking.
    CPU revisions. Preserve the separate DMA and CPU
    bus latches and the overlapping sprite/sample transfers.
 3. Improve [MMC5](https://www.nesdev.org/wiki/MMC5) scanline detection,
-   split mode, RAM size selection and expansion audio. Check
+   split mode and expansion audio. Check
    [RAMBO-1](https://www.nesdev.org/wiki/RAMBO-1) IRQ latency against
    hardware. The current timer is an approximation.
 4. Compare sprites and IRQ timing against hardware during mid-scanline

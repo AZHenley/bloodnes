@@ -20,18 +20,33 @@ fn load_file(mut c: Console, path: str) -> bool needs { std.sys.Fs } {
     thaw(mut c,file.view_of())
 }
 
+// Snapshots always carry all RAM. On an ETROM board with explicit
+// 8 KiB NVRAM + 8 KiB RAM only the first chip survives power loss.
+fn battery_bytes(b: Board) -> Vec<u8> {
+    if namco_internal_save(b) { return b.n163.ram.clone() }
+    if b.split_save { return b.work[0..8192].to_vec() }
+    b.work.clone()
+}
+
+fn load_battery(mut b: Board, stored: [u8]) -> bool {
+    if namco_internal_save(b) {
+        if stored.len()!=128 { return false }
+        b.n163.ram.copy_from_slice(0,stored,0,128)
+    } else {
+        let n=if b.split_save { 8192 } else { b.work.len() }
+        // Accept the old combined file and ignore its volatile half.
+        if stored.len()!=n && stored.len()!=b.work.len() { return false }
+        b.work.copy_from_slice(0,stored,0,n)
+    }
+    true
+}
+
 fn play(move c: Console, path: str, limit: u64) needs { Desktop, std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError } {
     let sav="${path}.sav"
     let persist=c.bus.board.battery && limit==0
     if persist && (std.sys.Fs.exists(sav) ?? false) {
         let stored=std.sys.Fs.read(sav)?
-        if namco_internal_save(c.bus.board) {
-            if stored.len()!=128 { return fatal("invalid chip RAM save length") }
-            c.bus.board.n163.ram=move stored
-        } else {
-            if stored.len()!=c.bus.board.work.len() { return fatal("invalid save file length") }
-            c.bus.board.work=move stored
-        }
+        if !load_battery(mut c.bus.board,stored) { return fatal("invalid save file length") }
     }
     if Desktop.open()==0 { return fatal("SDL initialization failed") }
     defer Desktop.close()
@@ -69,8 +84,5 @@ fn play(move c: Console, path: str, limit: u64) needs { Desktop, std.sys.Fs, std
         c.bus.synth.pcm.clear()
         shown+=1
     }
-    if persist {
-        if namco_internal_save(c.bus.board) { std.sys.Fs.write_atomic(sav,c.bus.board.n163.ram)? }
-        else { std.sys.Fs.write_atomic(sav,c.bus.board.work)? }
-    }
+    if persist { std.sys.Fs.write_atomic(sav,battery_bytes(c.bus.board))? }
 }

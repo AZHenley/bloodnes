@@ -45,16 +45,23 @@ fn mmc5_banks(mut b: Board) {
     }
 }
 
-fn mmc5_ram(b: Board, a: u16) -> u64 {
-    let page=b.m5.pages[(a.to_u64()>>13)-3]
-    ((page & 15).to_u64()*8192+(a & 8191).to_u64()) % b.m5.ram_bytes
+// Commercial ExROM boards use bit 2 as chip select. A missing
+// second chip floats the bus. ETROM has two separate 8 KiB chips.
+// Keep linear addressing for the larger 64 and 128 KiB layouts.
+fn mmc5_ram(b: Board, a: u16) -> Option<u64> {
+    let page=b.m5.pages[(a.to_u64()>>13)-3] & 15
+    let size=b.m5.ram_bytes
+    if size==0 { return .None }
+    if size==16384 { page=(page>>2) & 1 }
+    else if size<=32768 && page & 4 != 0 { return .None }
+    .Some((page.to_u64()*8192+(a & 8191).to_u64())%size)
 }
 
 fn mmc5_peek(b: Board, p: Video, a: u16, latch: u8) -> u8 {
     if a>=0x6000 {
         if b.m5.pages[(a.to_u64()>>13)-3] & 128 != 0 { return program(b,a) }
-        if b.m5.ram_bytes==0 { return latch }
-        return b.work[mmc5_ram(b,a)]
+        let index=mmc5_ram(b,a) ?? return latch
+        return b.work[index]
     }
     if a>=0x5c00 && b.m5.ex_mode>=2 { return p.names[2048+(a & 1023).to_u64()] }
     match a {
@@ -67,8 +74,8 @@ fn mmc5_peek(b: Board, p: Video, a: u16, latch: u8) -> u8 {
 
 fn mmc5_write(mut b: Board, mut p: Video, a: u16, data: u8) {
     if a>=0x6000 {
-        if b.m5.ram_bytes!=0 && b.m5.key1==2 && b.m5.key2==1 && b.m5.pages[(a.to_u64()>>13)-3] & 128==0 {
-            let slot=mmc5_ram(b,a)
+        if b.m5.key1==2 && b.m5.key2==1 && b.m5.pages[(a.to_u64()>>13)-3] & 128==0 {
+            let slot=mmc5_ram(b,a) ?? return
             b.work[slot]=data
         }
         return

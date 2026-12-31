@@ -64,3 +64,55 @@ test "MMC5 IRQ peek preserves pending latch while CPU read acknowledges it" {
     assert rd(mut c.bus,0x5204)==192
     assert peek(c.bus,0x5204)==64 && !c.bus.board.irq
 }
+
+test "MMC5 missing SRAM chip floats the bus and ignores writes in all RAM windows" {
+    for shift in [7u8,9u8] {
+        let image=board_fixture(5)
+        image[7] |= 8
+        image[10]=shift
+        let b=cartridge(image) ?? return assert false
+        let p=display()
+        mmc5_write(mut b,mut p,0x5102,2)
+        mmc5_write(mut b,mut p,0x5103,1)
+        for window in 0u16..4 {
+            let reg=0x5113+window
+            let address=0x6000+window*8192+42
+            mmc5_write(mut b,mut p,reg,3)
+            mmc5_write(mut b,mut p,address,22)
+            mmc5_write(mut b,mut p,reg,7)
+            mmc5_write(mut b,mut p,address,99)
+            assert mmc5_peek(b,p,address,43)==43
+            mmc5_write(mut b,mut p,reg,11)
+            assert mmc5_peek(b,p,address,43)==22
+        }
+    }
+}
+
+test "ETROM snapshots keep both chips while battery saves retain the first" {
+    let image=board_fixture(5)
+    image[6] |= 2
+    image[7] |= 8
+    image[10]=0x77
+    let b=cartridge(image) ?? return assert false
+    let c=power(move b)
+    wr(mut c.bus,0x5102,2)
+    wr(mut c.bus,0x5103,1)
+    wr(mut c.bus,0x5113,3)
+    wr(mut c.bus,0x6000,27)
+    wr(mut c.bus,0x5113,4)
+    wr(mut c.bus,0x6000,75)
+    wr(mut c.bus,0x5114,0)
+    assert peek(c.bus,0x8000)==27
+    let saved=freeze(c)
+    wr(mut c.bus,0x6000,33)
+    assert thaw(mut c,saved) && peek(c.bus,0x6000)==75
+    let bytes=battery_bytes(c.bus.board)
+    assert bytes.len()==8192 && bytes[0]==27
+    let fresh=cartridge(image) ?? return assert false
+    assert !load_battery(mut fresh,bytes[0..8191])
+    assert load_battery(mut fresh,bytes)
+    assert fresh.work[0]==27 && fresh.work[8192]==0
+    fresh.work[0]=0
+    assert load_battery(mut fresh,c.bus.board.work)
+    assert fresh.work[0]==27 && fresh.work[8192]==0
+}

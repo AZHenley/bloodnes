@@ -110,3 +110,17 @@ test "Namco wavetable multiplexes every 15 clocks and writes phase back even in 
     while slow.bus.video.frames==initial { advance(mut slow) }
     assert freeze(c)==freeze(slow)
 }
+
+test "Namco internal battery restores all 128 chip bytes without external RAM" {
+    let raw=board_fixture(19)
+    raw[6] |= 2
+    raw[7] |= 8
+    raw[8]=32
+    let b=cartridge(raw) ?? return assert false
+    for i in 0u64..128 { b.n163.ram[i]=i.to_u8() }
+    let bytes=battery_bytes(b)
+    assert bytes.len()==128
+    let fresh=cartridge(raw) ?? return assert false
+    assert !load_battery(mut fresh,b.work)
+    assert load_battery(mut fresh,bytes) && fresh.n163.ram==b.n163.ram
+}

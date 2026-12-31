@@ -171,8 +171,12 @@ supports SNROM RAM disable and banked 16 or 32 KiB work RAM. This
 assumes both CHR selectors agree on the shared address lines.
 FME-7 selects RAM pages through register 8. Old snapshots and battery
 files with 8 KiB of work RAM cannot be loaded for newly banked games
-that declare larger capacities. Mixed volatile and battery RAM still
-share one save file.
+that declare larger capacities. Mixed volatile and battery RAM generally
+share one save file. On [MMC5](https://www.nesdev.org/wiki/MMC5#PRG-RAM_configurations)
+boards with an explicit 8 KiB battery chip and 8 KiB volatile chip,
+the next desktop save writes only the first 8 KiB. Older combined saves
+load from their first half. Full snapshots still preserve both chips.
+Legacy MMC5 headers use a 64 KiB superset because they omit chip sizes.
 Mappers 3, 4, 11, 19, 24, 26, 66 and 78 use the NES 2.0 volatile CHR RAM size
 for banked pattern memory up to 128 KiB. Mapper 4 images over 512 KiB
 can use the [1 MiB flash board extension](https://forums.nesdev.org/viewtopic.php?p=206031).

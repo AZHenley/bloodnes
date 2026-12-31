@@ -10,6 +10,7 @@ struct Board {
     m5: Mmc5 = Mmc5 {}
     sub: u8
     battery: bool
+    split_save: bool = false
     mirror: u8  // 0 horizontal, 1 vertical, 2/3 lower/upper, 4 four-screen
     prg: Vec<u8>
     chr: Vec<u8>
@@ -286,6 +287,7 @@ fn cartridge(data: [u8]) -> Option<Board> {
     if id==31 { b.bank=[0,0,0,0,0,0,0,255] }
     if id==1 || id==9 || id==10 { b.bank = [0,0,0,0,0,0,0,0] }
     if id==5 {
+        b.split_save=v2 && data[10]==0x77
         b.m5.ram_bytes=ram
         mmc5_banks(mut b)
     } else { layout(mut b) }
