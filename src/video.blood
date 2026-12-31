@@ -712,8 +712,12 @@ fn draw_tile(mut p: Video, b: Board) {
         for j in 0u64..8 { dst[j]=p.colors[(bits>>(28-j.to_u8()*4)) & 15] & mask }
     }
     let v=p.v
-    p.tile=name_read(p,b,v)
-    p.quad=attribute(p,b,v,NO_LATCH)
+    // No MMC5 in a batched tile. Both fetches share one nametable page.
+    let page=nametable(b,v) & ~1023u64
+    p.tile=p.names[page | (v & 1023).to_u64()]
+    let attr=attribute_address(v) & 1023
+    let shift=((v>>4) & 4) | (v & 2)
+    p.quad=(p.names[page | attr.to_u64()]>>shift.to_u8()) & 3
     let addr=pattern(b,bg_address(p))
     p.low=b.chr[addr]
     p.pixels=(p.pixels<<32) | tile_bits(p.low,b.chr[addr+8],p.quad)
@@ -722,6 +726,8 @@ fn draw_tile(mut p: Video, b: Board) {
     if d>65 && p.scan>=256 && p.skip==0 {
         // Four terminal reads only advance the primary OAM cursor.
         p.scan=256 | ((p.scan+16) & 252)
+    } else if d>65 && p.skip==0 && p.count<8 && p.scan<=240 && p.scan & 3 == 0 && off_line(p) {
+        p.scan+=16
     } else if d>=65 {
         for i in 0u16..4 {
             p.dot=d+1+i*2
@@ -729,6 +735,16 @@ fn draw_tile(mut p: Video, b: Board) {
         }
     }
     p.dot=d+8
+}
+
+// With no matching sprite, four aligned comparisons just advance OAM.
+// Unsigned wrap puts any Y below the scanline outside the height range.
+@overflow(wrap)
+fn off_line(p: Video) -> bool {
+    let row=p.oam[p.scan..p.scan+16]
+    let h:u16=if p.control & 32 == 0 { 8 } else { 16 }
+    p.line-row[0].to_u16()>=h && p.line-row[4].to_u16()>=h &&
+    p.line-row[8].to_u16()>=h && p.line-row[12].to_u16()>=h
 }
 
 fn start_patterns(mut p: Video) {

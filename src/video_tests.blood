@@ -671,3 +671,42 @@ test "sprite A12 clocks and IRQ sampling agree with individual dots" {
         }
     }
 }
+
+test "four aligned sprite comparisons match every Y and height" {
+    let p=display()
+    p.scan=240
+    for height in [8u16,16u16] {
+        p.control=if height==8 { 0 } else { 32 }
+        for line in 0u16..240 {
+            p.line=line
+            for pos in 0u64..4 {
+                for i in 0u64..4 { p.oam[240+i*4]=255 }
+                for y in 0u16..256 {
+                    p.oam[240+pos*4]=y.to_u8()
+                    assert off_line(p)==(line<y || line>=y+height)
+                }
+            }
+        }
+    }
+}
+
+test "batched tile and attribute share the mapped page through all scroll bits" {
+    for id in [0u8,118u8] {
+        let b=cartridge(board_fixture(id)) ?? return assert false
+        let p=display()
+        p.mask=8
+        for i in 0u64..4096 { p.names[i]=(i*17+i/256).to_u8() }
+        for mirror in 0u8..5 {
+            b.mirror=mirror
+            for i in 0u64..4 { b.name_pages[i]=((i+mirror.to_u64()) & 1)*1024 }
+            for v in 0u16..4096 {
+                p.v=v | ((v & 7)<<12)
+                p.dot=17
+                let tile=name_read(p,b,p.v)
+                let quad=attribute(p,b,p.v,NO_LATCH)
+                draw_tile(mut p,b)
+                assert p.tile==tile && p.quad==quad
+            }
+        }
+    }
+}
