@@ -56,10 +56,10 @@ test "MMC5 IRQ peek preserves pending latch while CPU read acknowledges it" {
     wr(mut c.bus,0x5204,128)
     c.bus.video.mask=24
     c.bus.video.line=0
-    mmc5_line(mut c.bus.board,c.bus.video)
+    mmc5_line(mut c.bus.board)
     assert peek(c.bus,0x5204)==64
     c.bus.video.line=1
-    mmc5_line(mut c.bus.board,c.bus.video)
+    mmc5_line(mut c.bus.board)
     assert peek(c.bus,0x5204)==192 && c.bus.board.irq
     assert rd(mut c.bus,0x5204)==192
     assert peek(c.bus,0x5204)==64 && !c.bus.board.irq
@@ -115,4 +115,74 @@ test "ETROM snapshots keep both chips while battery saves retain the first" {
     fresh.work[0]=0
     assert load_battery(mut fresh,c.bus.board.work)
     assert fresh.work[0]==27 && fresh.work[8192]==0
+}
+
+test "MMC5 clocks on the attribute read after both normal and shortened pre-render lines" {
+    for odd in [false,true] {
+        let b=cartridge(board_fixture(5)) ?? return assert false
+        let p=display()
+        p.line=261
+        p.dot=336
+        p.mask=24
+        if odd { p.frames=1 }
+        b.armed=true
+        b.latch=1
+        for y in 0u16..240 {
+            while p.line!=y || p.dot!=4 { dot(mut p,mut b) }
+            if y==0 { assert !b.m5.in_frame }
+            if y==1 { assert !b.irq }
+            dot(mut p,mut b)
+            assert b.m5.in_frame && b.counter==y.to_u8()
+            if y>0 { assert b.m5.pending && b.irq }
+        }
+    }
+}
+
+test "MMC5 partial match survives restore and requires exact repeated names" {
+    let b=cartridge(board_fixture(5)) ?? return assert false
+    let c=power(move b)
+    for a in [0x27ffu16,0x27ff,0x23ff,0x1000,0x3000,0x3000,0x3000,0x2000,0x2000] {
+        mmc5_read(mut c.bus.board,a)
+    }
+    assert !c.bus.board.m5.in_frame
+    let saved=freeze(c)
+    mmc5_read(mut c.bus.board,0x2001)
+    mmc5_read(mut c.bus.board,0x2000)
+    assert !c.bus.board.m5.in_frame
+    assert thaw(mut c,saved)
+    mmc5_read(mut c.bus.board,0x2000)
+    assert !c.bus.board.m5.in_frame
+    mmc5_read(mut c.bus.board,0x1000)
+    assert c.bus.board.m5.in_frame && c.bus.board.counter==0
+}
+
+test "MMC5 stops counting after three idle CPU clocks while pending persists until vector fetch" {
+    let b=cartridge(board_fixture(5)) ?? return assert false
+    let c=power(move b)
+    c.bus.board.latch=1
+    for _ in 0..2 {
+        for a in [0x2012u16,0x2012,0x2012,0x23c0] { mmc5_read(mut c.bus.board,a) }
+    }
+    assert c.bus.board.m5.pending && !c.bus.board.irq
+    finish(mut c.bus)
+    wr(mut c.bus,0x5204,128)
+    assert c.bus.board.irq
+    clock_bus(mut c.bus)
+    assert peek(c.bus,0x5204)==192
+    clock_bus(mut c.bus)
+    assert peek(c.bus,0x5204)==128 && c.bus.board.irq
+    let _=rd(mut c.bus,0xfffa)
+    assert peek(c.bus,0x5204)==0 && c.bus.board.counter==0 && !c.bus.board.irq
+}
+
+test "MMC5 rejects scanline zero and a late start without the dummy reads" {
+    let b=cartridge(board_fixture(5)) ?? return assert false
+    let p=display()
+    p.dot=1
+    p.mask=24
+    b.armed=true
+    while p.line==0 { dot(mut p,mut b) }
+    assert !b.m5.in_frame
+    for _ in 0..5 { dot(mut p,mut b) }
+    assert b.m5.in_frame && !b.m5.pending && !b.irq && b.counter==0
 }

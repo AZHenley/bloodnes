@@ -57,6 +57,10 @@ fn finish(mut b: Bus) {
     if b.video.last_line==311 && b.cycles%5==4 { dot(mut b.video,mut b.board) }
     b.cycles+=1
     if b.board.running || b.board.irq_delay!=0 { board_tick(mut b.board) }
+    if b.board.id==5 && b.board.timer!=0 {
+        b.board.timer-=1
+        if b.board.timer==0 { mmc5_idle(mut b.board) }
+    }
     if b.polling!=b.strobe && b.cycles & 1 == 0 {
         if b.polling {
             if b.recording || b.movie.len()!=0 { latch_movie(mut b) }
@@ -225,7 +229,7 @@ fn clock_devices(mut b: Bus, line: u16, d: u16, delayed: bool) {
             b.video.ticks+=1
             b.video.dot+=1
         }
-    } else if line<240 && d>=258 && d<=317 {
+    } else if line<240 && d>=258 && d<=317 && b.board.id!=5 {
         // Between the scroll reload at 257 and OAMADDR release at 320
         // only sprite fetches can affect a visible scanline.
         let on=b.video.mask & 24 != 0
@@ -441,7 +445,7 @@ fn read_port(mut b: Bus, a: u16) -> u8 {
         if b.board.id==5 && (a==0x5204 || a==0xfffa || a==0xfffb) {
             b.board.m5.pending=false
             b.board.irq=false
-            if a!=0x5204 { b.board.m5.in_frame=false }
+            if a!=0x5204 { mmc5_ack_frame(mut b.board) }
         }
     }
     b.latch
@@ -470,6 +474,10 @@ fn wr(mut b: Bus, a: u16, value: u8) {
             if port & COMPLETE_READ != 0 { refill(mut b.video,mut b.board) }
             if port & BEGIN_READ != 0 { refill(mut b.video,mut b.board) }
             port &= RELOAD_V
+        }
+        if b.board.id==5 && a==0x2001 {
+            if value & 24 == 0 { mmc5_idle(mut b.board) }
+            else if mask & 24 == 0 { mmc5_ack_frame(mut b.board) }
         }
         video_write(mut b.video,mut b.board,a & 7,value)
         if a & 7 == 1 && (pending!=0 || (mask & 24 == 0)!=(value & 24 == 0)) {
@@ -592,6 +600,7 @@ fn reset_button(mut c: Console) {
     }
     if c.bus.board.id==5 {
         c.bus.board.m5=Mmc5 { ram_bytes:c.bus.board.m5.ram_bytes }
+        mmc5_ack_frame(mut c.bus.board)
         c.bus.board.irq=false
         c.bus.board.armed=false
         c.bus.board.latch=0

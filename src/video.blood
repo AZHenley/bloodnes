@@ -280,6 +280,7 @@ fn oam_data(p: Video) -> u8 {
 
 fn refill(mut p: Video, mut b: Board) {
     let a=p.v & 0x3fff
+    if b.id==5 { mmc5_read(mut b,if a>=0x3f00 { a-4096 } else { a }) }
     if a>=8192 { p.buffer=name_read(p,b,a) }
     else if b.id==5 && b.m5.last_bg && p.control & 32 != 0 {
         p.buffer=b.chr[b.m5.backgrounds[(a>>10).to_u64()]+(a & 1023).to_u64()]
@@ -334,7 +335,6 @@ fn video_write(mut p: Video, mut b: Board, reg: u16, v: u8) {
         1 => {
             if (p.mask & 24 == 0)!=(v & 24 == 0) { rendering_edge(mut p,v & 24 != 0) }
             p.mask=v
-            if b.id==5 && v & 24 == 0 { b.m5.in_frame=false }
         }
         3 => { p.pointer=v }
         4 => {
@@ -639,7 +639,7 @@ fn has_tint(p: Video) -> bool {
 }
 
 fn visible_dot(mut p: Video, mut b: Board, latch: u16) {
-    if p.dot==1 && b.id==5 { mmc5_line(mut b,p) }
+    if b.id==5 && p.mask & 24 != 0 { mmc5_render_read(mut b,p,latch) }
     if p.mask>=32 || p.tint.len()!=0 { tint_span(mut p,1) }
     paint(mut p)
     if p.mask & 24 != 0 {
@@ -662,6 +662,11 @@ fn dot_latched(mut p: Video, mut b: Board, latch: u16) {
         visible_dot(mut p,mut b,latch)
         if on && d==256 && !p.frozen { down(mut p) }
     } else if visible || pre {
+        if b.id==5 && on {
+            mmc5_render_read(mut b,p,latch)
+            // Odd NTSC frames finish the skipped dot's pending read on dot 0.
+            if d==0 && p.line==0 && p.odd_skip { mmc5_read(mut b,0x2000 | (p.v & 4095)) }
+        }
         if pre && d==1 {
             p.flags=0; p.nmi=false
             if on { start_oam(mut p) }
@@ -708,7 +713,6 @@ fn dot_latched(mut p: Video, mut b: Board, latch: u16) {
         // PAL refreshes dynamic OAM during the extra vblank lines.
         p.pointer+=1
     } else if p.line==241 && d==1 {
-        if b.id==5 { b.m5.in_frame=false }
         // Drop the plane after the last tinted pixel has been overwritten.
         if p.tint.len()!=0 && p.mask<32 && !has_tint(p) { p.tint=[] }
         p.frames+=1

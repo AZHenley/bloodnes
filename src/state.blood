@@ -74,7 +74,10 @@ fn remap_state(mut b: Board) -> bool {
     if b.graphics[0]>1 || b.graphics[1]<2 || b.graphics[1]>3 ||
         (b.id==69 && b.select>15) || b.m5.chr_mode>3 || b.m5.mode>3 ||
         b.m5.factor>255 || b.m5.other>255 { return false }
-    if b.id==5 { mmc5_banks(mut b) } else { layout(mut b) }
+    if b.id==5 {
+        if b.timer>4 || b.divider>3 || b.last>0x2fff || (b.last!=0 && b.last<0x2000) { return false }
+        mmc5_banks(mut b)
+    } else { layout(mut b) }
     true
 }
 

@@ -274,7 +274,9 @@ For legacy mapper 4 headers, the two known US HKROM payloads select
 MMC6 by combined PRG and CHR checksum. Explicit NES 2.0 submappers take
 precedence. Old MMC3 snapshots of these two games are incompatible.
 MMC5 has bank switching, ExRAM, fill mode, extended attributes, a
-multiplier and approximate scanline IRQs. MMC5 split screen and audio
+multiplier and scanline interrupts. The [scanline detector](https://www.nesdev.org/wiki/MMC5#Scanline_detection_and_IRQ)
+watches three identical nametable reads and clocks on the next read,
+normally the attribute fetch at dot 4. MMC5 split screen and audio
 and most specialty controllers are still missing.
 
 ### Regional timing
