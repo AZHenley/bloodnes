@@ -25,6 +25,11 @@ static FILE *screens;
 // Explicit comparison profile for the tested NES cores. Preserve all
 // other settings and only request values advertised by the core.
 static const char *video_setting(const char *key) {
+    // Preserve opposite directions only for explicitly requested TAS input.
+    if (!strcmp(key,"fceumm_up_down_allowed")) {
+        const char *value=getenv("BLOODNES_TAS_OPPOSITES");
+        if (value && !strcmp(value,"1")) return "enabled";
+    }
     if (pal) {
         if (!strcmp(key,"mesen_region")) return "PAL";
         if (!strcmp(key,"fceumm_region")) return "PAL";

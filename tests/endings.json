@@ -454,5 +454,19 @@
       "video": 3099231401,
       "ram": 2528191937
     }
+  },
+  {
+    "game": "Tetris",
+    "movie": "1502.zip",
+    "cart_sha256": "2ae5fb18a1bf841077e3872ba05060f030ea0bfc573994b2f8fe2fb570dc7853",
+    "input_sha256": "7fd791b69792777b24716538ff3e399bc3918de89978019b5d8248a7e6f737f5",
+    "skip": 1,
+    "tail": 300,
+    "expected": {
+      "frames": 8554,
+      "cycles": 254740014,
+      "video": 890464680,
+      "ram": 3888296386
+    }
   }
 ]

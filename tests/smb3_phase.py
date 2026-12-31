@@ -19,9 +19,12 @@ def timer_probe(folder):
     marker = '            machine.bus.recording=true'
     if source.count(marker)!=1:
         raise ValueError('inspect the latch recorder before inserting the timer probe')
-    # Change only the divider and remaining bits before running any CPU code.
+    # Change only startup clocks and remaining bits before running CPU code.
     main.write_text(source.replace(marker,marker+'''
             let n=std.num.parse_u64(std.os.env("PROBE_PHASE") ?? "0") ?? 0
+            let dot=std.num.parse_u64(std.os.env("PROBE_DOT") ?? "0") ?? 0
+            machine.bus.video.dot+=dot.to_u16()
+            machine.bus.video.ticks+=dot
             machine.bus.synth.countdown=(1+n%428).to_u16()
             machine.bus.synth.bits=(1+n/428).to_u8()'''))
 
@@ -29,6 +32,7 @@ def timer_probe(folder):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('roms',type=Path)
+    parser.add_argument('--dot',type=int,choices=range(6),default=0,help='extra picture clocks at power-on')
     parser.add_argument('--jobs',type=int,default=8)
     parser.add_argument('--inputs',type=Path,default=ROOT/'.cache/endings/inputs')
     args = parser.parse_args()
@@ -48,7 +52,7 @@ def main():
             (folder/f'{n}.bin').write_bytes(frames[:2*n])
 
         def match(phase):
-            env = dict(os.environ,PROBE_PHASE=str(phase),BLOODNES_POWER_RAM=case['power_ram'],
+            env = dict(os.environ,PROBE_DOT=str(args.dot),PROBE_PHASE=str(phase),BLOODNES_POWER_RAM=case['power_ram'],
                        BLOODNES_POWER_PALETTE='measured',BLOODNES_REGION='ntsc',BLOODNES_LXA='FF')
             # A mismatched prefix is sufficient to reject a state. Continue
             # matching prefixes from power-on with a larger frame budget.
@@ -64,11 +68,11 @@ def main():
 
         with ThreadPoolExecutor(args.jobs) as pool:
             first = list(pool.map(match,range(428*8)))
-    print('Initial states',len(first),'identical streams',first.count(None))
+    print('Extra dots',args.dot,'initial states',len(first),'identical streams',first.count(None))
     print('First differing poll and number of initial states', sorted(Counter(i for i in first if i).items()))
     best = None if None in first else max(first)
-    print('Longest prefixes (initial divider, bits)',
-          [(i%428+1,i//428+1) for i,v in enumerate(first) if v==best])
+    candidates = [(i%428+1,i//428+1) for i,v in enumerate(first) if v==best]
+    print('Longest prefixes (initial divider, bits)',len(candidates),'states, first 16',candidates[:16])
 
 
 if __name__=='__main__':

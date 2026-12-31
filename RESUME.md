@@ -4,6 +4,31 @@ See the latest validation scope below. Continue on main with small,
 tested commits. Keep cartridge images, private paths, saves and captures
 out of Git. Build the hardware independently from references and tests.
 
+## Ten best-selling games and MMC5 on December 31, 2026
+
+Use [the playthrough report](docs/top-ten.md) for the commands,
+source records, startup assumptions, missing cartridge revisions and
+per-frame comparison results. The native `sample` operation records up
+to 128 watched bytes after each frame. Python exposes `nes.sample`
+and the MCP tool returns a row per frame. The new tool passed the
+two-client suite with all 17 tools.
+
+The 34d6421 player passed 154 native tests and all 33 reviewed endings.
+The [MMC5 detector](docs/compatibility.md#mmc5-interrupts) changes two
+prior extended signatures. Keep the pre-change comparison and the new
+`.cache/top10/catalog.json` separate. The new report has no references.
+For the next new build, use it with `--soak --compare` for signatures.
+The independent MMC5 results are in `.cache/top10/m5-*.jsonl`.
+The physical timing checks for this change remain open.
+
+Start further timing work at Zelda 4715M frame 28,126 and 4767M frame
+40,295. Link's Y position differs from FCEUmm at both. The new
+`tests/record_trace.py` catches transient differences that slipped
+between the earlier 120-frame samples. The [SMB3 sweep](docs/speedrunning.md#super-mario-bros-3-polling)
+now covers 20,544 starts. Repeat with a matching PRG0 before drawing
+conclusions about the DMC model. Keep the six games with unresolved
+recordings separate from reviewed endpoints.
+
 ## Controller polling on December 31, 2026
 
 Production source e315586 adds `latches` and disconnected port two.
@@ -422,8 +447,8 @@ states. These runs check execution and repeatability, not completion.
 
 ## Reviewed game endings
 
-Run `python3 tests/endings.py "$GAMES" --fetch` after building. All 30
-recordings across 21 games reproduced reviewed end scenes over 1,682,316
+Run `python3 tests/endings.py "$GAMES" --fetch` after building. All 33
+recordings across 24 games reproduced reviewed end scenes over 1,792,228
 frames. These are selected regression cases. The expected checksums
 come from Bloodnes after visual inspection. They establish repeatability,
 without certifying every frame or alternative path.

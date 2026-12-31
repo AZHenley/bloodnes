@@ -63,7 +63,7 @@ def fm2(data,skip):
 
 
 def bk2(data):
-    # Only the pinned one-pad NES recordings. BK2 directions are UDLR,
+    # Only pinned NES recordings with player two neutral. BK2 directions are UDLR,
     # unlike the RLDU order in text FM2. Keep pad two neutral.
     with ZipFile(io.BytesIO(data)) as archive:
         def member(name):
@@ -73,11 +73,18 @@ def bk2(data):
         header=member('Header.txt')
         rows=member('Input Log.txt')
     key=b'LogKey:#Power|Reset|#P1 Up|P1 Down|P1 Left|P1 Right|P1 Start|P1 Select|P1 B|P1 A|'
-    if (b'Platform NES' not in header or b'PAL 0' not in header or
-            len(rows)<4 or rows[:2]!=[b'[Input]',key] or rows[-1]!=b'[/Input]'):
+    pair=key+b'#P2 Up|P2 Down|P2 Left|P2 Right|P2 Start|P2 Select|P2 B|P2 A|'
+    # The pinned Golf file omits the optional PAL flag. Reject any PAL request.
+    region = [line for line in header if line.startswith(b'PAL ')]
+    if (b'Platform NES' not in header or region not in ([],[b'PAL 0']) or
+            len(rows)<4 or rows[0]!=b'[Input]' or rows[1] not in (key,pair) or rows[-1]!=b'[/Input]'):
         raise ValueError('unsupported BK2 format')
     stream=bytearray()
     for row in rows[2:-1]:
+        if rows[1]==pair:
+            if row[13:]!=b'........|':
+                raise ValueError('expected neutral second player')
+            row=row[:13]
         if (len(row)!=13 or row[:4]!=b'|..|' or row[-1:]!=b'|' or
                 any(c not in (46,button) for c,button in zip(row[4:12],b'UDLRSsBA'))):
             raise ValueError('unsupported BK2 input')

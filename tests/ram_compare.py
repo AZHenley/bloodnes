@@ -1,5 +1,7 @@
 """Compare the same inputs at each emulator's frame boundary without time shifting."""
+import base64
 from collections import Counter
+from itertools import groupby
 from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
@@ -9,6 +11,20 @@ from tempfile import TemporaryDirectory
 from compare import core_hosts
 from endings import single_member
 from explore import Bloodnes
+
+
+def sample(nes, data, watch):
+    total = bytearray()
+    for start in range(0,len(data),512):
+        block = data[start:start+512]
+        pads = zip(block[::2],block[1::2])
+        moves = [[len(list(g)),a,b] for (a,b),g in groupby(pads)]
+        reply = nes.request('sample',moves=moves,watch=watch)
+        values = base64.b64decode(reply['samples'],validate=True)
+        if reply['end']['jammed'] or len(values)!=len(watch)*(len(block)//2):
+            raise ValueError('incomplete frame trace')
+        total.extend(values)
+    return total
 
 
 def trace(host, rom, path, count, folder):

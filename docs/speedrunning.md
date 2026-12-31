@@ -190,3 +190,17 @@ the archived stream. Eight matched through poll 6,909 and differed at
 6,910. This narrows the search under the current DMA model. It does
 not exhaust possible hardware startup states or prove that each tested
 combination occurs on a console. The release defaults are unchanged.
+
+Use `--dot N` to advance the picture clock by 0 through 5 dots at
+startup in the temporary build. Across all six offsets and 3,424 DMC
+states per offset, none of the 20,544 generated streams exactly matched
+the R08. The best prefix length for each offset was 6,909, 2,158, 0,
+2,474, 9,644 and 17,784 polls respectively. A different startup can move
+the first button press relative to the first latch. The sweep preserves
+the same frame-based input throughout. It compares streams and does not
+replay the R08 to completion under every possible alignment.
+
+The [ten-game suite](top-ten.md) adds a comparison of the BK2 with
+the original 3922M publication, a trace of every world and area change,
+and a check of the final lives counter. Both headers name an earlier
+cartridge revision than the one used here.

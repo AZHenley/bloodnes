@@ -117,7 +117,7 @@ All 729 local files completed save-state migration checks. All 729
 short and 87 extended input movies replayed exactly. The
 [seeded fuzzers](fuzzing.md) also test state and timing equivalence.
 The [reviewed end scenes](../RESUME.md#reviewed-game-endings)
-covered 1,682,316 frames. Another Super Mario Bros. 3 recording still
+covered 1,792,228 frames. Another Super Mario Bros. 3 recording still
 desynchronizes.
 
 ## Visual disagreements
@@ -182,6 +182,27 @@ the original copier image. Using catalog chips on the references, Nestopia
 matched all 13 Chubby Cherub samples and Mesen 2 matched five. Ikari
 Warriors II had zero exact matches in the 13 extended samples with original
 timing, despite matching in the short run. Keep the two results separate.
+
+## MMC5 interrupts
+
+After implementing the [MMC5 read detector](https://www.nesdev.org/wiki/MMC5),
+we repeated all 665 extended cases. Castlevania III changed CPU RAM at
+ten checkpoints. Gemfire changed CPU RAM at three checkpoints and CPU
+cycles at two of those. No sampled image checksum changed. The earlier
+two-core catalog counts above refer to the pre-change build.
+
+A separate before-and-after comparison covered all eight local MMC5
+cases at 13 frames apiece, using the same extended controller inputs.
+Every edge error against Mesen2 and Nestopia stayed identical at zero
+frame tolerance. Nestopia matched 98 of 104 images and Mesen2 matched
+53. One solid sample was inconclusive. Each of the two affected games
+matched Nestopia at all 13 checkpoints.
+
+The memory comparison was mixed. For example, at Gemfire frame 1,440,
+byte $0000 changed from 245 to 244. Nestopia returned 244 and Mesen2
+returned 14. At frame 3,840 both references agreed with the old values
+of three stack bytes. The detector follows the documented read sequence.
+Reconciling those CPU samples needs more evidence.
 
 ## Demon Sword timing experiment
 
