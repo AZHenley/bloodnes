@@ -454,3 +454,33 @@ test "FME-7 selects independent RAM banks and ignores writes in ROM mode" {
     switch_bank(mut b,0xa000,195,5)
     assert work_read(b,0x6000,42)==75
 }
+
+test "Color Dreams banks writable CHR RAM from the NES 2.0 size field" {
+    let raw=board_fixture(11)
+    raw[7]=8; raw[11]=9
+    let b=cartridge(raw) ?? return assert false
+    assert b.chr.len()==32768 && b.rom_size==0
+    for i in 0u64..4 {
+        switch_bank(mut b,0x8000,i.to_u8()<<4,i)
+        let offset=pattern(b,0x1fff)
+        assert offset==i*8192+8191
+        b.chr[offset]=i.to_u8()
+    }
+    switch_bank(mut b,0x8000,0x50,5)
+    assert b.chr[pattern(b,0x1fff)]==1
+}
+
+test "extended 1 MiB mapper 4 decodes PRG bit 6 in both switchable windows" {
+    let raw=zeros(16+1048576)
+    raw[0]=78; raw[1]=69; raw[2]=83; raw[3]=26
+    raw[4]=64; raw[6]=64; raw[7]=8; raw[11]=9
+    for i in 0u64..128 { raw[16+i*8192]=i.to_u8() }
+    let b=cartridge(raw) ?? return assert false
+    switch_bank(mut b,0x8000,6,1)
+    switch_bank(mut b,0x8001,65,2)
+    switch_bank(mut b,0x8000,7,3)
+    switch_bank(mut b,0x8001,253,4)
+    assert program(b,0x8000)==65 && program(b,0xa000)==125
+    switch_bank(mut b,0x8000,70,5)
+    assert program(b,0xc000)==65 && program(b,0x8000)==126 && program(b,0xe000)==127
+}

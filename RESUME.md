@@ -35,10 +35,15 @@ and CATALOG.tsv. Without an override, it looks for a populated
 
 ## Latest validation scope
 
-Build `569983a` matched `2a7272e` on cross-process migration and replay
-for all 706 cartridges across 20 mappers. All 793 bot recordings matched
-with the updated HKROM expectations. The agent, Allpads r8, Duck Hunt,
-Power Pad and Stadium Events checks passed on the new build.
+The 34-mapper build matched all 706 cartridge startup reports across
+20 mappers, all 793 bot replays and 15 reviewed endpoints. Cross-process
+save and restore passed for all 706 games. Comparing raw power-on
+snapshots after 242 frames against `f51bcd6` showed one difference.
+Stadium Events declares no PRG RAM. Its old snapshot stored a write
+to $6000 in the unused work buffer. That byte and the snapshot checksum
+changed. Both builds imported each other's Stadium Events snapshot
+and the 100 m race still passed. Agent and Power Pad checks passed.
+The earlier `569983a` run also covered Allpads r8 and Duck Hunt.
 Run the checks with local copies of the named standalone games.
 
 ```sh
@@ -90,6 +95,47 @@ that halted in the fixed 482-frame smoke test has been replaced.
 Replaying on the older `98a2b16` build produced two timing differences
 associated with cancelled DMC reads and delayed reloads. Verify against
 hardware before drawing conclusions about those games.
+
+## Holy Mapperel
+
+The separate [Holy Mapperel suite](https://github.com/pinobatch/holy-mapperel/tree/4e48b59432b5f1d3c011ac830e40ddf7ed5bbc61)
+checks board detection, memory sizes and the four detailed result digits
+for work RAM, PRG, IRQ and CHR. The driver coverage varies by mapper.
+The runner verifies SHA-256 hashes, saves after 20 frames, reads the
+results at frame 450, then repeats the remaining 430 frames and compares
+the full serialized state. The two NROM CHR RAM builds both expose 8 KiB
+because NROM has no bank switch for the larger chip.
+
+| Build | Correct reports and replays |
+| --- | ---: |
+| `f51bcd6` with 34 mapper IDs | 13/35 |
+| `159c1c4` with work RAM fixes | 30/35 |
+| Banked CHR RAM and extended MMC3 | 35/35 |
+
+Run `python3 tests/mapperel.py` with the local HolyMapperel folder under
+the NES library, or build in a scratch directory outside this repo.
+Use Python 3 with Pillow and put ca65 and ld65 on PATH. The local build
+used [cc65](https://github.com/cc65/cc65/tree/568b49d4794efd9e65b376452a2ea2883dde4363).
+The Git tag and short commit ID are embedded in the diagnostic.
+
+```sh
+git clone https://github.com/pinobatch/holy-mapperel.git "$SCRATCH/holy-mapperel"
+(
+  cd "$SCRATCH/holy-mapperel" || exit 1
+  git checkout 4e48b59432b5f1d3c011ac830e40ddf7ed5bbc61
+  make mapperel-primary.nes
+  cd tools && python3 make_roms.py
+)
+python3 tests/mapperel.py --dir "$SCRATCH/holy-mapperel/testroms"
+```
+
+The older HolyDiverBatman builds in the catalog remain separate.
+Both FME-7 builds show `0010` (IRQ). Their first IRQ wait initializes Y
+to −27. The [new driver](https://github.com/pinobatch/holy-mapperel/blob/4e48b59432b5f1d3c011ac830e40ddf7ed5bbc61/src/mmc3drivers.s#L534-L592)
+uses −28 and checks for a second IRQ after counter wrap. At 450 frames
+the older probes counted one IRQ in Bloodnes, Mesen2 and Nestopia and
+two in FCEUmm. The new probes return `0000` with unchanged FME-7 timing.
+This disagreement still needs a hardware comparison.
 
 ## VRC2 and VRC4
 
@@ -186,7 +232,7 @@ No cartridge or screenshot is included.
 
 | Test | Result |
 | --- | --- |
-| Native tests | 100 passed, zero lint findings |
+| Native tests | 102 passed, zero lint findings |
 | [NES6502 vectors](https://github.com/SingleStepTests/65x02/tree/main/nes6502) | 2,560,000 passed with EE, 4,422 disagreements with FF |
 | [nestest](https://github.com/christopherpow/nes-test-roms/tree/master/other) | 8,991 instruction boundaries matched |
 | Native agent | 256 pad masks, branching, restores, breakpoints, 34 mapper IDs |
@@ -214,7 +260,9 @@ diagnostic ROM failures on EE reflect the same model difference.
 The extended counts above include three revision-specific tests run
 with temporary NES 2.0 mapper 4.4 headers for
 [NEC MMC3](https://www.nesdev.org/wiki/Submapper). The runner also prints
-the original header results separately. With `--as-dumped` those three
+the original header results separately. The temporary headers explicitly
+preserve the 8 KiB iNES work RAM for diagnostics that report through
+$6000. An unscored result fails the pinned diagnostic run. With `--as-dumped` those three
 become failures, giving 154 passes and 8 failures on EE, 159 passes and
 3 failures on FF. The [older 6-MMC6 test](https://github.com/christopherpow/nes-test-roms/blob/95d8f621ae55cee0d09b91519a8989ae0e64753b/mmc3_test/source/6-MMC6.s)
 checks the alternate IRQ behavior, as does its
@@ -526,8 +574,12 @@ preserves the low byte already on the address latch. For a simultaneous
 read and latch enable the emulator uses the preceding data byte. This
 deterministic choice cannot reproduce all analog feedback outcomes.
 Three unscored raster and color demos also changed their image hashes.
-Other diagnostics returned 35 zero result codes, 173 run-only
-and 25 rejected headers. Audio probes still require listening checks.
+With the default EE model, other catalog diagnostics yield 43 passes
+(including nine VRC reports), 177 run-only results, one instruction
+failure and 12 rejected headers. Six are expansion audio probes and
+six request more than 128 KiB of MMC5 work RAM. The 35 Holy Mapperel
+probes above are outside this catalog. Audio probes still require
+listening checks.
 The private smoke test applies 240 neutral frames, 2 Start frames and
 240 neutral frames. All 706 archives completed after a damaged image
 was replaced with a [verified dump](https://nesdir.github.io/FCE71311_USA.html). The previous build also completed

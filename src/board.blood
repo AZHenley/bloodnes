@@ -118,8 +118,10 @@ fn layout(mut b: Board) {
     if b.id==9 { banks[1]=n-3 }
     if b.mmc3 {
         let swap: u64 = if (b.select & 64) == 0 { 0 } else { 2 }
-        banks[swap] = (b.bank[6] & 63).to_u64()
-        banks[1] = (b.bank[7] & 63).to_u64()
+        // Extended mapper 4 flash boards add a seventh PRG bank line.
+        let mask:u8=if b.id==4 && n>64 { 127 } else { 63 }
+        banks[swap] = (b.bank[6] & mask).to_u64()
+        banks[1] = (b.bank[7] & mask).to_u64()
         banks[2-swap] = if b.id==64 { b.extra_banks[2].to_u64() } else { n-2 }
     }
     // NES-QJ selects both 128 KiB chips together, including the
@@ -199,6 +201,13 @@ fn cartridge(data: [u8]) -> Option<Board> {
         if sub!=0 && sub!=1 && sub!=3 { return .None }
     }
     let chr_ram:u64=if id==13 { 16384 } else { 8192 }
+    // CHR RAM is banked through the same registers as CHR ROM.
+    // A fixed NROM window can only expose 8 KiB even on a larger chip.
+    if v2 && stop==end && (id==3 || id==4 || id==11 || id==66 || id==78) {
+        let shift=data[11] & 15
+        if shift>11 { return .None }
+        if shift>7 { chr_ram=64u64<<shift }
+    }
     if id==28 {
         if stop!=end { return .None }
         let shift=data[11] & 15

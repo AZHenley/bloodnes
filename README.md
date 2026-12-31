@@ -159,6 +159,10 @@ FME-7 selects RAM pages through register 8. Old snapshots and battery
 files with 8 KiB of work RAM cannot be loaded for newly banked games
 that declare larger capacities. Mixed volatile and battery RAM still
 share one save file.
+Mappers 3, 4, 11, 66 and 78 use the NES 2.0 volatile CHR RAM size
+for banked pattern memory up to 128 KiB. Mapper 4 images over 512 KiB
+can use the [1 MiB flash board extension](https://forums.nesdev.org/viewtopic.php?p=206031).
+See the [board report tests](RESUME.md#holy-mapperel) for coverage.
 For legacy mapper 4 headers, the two known US HKROM payloads select
 MMC6 by combined PRG and CHR checksum. Explicit NES 2.0 submappers take
 precedence. Old MMC3 snapshots of these two games are incompatible.
