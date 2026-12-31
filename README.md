@@ -382,6 +382,16 @@ off for timing runs and comparisons with external cores.
 python3 tests/compare.py "$ZELDA" "$MEGAMAN" --reference "$OLD_BINARY" --trials 6
 ```
 
+Add a pair to run the same two controller scripts on two more cartridges.
+The report gives the geometric mean of the per-game medians. The optional
+JSON file contains the individual rates, checksums and aggregate results
+in invocation order, without cartridge filenames.
+
+```sh
+python3 tests/compare.py "$ZELDA" "$MEGAMAN" --pair "$SMB3" "$MEGAMAN3" \
+  --reference "$OLD_BINARY" --trials 5 --output .cache/speed.json
+```
+
 Use the optional [Libretro API](https://docs.libretro.com/development/cores/developing-cores/)
 frontend to benchmark locally supplied cores. Provide the directory
 containing `libretro.h` and a trusted native library for each core.

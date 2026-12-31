@@ -35,13 +35,16 @@ and CATALOG.tsv. Without an override, it looks for a populated
 
 ## Latest validation scope
 
-Build `178caaf` passed cross-process migration and replay on all 706
-cartridges across 20 mappers, plus the agent and controller movie
-tests. The device-specific results below are from `0d40385`.
+Build `569983a` matched `2a7272e` on cross-process migration and replay
+for all 706 cartridges across 20 mappers. All 793 bot recordings matched
+with the updated HKROM expectations. The agent, Allpads r8, Duck Hunt,
+Power Pad and Stadium Events checks passed on the new build.
 Run the checks with local copies of the named standalone games.
 
 ```sh
 python3 tools/state_codec.py --check
+python3 tools/emphasis.py --check
+python3 tests/emphasis.py
 python3 tests/states.py "$GAMES"
 python3 tests/replay.py
 python3 tests/explore_checks.py
@@ -365,6 +368,34 @@ The edge maps at 825 and 1,500 also appeared in Nestopia 36 and 33
 frames later, respectively, in a separate 60-frame search.
 
 ## Current speed comparison
+
+Build `569983a` includes the NTSC emphasis renderer and inlines the
+instruction step into the frame loop. It averaged 2.4% higher throughput
+than `90eaffb` on the same Apple M5 Max. Nestopia was faster on Zelda and
+Mega Man. Bloodnes was faster on the two MMC3 scripts and 4.0% faster
+than Nestopia across this set. FCEUmm averaged 4.24 times Bloodnes's
+throughput. Core settings, startup states and rendering differ.
+
+| Median fps | Bloodnes | 90eaffb | Mesen2 | Nestopia | FCEUmm |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Zelda | 4,303.1 | 4,256.4 | 972.5 | 5,010.5 | 17,118.8 |
+| Mega Man | 4,223.9 | 4,098.8 | 900.3 | 4,596.8 | 20,391.5 |
+| Super Mario Bros. 3 | 3,747.7 | 3,673.2 | 861.2 | 3,216.0 | 17,029.2 |
+| Mega Man III | 3,831.4 | 3,710.9 | 897.4 | 3,006.6 | 14,144.7 |
+| Geometric mean | 4,019 | 3,927 | 907 | 3,863 | 17,029 |
+
+The run used the same four scripts, five trials and native video settings
+as the previous comparison. Each Bloodnes pair matched the sampled video
+hash, audio sample count and a separate hash of all PCM samples on each
+script. Repeat the measurements with local ROMs and trusted cores.
+
+```sh
+python3 tests/compare.py "$ZELDA" "$MEGAMAN" --pair "$SMB3" "$MEGAMAN3" \
+  --native-video --reference "$OLD_BINARY" --trials 5 --include "$HEADERS" \
+  --core "$MESEN2" --core "$NESTOPIA" --core "$FCEUMM" --output .cache/speed.json
+```
+
+## Previous speed comparison
 
 On an Apple M5 Max, `0d40385` averaged **10.0% more frames per second**
 than `75aa4f6` across these four scripts. The bus now reuses interrupt

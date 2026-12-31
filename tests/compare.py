@@ -4,7 +4,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
-from statistics import median
+from statistics import geometric_mean, median
 import subprocess
 from tempfile import TemporaryDirectory
 from time import perf_counter
@@ -50,7 +50,10 @@ def benchmark(args, folder):
         programs.append((cmd,core_env))
     rom = folder / 'cart.nes'
     pad = folder / 'inputs.bin'
-    for game, (path, script) in enumerate(zip((args.zelda,args.mega),SCRIPTS)):
+    pairs=[(args.zelda,args.mega),*args.pair]
+    summaries=[dict(games=[]) for _ in programs]
+    for game,path in enumerate(path for pair in pairs for path in pair):
+        script=SCRIPTS[game%2]
         if zipfile.is_zipfile(path):
             with zipfile.ZipFile(path) as archive:
                 entry = archive.infolist()[0]
@@ -94,17 +97,32 @@ def benchmark(args, folder):
             report, label = previous[idx]
             if args.reference and idx==1:
                 label = 'Bloodnes reference'
+            summaries[idx]['label']=label
+            summaries[idx]['games'].append(dict(script=game%2,median_fps=median(items),
+                                                trials_fps=items,report=report))
             print(f'Script {game} {label} {median(items):.1f} fps '
                   f'({min(items):.1f} to {max(items):.1f})',report,flush=True)
         if args.reference:
             ratio = median(rates[0])/median(rates[1])
             print(f'Script {game} Bloodnes {ratio:.3f}x reference throughput, reports matched',flush=True)
+    for summary in summaries:
+        fps=geometric_mean(game['median_fps'] for game in summary['games'])
+        summary['geometric_mean_fps']=fps
+        print(f"{summary['label']} geometric mean {fps:.1f} fps over {2*len(pairs)} games")
+    if args.output:
+        # Preserve invocation order and omit local cartridge paths.
+        data=dict(frames=args.frames,native_video=args.native_video,check_pcm=args.check_pcm,
+                  programs=summaries)
+        args.output.write_text(json.dumps(data,indent=2)+'\n')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('zelda', type=Path)
     parser.add_argument('mega', type=Path)
+    parser.add_argument('--pair',nargs=2,type=Path,action='append',default=[],
+                        help='two more cartridges to exercise with scripts 0 and 1, repeatable')
+    parser.add_argument('--output',type=Path,help='save all trials and geometric means in JSON')
     parser.add_argument('--reference', type=Path, help='previous Bloodnes build with the bench command')
     parser.add_argument('--check-pcm', action='store_true', help='compare every sample via rolling hash across two Bloodnes builds')
     parser.add_argument('--native-video', action='store_true', help='disable NTSC filtering and cropping on supported cores and require 256x240')
