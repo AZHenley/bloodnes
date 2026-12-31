@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import subprocess
 from diagnostics import library
+import controller_probes
 import vrc
 
 
@@ -22,6 +23,9 @@ def check(row,frames):
         raise ValueError('catalog path escapes root')
     if hashlib.sha256(rom.read_bytes()).hexdigest() != row['sha256']:
         raise ValueError('checksum mismatch')
+    probe=controller_probes.PROBES.get(row['sha256'])
+    if probe:
+        return controller_probes.probe(rom,probe,frames)
     address = row['result_address']
     expected=vrc.EXPECTED.get(row['sha256'])
     # The TetaNES copies of the ten blargg PAL APU tests have old
@@ -107,7 +111,9 @@ if __name__=='__main__':
             print('CHANGED INPUT',name)
         if not old or status!=before:
             print(before+' ->' if before else '',status,name,entry.get('value',''))
-        if (entry.get('value')=='PAL APU' and status!='PASS') or status in ('ERROR','HALT') or (before=='PASS' and status!='PASS') or (before=='RAN' and status=='REJECT'):
+        scored=entry.get('value')=='PAL APU' or entry.get('sha256') in controller_probes.PROBES
+        if ((scored and status!='PASS') or status in ('ERROR','HALT') or
+                (before=='PASS' and status!='PASS') or (before=='RAN' and status=='REJECT')):
             bad=True
     if args.output:
         args.output.write_text(json.dumps(results,indent=2,sort_keys=True)+'\n')
