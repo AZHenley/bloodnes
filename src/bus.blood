@@ -124,6 +124,28 @@ fn clock_devices(mut b: Bus, line: u16, d: u16, delayed: bool) {
         // only sprite fetches can affect a visible scanline.
         let on=b.video.mask & 24 != 0
         if on { b.video.pointer=0 }
+        // Only MMC3 boards observe A12 during the address phases.
+        // The other boards only need data fetches for occupied slots.
+        if !b.board.mmc3 {
+            sample_interrupts(mut b)
+            if on {
+                if d>=262 && d<=264 { start_patterns(mut b.video) }
+                let slot=(d-257)>>3
+                if slot<b.video.count.to_u16() || b.video.frozen || b.video.oam_row!=0 {
+                    let fetch=d+(d & 1)
+                    for at in [fetch,fetch+2] {
+                        if at<=d+2 && (at & 7 == 6 || at & 7 == 0) {
+                            b.video.dot=at
+                            object_cycle(mut b.video,mut b.board,NO_LATCH)
+                        }
+                    }
+                }
+            }
+            b.video.dot=d+3
+            b.video.ticks+=3
+            finish(mut b)
+            return
+        }
         for i in 0u16..3 {
             if on {
                 if b.video.dot==264 { start_patterns(mut b.video) }

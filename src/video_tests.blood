@@ -587,3 +587,43 @@ test "whole tiles match clipped, empty, overlapping and right-edge sprite pixels
         }
     }
 }
+
+test "sprite fetch groups match all three-dot alignments including CHR latch boards" {
+    for id in [0u8,4u8,5u8,9u8,10u8] {
+        let b=cartridge(board_fixture(id)) ?? return assert false
+        let c=power(move b)
+        c.bus.video.line=32
+        c.bus.video.mask=24
+        c.bus.video.control=8
+        c.bus.video.pointer=19
+        c.bus.video.zero=true
+        c.bus.video.objects[41]=53
+        c.bus.video.patterns[0]=19
+        c.bus.video.obj_low=0x55
+        for i in 0u64..8 {
+            c.bus.video.slots[i]=(i*4).to_u8()
+            c.bus.video.oam[i*4]=32
+            c.bus.video.oam[i*4+1]=if i & 1 == 0 { 0xfd } else { 0xfe }
+            c.bus.video.oam[i*4+2]=i.to_u8()
+            c.bus.video.oam[i*4+3]=(i*20).to_u8()
+        }
+        for d in 258u16..318 {
+            for mode in 0u8..5 {
+                c.bus.video.dot=d
+                c.bus.video.ticks=1000+d.to_u64()
+                c.bus.video.count=if mode<=1 { mode } else { 8 }
+                c.bus.video.frozen=mode==3
+                c.bus.video.oam_row=if mode==4 { 4 } else { 0 }
+                let fast=c.clone()
+                let slow=c.clone()
+                clock_bus(mut fast.bus)
+                dot(mut slow.bus.video,mut slow.bus.board)
+                sample_interrupts(mut slow.bus)
+                dot(mut slow.bus.video,mut slow.bus.board)
+                dot(mut slow.bus.video,mut slow.bus.board)
+                finish(mut slow.bus)
+                assert freeze(fast)==freeze(slow)
+            }
+        }
+    }
+}
