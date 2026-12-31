@@ -154,3 +154,41 @@ test "a write after OAM DMA is armed cannot let the next read bypass the stall" 
     assert c.bus.dma==256 && c.bus.video.oam[0]==42
     assert c.bus.cycles-before>=514
 }
+
+// NES-001 clocks on the release of /OE, once per contiguous read group.
+// See https://forums.nesdev.org/viewtopic.php?p=275468#p275468
+test "DMC address selects which controller sees a gap in output enable" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    for port in 0u64..2 {
+        for low in 0u16..32 {
+            for phase in 0u64..2 {
+                c.bus.cycles=80+phase
+                c.bus.serial=[5,5]
+                c.bus.synth=Synth { pcm:[], left:1, request_at:c.bus.cycles, location:0xc000+low }
+                let bit=rd(mut c.bus,0x4016+port.to_u16()) & 1
+                assert c.bus.cycles==84+phase*2 && c.bus.synth.buffered
+                if low==22+port.to_u16() {
+                    assert bit==1 && c.bus.serial[port]==130
+                } else {
+                    assert bit==0 && c.bus.serial[port]==193
+                }
+                if low==23-port.to_u16() { assert c.bus.serial[1-port]==130 }
+                else { assert c.bus.serial[1-port]==5 }
+            }
+        }
+    }
+}
+
+test "a cancelled DMC request stretches one controller read without an extra clock" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    for port in 0u64..2 {
+        c.bus.serial=[5,5]
+        c.bus.synth=Synth { pcm:[], request_at:c.bus.cycles, aborted:true }
+        let before=c.bus.cycles
+        let bit=rd(mut c.bus,0x4016+port.to_u16()) & 1
+        assert c.bus.cycles==before+2
+        assert bit==1 && c.bus.serial[port]==130 && c.bus.serial[1-port]==5
+    }
+}

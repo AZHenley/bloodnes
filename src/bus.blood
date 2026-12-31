@@ -299,7 +299,9 @@ fn dma_rd(mut b: Bus, a: u16) -> u8 {
     if b.synth.aborted && b.dma==256 {
         if b.cycles==b.synth.request_at {
             clock_bus(mut b)
-            let _=read_port(mut b,a)
+            // No DMA get separates the halt from the resumed read.
+            // The pad sees a single continuous /OE pulse.
+            if a!=0x4016 && a!=0x4017 { let _=read_port(mut b,a) }
         }
         b.synth.aborted=false
         b.synth.request_at=NO_DMA
@@ -387,7 +389,12 @@ fn transfer(mut b: Bus, held: u16) {
             video_write(mut b.video,mut b.board,4,byte)
             pending=false
             index+=1
-        } else if initial || (held!=0x4016 && held!=0x4017) {
+        } else if held!=0x4016 && held!=0x4017 {
+            let _=read_port(mut b,held)
+        } else if initial && (page<256 || b.synth.location & 31 != held & 31) {
+            // On NES-001 the DMC get only releases /OE if it decodes a
+            // different register. Otherwise the resumed CPU read
+            // accounts for the whole pulse. OAM always interrupts it.
             let _=read_port(mut b,held)
         }
         initial=false
