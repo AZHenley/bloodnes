@@ -1,0 +1,66 @@
+namespace bloodnes
+
+// This entry point is compiled in a temporary package, never into the player.
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let args=std.os.args()
+        let count=std.num.parse_u64(args[0]) ?? return std.sys.Process.exit(2)
+        let failures:u64=0
+        for i in 1u64..args.len() {
+            let file=args[i]
+            let data=std.sys.Fs.read(file)?
+            let board=cartridge(data) ?? return std.sys.Process.exit(2)
+            let fast=power(move board)
+            fast.bus.synth.audible=data[16] & 1 != 0
+            let cold=fast.clone()
+            let reference=fast.clone()
+            for tick in 0u64..count {
+                let idx=16+(tick%64)*2
+                fast.bus.pads=[data[idx],data[idx+1]]
+                reference.bus.pads=fast.bus.pads
+                let start=reference.bus.video.frames
+                if tick & 1 != 0 {
+                    let end=fast.bus.cycles+1+word(data[idx+128],data[idx+129]).to_u64()%28500
+                    prefix(mut fast,end)
+                    while reference.bus.cycles<fast.bus.cycles { advance(mut reference) }
+                    if freeze(fast)!=freeze(reference) || fast.bus.synth.pcm!=reference.bus.synth.pcm {
+                        let clock=fast.bus.cycles
+                        std.sys.Stdio.eprintln("$file frame ${tick+1} partial state mismatch at cycle $clock")
+                        failures+=1
+                        break
+                    }
+                }
+                if start==fast.bus.video.frames { frame(mut fast) }
+                while start==reference.bus.video.frames { advance(mut reference) }
+                let a=freeze(fast)
+                let b=freeze(reference)
+                if fast.cpu.halt || a!=b || fast.bus.synth.pcm!=reference.bus.synth.pcm {
+                    let at:u64=0
+                    while at<a.len() && at<b.len() && a[at]==b[at] { at+=1 }
+                    let f=fast.bus.cycles
+                    let r=reference.bus.cycles
+                    let pc=fast.cpu.pc
+                    let target=reference.cpu.pc
+                    let halted=fast.cpu.halt
+                    let pcm=fast.bus.synth.pcm!=reference.bus.synth.pcm
+                    std.sys.Stdio.eprintln("$file frame ${tick+1} state offset $at cycles $f/$r pc $pc/$target halted $halted pcm $pcm")
+                    failures+=1
+                    break
+                }
+                // Reconstruct the optimized side from a cold console to
+                // detect stale derived fields that can survive in-place loads.
+                if tick==0 {
+                    fast=cold.clone()
+                    if !thaw(mut fast,a) || freeze(fast)!=a {
+                        std.sys.Stdio.eprintln("$file rejected or changed its own frame-one state")
+                        failures+=1
+                        break
+                    }
+                }
+                fast.bus.synth.pcm.clear()
+                reference.bus.synth.pcm.clear()
+            }
+        }
+        if failures!=0 { std.sys.Process.exit(1) }
+    }
+}
