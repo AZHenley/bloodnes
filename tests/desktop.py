@@ -4,28 +4,16 @@ import json
 import os
 from pathlib import Path
 import shutil
-import subprocess
 from tempfile import TemporaryDirectory
 
+from player_fixture import ROOT, build
 from protocol import probe
 from race import measure, verify, summarize
 
-ROOT = Path(__file__).resolve().parents[1]
 
-
-def build(folder):
-    shutil.copytree(ROOT/'src',folder/'src')
-    shutil.copy(ROOT/'package.blood',folder)
-    (folder/'.cache').mkdir()
-    shutil.copytree(ROOT/'.cache/include',folder/'.cache/include')
-    (folder/'host').mkdir()
-    shutil.copy(ROOT/'host/desktop.c',folder/'host/player.c')
+def attach_pads(folder):
+    (folder/'host/desktop.c').rename(folder/'host/player.c')
     shutil.copy(ROOT/'tests/virtual_pads.c',folder/'host/desktop.c')
-    env = dict(os.environ,BLOOD_TOOLCHAIN='0.0.25',
-               PATH=str(ROOT/'.blood/toolchain')+os.pathsep+os.environ['PATH'])
-    subprocess.run(['blood','build','bloodnes.main','--release','--opt','3','-o','runner'],
-                   cwd=folder,env=env,check=True)
-    return folder/'runner'
 
 
 def clean(mask):
@@ -58,7 +46,7 @@ def main():
     args = parser.parse_args()
     with TemporaryDirectory() as tmp:
         folder = Path(tmp)
-        exe = build(folder)
+        exe = build(folder,attach_pads)
         rom = folder/'pads.nes'
         rom.write_bytes(probe())
         stream = bytes(b for i in range(256) for b in [i,255-i])

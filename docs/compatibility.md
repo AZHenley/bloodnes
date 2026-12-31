@@ -183,6 +183,36 @@ matched all 13 Chubby Cherub samples and Mesen 2 matched five. Ikari
 Warriors II had zero exact matches in the 13 extended samples with original
 timing, despite matching in the short run. Keep the two results separate.
 
+## Demon Sword timing experiment
+
+The US game reads PPU status ($2002) at $DC85 while waiting for
+vertical blank. At the transition to frame 192 the read ends on line
+241, dot 1. The CPU sees bit 7 clear. Starting the picture clock one
+or two dots later changes which loop iteration catches vblank. The
+[PPU timing reference](https://www.nesdev.org/wiki/PPU_frame_timing)
+describes how a status read can suppress the vblank flag.
+
+| Extra dots at startup | Read ends on line 241 at dot | Vblank bit | Edge error vs Nestopia at frame 1,140 |
+| ---: | ---: | --- | ---: |
+| 0 | 1 | Clear | 55.86% |
+| 1 | 8 | Set | 1.64% |
+| 2 | 9 | Set | 0.10% |
+
+All three settings still diverge later. The references disagree with
+each other at all 13 checkpoints. Picking a startup setting by this
+single scene would leave the underlying timing question unresolved.
+
+```sh
+python3 tests/demon_sword.py "$GAMES"
+uv run tests/demon_sword.py "$GAMES" --include "$HEADERS" --core "$MESEN2" --core "$NESTOPIA"
+```
+
+The first command checks the read and instruction stepping against a
+predicted frame in a temporary build. It also checks the default read
+on the installed player. The second adds the 13 visual comparisons and
+prints the frame followed by edge error fractions in core argument order.
+Neither command changes the installed player or catalog scores.
+
 ## Reproduction
 
 Use a built binary, Python 3.9+ and a local directory of .nes files or

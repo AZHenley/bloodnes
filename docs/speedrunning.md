@@ -174,3 +174,19 @@ frame 38,123, including 600 neutral frames. The original R08 still
 desynchronizes. Add `--require-archive` to make this a failing check.
 Keep controller topology, clock phase, cartridge revision and the replay
 device's handling of repeated reads in mind when comparing hardware.
+
+After caching both recordings with the previous command, run the
+startup experiment with the same cartridge and compiler as the player.
+
+```sh
+python3 tests/smb3_phase.py "$GAMES" --jobs 8
+```
+
+The experiment builds a temporary recorder with port two disconnected.
+It varies the initial countdown of the audio sample channel (DMC) from
+1 to 428 and the bits remaining from 1 to 8. It stops each trial at the
+first mismatching block of polls. None of the 3,424 combinations produced
+the archived stream. Eight matched through poll 6,909 and differed at
+6,910. This narrows the search under the current DMA model. It does
+not exhaust possible hardware startup states or prove that each tested
+combination occurs on a console. The release defaults are unchanged.

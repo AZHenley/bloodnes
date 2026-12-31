@@ -4,6 +4,34 @@ See the latest validation scope below. Continue on main with small,
 tested commits. Keep cartridge images, private paths, saves and captures
 out of Git. Build the hardware independently from references and tests.
 
+## Controller polling on December 31, 2026
+
+Production source e315586 adds `latches` and disconnected port two.
+The [SMB3 comparison](docs/speedrunning.md#super-mario-bros-3-polling)
+checks the archive and two newly captured streams. Only the two local
+streams reproduce the BK2 ending. Keep the R08 discrepancy visible.
+The Python client, native API and MCP all support unplugging port two
+per segment. Movie capture is transient and the state schema is unchanged.
+
+The build passed 150 native tests, the replay and protocol tests,
+19 Python tests, two isolated MCP clients, 147 AccuracyCoin checks,
+and save-state comparison against the previous binary for all 729 files.
+All 30 reviewed endings and the desktop race tests passed again.
+Fresh two-core captures and 665 extended replays reproduced every
+previous case, including 462 missing entries in the full catalog.
+All nine review cases and 27 static cases reproduced the earlier
+follow-up results. Use `.cache/race-suite/current/results.json` with
+`--compare` and `--soak`. The same folder holds `checklist.csv`,
+`followup.json`, the movies and reference results.
+
+The isolated SMB3 experiment exhausted 3,424 initial DMC counter
+combinations with port two unplugged. Eight first differ from R08 at
+poll 6,910. Trace controller retries and DMA events on those paths.
+The [Demon Sword experiment](docs/compatibility.md#demon-sword-timing-experiment)
+isolates a vblank race at $DC85 on entry to frame 192. Compare against
+a hardware trace before changing the default alignment. Both probes use
+temporary builds and require the normal build prerequisites.
+
 ## Race mode and expanded NES coverage on December 31, 2026
 
 The player was built from 3b26cc0. The [race checks](docs/speedrunning.md)
