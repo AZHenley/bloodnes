@@ -67,15 +67,28 @@ fn sync_video(mut b: Bus) {
     }
 }
 
-// Background fetches present an address on dots 1 and 5 of a tile.
-// At most one falls in a three-dot CPU cycle. Deliver the edge on its
-// original clock even if the pixels will be computed later.
+// Name and pattern addresses appear on phases 1 and 5 of a tile.
+// At most one falls in a three-dot CPU cycle. An edge on the first
+// dot affects this interrupt poll. Later edges affect the next poll.
 @overflow(wrap)
-fn poll_background(mut b: Bus, d: u16) {
+@inline(always)
+fn poll_fetch(mut b: Bus, d: u16, sprite: bool) {
     let offset=(1u16-d) & 3
     if offset!=0 { sample_interrupts(mut b) }
     if offset<3 {
-        let address=if (d+offset) & 4 != 0 { (b.video.control.to_u16() & 16)<<8 } else { 0 }
+        let at=d+offset
+        let address:u16=0
+        if at & 4 != 0 {
+            if !sprite { address=(b.video.control.to_u16() & 16)<<8 }
+            else if b.video.control & 32 == 0 { address=(b.video.control.to_u16() & 8)<<9 }
+            else {
+                // 8x16 sprites select a pattern table with the tile number.
+                // Empty slots still drive A12 with the dummy tile $FF.
+                let slot=((at-257)>>3).to_u64()
+                let index=fetch_byte(b.video,slot*4+1)
+                address=(index.to_u16() & 1)<<12
+            }
+        }
         address_line(mut b.board,address,b.video.ticks+b.queued.to_u64()+offset.to_u64())
     }
     if offset==0 { sample_interrupts(mut b) }
@@ -90,7 +103,11 @@ fn clock_bus(mut b: Bus) {
     let line=b.video.line
     let delayed=b.video.pending_mask!=0 || b.video.port!=0
     if b.batch && line<240 && d>=1 && d<=254 && !delayed {
-        if b.board.mmc3 && b.video.mask & 24 != 0 { poll_background(mut b,d) }
+        // With background patterns below $1000, A12 stays low after
+        // the first falling edge until the next register or sprite fetch.
+        if b.board.mmc3 && (b.video.control & 16 != 0 || b.board.high) && b.video.mask & 24 != 0 {
+            poll_fetch(mut b,d,false)
+        }
         else { sample_interrupts(mut b) }
         b.queued+=3
         b.video.dot+=3
@@ -123,38 +140,24 @@ fn clock_devices(mut b: Bus, line: u16, d: u16, delayed: bool) {
         // Between the scroll reload at 257 and OAMADDR release at 320
         // only sprite fetches can affect a visible scanline.
         let on=b.video.mask & 24 != 0
-        if on { b.video.pointer=0 }
-        // Only MMC3 boards observe A12 during the address phases.
-        // The other boards only need data fetches for occupied slots.
-        if !b.board.mmc3 {
-            sample_interrupts(mut b)
-            if on {
-                if d>=262 && d<=264 { start_patterns(mut b.video) }
-                let slot=(d-257)>>3
-                if slot<b.video.count.to_u16() || b.video.frozen || b.video.oam_row!=0 {
-                    let fetch=d+(d & 1)
-                    for at in [fetch,fetch+2] {
-                        if at<=d+2 && (at & 7 == 6 || at & 7 == 0) {
-                            b.video.dot=at
-                            object_cycle(mut b.video,mut b.board,NO_LATCH)
-                        }
+        if on && b.board.mmc3 { poll_fetch(mut b,d,true) }
+        else { sample_interrupts(mut b) }
+        if on {
+            b.video.pointer=0
+            if d>=262 && d<=264 { start_patterns(mut b.video) }
+            let slot=(d-257)>>3
+            if slot<b.video.count.to_u16() || b.video.frozen || b.video.oam_row!=0 {
+                let fetch=d+(d & 1)
+                for at in [fetch,fetch+2] {
+                    if at<=d+2 && (at & 7 == 6 || at & 7 == 0) {
+                        b.video.dot=at
+                        object_cycle(mut b.video,mut b.board,NO_LATCH)
                     }
                 }
             }
-            b.video.dot=d+3
-            b.video.ticks+=3
-            finish(mut b)
-            return
         }
-        for i in 0u16..3 {
-            if on {
-                if b.video.dot==264 { start_patterns(mut b.video) }
-                object_cycle(mut b.video,mut b.board,NO_LATCH)
-            }
-            if i==0 { sample_interrupts(mut b) }
-            b.video.ticks+=1
-            b.video.dot+=1
-        }
+        b.video.dot=d+3
+        b.video.ticks+=3
     } else if line>=240 && line<261 && d<=337 && (line!=241 || d>1) {
         sample_interrupts(mut b)
         b.video.ticks+=3

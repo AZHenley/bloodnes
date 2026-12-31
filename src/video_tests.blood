@@ -627,3 +627,47 @@ test "sprite fetch groups match all three-dot alignments including CHR latch boa
         }
     }
 }
+
+test "sprite A12 clocks and IRQ sampling agree with individual dots" {
+    for id in [4u8,64u8,118u8,119u8] {
+        let raw=board_fixture(id)
+        if id==119 { raw[5]=1; for _ in 0..8192 { raw.push(0) } }
+        let b=cartridge(raw) ?? return assert false
+        let c=power(move b)
+        c.bus.video.mask=24
+        c.bus.video.line=40
+        c.bus.board.armed=true
+        c.bus.board.counter=1
+        for i in 0u64..8 {
+            c.bus.video.slots[i]=(4*i).to_u8()
+            c.bus.video.oam[4*i]=36
+            c.bus.video.oam[4*i+1]=(i & 1).to_u8()
+        }
+        for d in 258u16..318 {
+            c.bus.video.dot=d
+            c.bus.video.ticks=400
+            for mode in 0u8..8 {
+                c.bus.video.control=if mode==0 { 0 } else if mode==1 { 8 } else { 32 }
+                c.bus.video.count=if mode==2 { 0 } else { 8 }
+                c.bus.video.oam_row=if mode==3 { 4 } else { 0 }
+                c.bus.video.frozen=mode==4
+                c.bus.board.high=mode==5
+                c.bus.board.low_since=if mode==6 { 389 } else { 380 }
+                let fast=c.clone()
+                let slow=c.clone()
+                clock_bus(mut fast.bus)
+                for i in 0..3 {
+                    dot(mut slow.bus.video,mut slow.bus.board)
+                    if i==0 { sample_interrupts(mut slow.bus) }
+                }
+                finish(mut slow.bus)
+                assert fast.bus.sampled==slow.bus.sampled
+                assert fast.bus.board.high==slow.bus.board.high
+                assert fast.bus.board.low_since==slow.bus.board.low_since
+                assert fast.bus.board.irq==slow.bus.board.irq
+                assert fast.bus.board.irq_delay==slow.bus.board.irq_delay
+                assert fast.bus.board.counter==slow.bus.board.counter
+            }
+        }
+    }
+}
