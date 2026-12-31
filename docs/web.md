@@ -95,26 +95,30 @@ with native Bloodnes, does not establish full-game or physical-console accuracy.
 
 ## Speed
 
-On this M5 Max, Bloodnes delivered **17.7% more frames per second** than
-JSNES 3.1.0 in a warmed-up headless Chrome 159 run.
+We tested the same [50 games](speed.md) as the native benchmark in
+headless Chrome 159 on an Apple M5 Max connected to AC power. Each FPS
+figure is the geometric mean of 50 per-game medians.
 
-| Game | Bloodnes Wasm FPS | JSNES FPS |
+| Emulator | Chrome FPS | Games with higher FPS |
 | --- | ---: | ---: |
-| The Legend of Zelda | 3,406 | 2,361 |
-| Mega Man | 3,418 | 3,017 |
-| Super Mario Bros. 3 | 2,969 | 2,749 |
-| Mega Man III | 2,505 | 2,303 |
-| **Geometric mean** | **3,051** | **2,591** |
+| Bloodnes WebAssembly | 2,890 | 2/50 |
+| JSNES 3.1.0 | **5,038** | **48/50** |
+
+Bloodnes led on *Blaster Master* (3,337 vs. 2,807 FPS) and
+*Castlevania III* (778 vs. 193 FPS). See [all 50 comparisons](speed.md).
 
 The [Chrome benchmark](../tests/browser_bench.py) uses a new page per game,
-two untimed runs and four timed runs of 1,500 frames per core. It alternates
+two warmups and four timed runs of 1,500 frames per core. It alternates
 order, takes the median for each game and starts each run from a new instance.
 Both cores generate 256×240 video and 48 kHz sound from the same controller
-bytes. Timings exclude module compilation, disk access, Canvas painting and
+bytes. After timing, an idle run checks that the scripted input changed the
+sampled video on each core. The benchmark also checks for repeatable video
+checksums and audio sample counts across all six scripted runs.
+Timings exclude module compilation, disk access, Canvas painting and
 speaker playback. The players can reach different game states and use different
 audio channels. These are throughput measurements on a single machine.
-[Raw Chrome results](browser-rates.json) include the frame sample checksums
-and sample counts in table order. Pixel formats differ across cores.
+The [raw Chrome results](browser-rates.json) list each core's results in
+the same order as the game names. The two cores use different pixel formats.
 
 A separate [12-game run](wasm.csv) used the
 [performance suite](performance.md) with six alternating trials and included
@@ -149,12 +153,17 @@ python3 tests/wasm_suite.py pal_play.py "$GAMES" --region ntsc
 python3 tests/wasm_suite.py endings.py "$GAMES"
 ```
 
-To repeat the speed checks, use the [JSNES setup](jsnes.md#reproduce-the-comparison)
-and [game variables](testing.md#readme-comparison). The last eight game
-variables follow the order in [the 12-game results](wasm.csv).
+Use the [JSNES setup](jsnes.md#reproduce-the-comparison) and point `GAMES`
+at your local [50-game suite](testing.md#readme-comparison).
 
 ```sh
-uv run tests/browser_bench.py "$JSNES" "$ZELDA" "$MEGAMAN" "$SMB3" "$MEGAMAN3" --output .cache/browser-rates.json
+uv run tests/browser_bench.py "$JSNES" --suite "$GAMES" --output .cache/browser-rates.json
+```
+
+To repeat the separate Node comparison, set the [game variables](testing.md#readme-comparison).
+The last eight variables follow the order in [the 12-game results](wasm.csv).
+
+```sh
 set -- "$ZELDA" "$MEGAMAN" --pair "$SMB3" "$MEGAMAN3" --pair "$SMB" "$CONTRA" \
   --pair "$CASTLEVANIA" "$METROID" --pair "$BATTLETOADS" "$KIRBY" --pair "$GAIDEN" "$GRADIUS" \
   --frames 1500 --native-video --reference tests/wasm.mjs

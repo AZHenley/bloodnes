@@ -40,8 +40,11 @@ of Mesen 2** and finished 1.1% behind Nestopia.
 | Mesen 2 | 917 | 143/147 | **35/35** | **9/9** |
 | FCEUmm | **18,118** | 75/147 | 21/35 | **9/9** |
 
-Headless FPS is the geometric mean of 50 per-game medians on an Apple M5 Max.<br>
-[Builds and test method](docs/testing.md#readme-comparison) · [Raw timings](docs/head-to-head.csv) · [Game replay coverage](docs/compatibility.md)
+In [headless Chrome](docs/web.md#speed) on the same 50 games, Bloodnes
+WebAssembly ran at **2,890 FPS** and JSNES at **5,038 FPS**.
+
+Both benchmarks report the geometric mean of per-game medians on an Apple M5 Max.<br>
+[Builds and test method](docs/testing.md#readme-comparison) · [Results by game](docs/speed.md) · [Game replay coverage](docs/compatibility.md)
 
 ## Build and play
 
@@ -73,8 +76,6 @@ Press **C** to [search RAM, edit values and freeze cheats](docs/playing.md#memor
 
 The [WebAssembly player](docs/web.md) runs the same Blood core locally with
 keyboard, gamepad, sound and save states. Run `./dev web` and serve `bin/web/`.
-In our [Chrome benchmark](docs/web.md#speed), Bloodnes averaged **3,051 FPS**
-versus **2,591 FPS** for JSNES across four games.
 
 ## Try three moves from one frame
 
