@@ -74,7 +74,10 @@ fn apply_render_mask(mut p: Video, next: u16) {
 fn sync_video(mut b: Bus) {
     b.stable_until=0
     if b.queued!=0 {
-        draw_span(mut b.video,mut b.board,b.queued)
+        // Queues never cross a phase boundary. During blanking and
+        // after the final sprite fetch only the dot clock advances.
+        if b.video.line>=240 || b.video.dot>257 { b.video.ticks+=b.queued.to_u64() }
+        else { draw_span(mut b.video,mut b.board,b.queued) }
         b.queued=0
     }
 }
@@ -106,6 +109,17 @@ fn poll_fetch(mut b: Bus, d: u16, sprite: bool) {
     if offset==0 { sample_interrupts(mut b) }
 }
 
+// Bound the span by the last complete three-dot group and the next
+// audio event. I/O invalidates the plan early.
+@inline(always)
+@overflow(wrap)
+fn plan_clocks(mut b: Bus, dots: u16) {
+    if b.audio_due!=0 && !b.board.running && b.board.irq_delay==0 && b.polling==b.strobe {
+        let limit=b.cycles+(dots/3).to_u64()
+        b.stable_until=if limit<b.audio_due { limit } else { b.audio_due-1 }
+    }
+}
+
 // A normal CPU cycle contains three dots and no PPU register write.
 // Keep the interrupt poll at the end of dot one, including MMC3 edges.
 @overflow(wrap)
@@ -134,12 +148,7 @@ fn resume_devices(mut b: Bus) {
         }
         else {
             sample_interrupts(mut b)
-            if b.audio_due!=0 && !b.board.running && b.board.irq_delay==0 && b.polling==b.strobe {
-                // Include the last full visible group, but stop before
-                // the audio event clock. I/O invalidates this early.
-                let limit=b.cycles+((257-d)/3).to_u64()
-                b.stable_until=if limit<b.audio_due { limit } else { b.audio_due-1 }
-            }
+            plan_clocks(mut b,257-d)
         }
         b.queued+=3
         b.video.dot+=3
@@ -188,10 +197,16 @@ fn clock_devices(mut b: Bus, line: u16, d: u16, delayed: bool) {
                 }
             }
         }
+        // A12 is still observable during dummy fetches on MMC3.
+        if b.batch && d>=265 && (!on || (!b.board.mmc3 && !b.video.frozen &&
+            b.video.oam_row==0 && (d-257)>>3>=b.video.count.to_u16())) {
+            plan_clocks(mut b,320-d)
+        }
         b.video.dot=d+3
         b.video.ticks+=3
     } else if line>=240 && line<261 && d<=337 && (line!=241 || d>1) {
         sample_interrupts(mut b)
+        if b.batch { plan_clocks(mut b,340-d) }
         b.video.ticks+=3
         b.video.dot+=3
     } else {

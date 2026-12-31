@@ -755,3 +755,36 @@ test "every plane byte expands to its original eight separated bits" {
         for i in 0u8..8 { assert ((bits>>(4*i)) & 15)==((n>>i) & 1) }
     }
 }
+
+test "blanking spans preserve interrupt edges and never draw into the next scanline" {
+    for line in [0u16,239,240,241,260] {
+        for mask in [0u8,24] {
+            for phase in 0u16..3 {
+                let b=cartridge(board_fixture(0)) ?? return assert false
+                let fast=power(move b)
+                fast.bus.video.line=line
+                fast.bus.video.dot=if line<240 { 265+phase } else { phase }
+                fast.bus.video.mask=mask
+                fast.bus.video.control=128
+                fast.bus.video.count=1
+                fast.bus.batch=true
+                fast.bus.synth.countdown=150
+                plan_audio(mut fast.bus)
+                let slow=fast.clone()
+                slow.bus.batch=false
+                let queued=false
+                for i in 0u64..120 {
+                    let address:u16=if i==13 { 0x2002 } else { 0x8000 }
+                    assert rd(mut fast.bus,address)==rd(mut slow.bus,address)
+                    if fast.bus.queued!=0 { queued=true }
+                    assert fast.bus.sampled==slow.bus.sampled && fast.bus.edge==slow.bus.edge
+                    assert fast.bus.video.ticks+fast.bus.queued.to_u64()==slow.bus.video.ticks
+                    assert fast.bus.video.dot==slow.bus.video.dot && fast.bus.video.line==slow.bus.video.line
+                }
+                assert queued
+                sync_video(mut fast.bus)
+                assert freeze(fast)==freeze(slow)
+            }
+        }
+    }
+}
