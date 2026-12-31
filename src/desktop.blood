@@ -20,7 +20,7 @@ fn load_file(mut c: Console, path: str) -> bool needs { std.sys.Fs } {
     thaw(mut c,file.view_of())
 }
 
-// Snapshots always carry all RAM. On an ETROM board with explicit
+// Snapshots always carry all RAM. On ETROM and SOROM boards with
 // 8 KiB NVRAM + 8 KiB RAM only the first chip survives power loss.
 fn battery_bytes(b: Board) -> Vec<u8> {
     if namco_internal_save(b) { return b.n163.ram.clone() }
@@ -39,6 +39,16 @@ fn load_battery(mut b: Board, stored: [u8]) -> bool {
         b.work.copy_from_slice(0,stored,0,n)
     }
     true
+}
+
+// Keyboards and combined keyboard/gamepad input can press opposite
+// directions together. Model the pivot of a standard D-pad on desktop.
+// Raw agent and recording interfaces intentionally preserve all 256 masks.
+fn desktop_pad(mask: u8) -> u8 {
+    let value=mask
+    if value & 48 == 48 { value &= 207 }
+    if value & 192 == 192 { value &= 63 }
+    value
 }
 
 fn play(move c: Console, path: str, limit: u64) needs { Desktop, std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError } {
@@ -75,7 +85,7 @@ fn play(move c: Console, path: str, limit: u64) needs { Desktop, std.sys.Fs, std
             if rewind(mut past,mut c,1) { Desktop.flush() }
         } else if !loaded && (!paused || keys & 131072 != 0) {
             remember(mut past,c)
-            c.bus.pads=[(keys & 255).to_u8(),((keys>>8)&255).to_u8()]
+            c.bus.pads=[desktop_pad((keys & 255).to_u8()),desktop_pad(((keys>>8)&255).to_u8())]
             c.bus.accessory=Desktop.accessory()
             frame(mut c)
             c.bus.accessory=0

@@ -648,3 +648,14 @@ test "SOROM battery saves retain only the nonvolatile chip" {
     assert load_battery(mut fresh,b.work)
     assert work_read(fresh,0x6000,9)==0
 }
+
+test "desktop rejects opposite directions on either axis without changing buttons" {
+    for i in 0u64..256 {
+        let mask=i.to_u8()
+        let pad=desktop_pad(mask)
+        assert pad & 15 == mask & 15
+        assert pad & 48 == (if mask & 48 == 48 { 0 } else { mask & 48 })
+        assert pad & 192 == (if mask & 192 == 192 { 0 } else { mask & 192 })
+        assert desktop_pad(pad)==pad
+    }
+}
