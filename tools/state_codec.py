@@ -11,7 +11,8 @@ OUTPUT = SRC / 'state_fields.blood'
 SKIP = {
     'Board': 'fingerprint id sub battery prg nina mmc3 rom_size code tiles name_pages'.split(),
     'Mmc5': 'ram_bytes pages backgrounds'.split(),
-    'Bus': ['accessory', 'batch', 'queued', 'stable_until', 'audio_at', 'audio_due'],  # Transient within a frame.
+    # CLI movie playback is separate from the agent and desktop snapshot APIs.
+    'Bus': ['movie', 'movie_at', 'movie_cycle', 'accessory', 'batch', 'queued', 'stable_until', 'audio_at', 'audio_due'],
     'Synth': ['pcm', 'audible'],
     'Registers': ['lxa_mask'],
 }

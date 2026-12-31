@@ -1,0 +1,13 @@
+namespace bloodnes
+
+@inline(never)
+fn latch_movie(mut b: Bus) {
+    let i=b.movie_at
+    if i>=b.movie.len() {
+        b.pads=[0,0]
+        return
+    }
+    b.pads=[b.movie[i],b.movie[i+1]]
+    b.movie_at+=2
+    b.movie_cycle=b.cycles
+}

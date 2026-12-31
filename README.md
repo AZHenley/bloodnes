@@ -98,6 +98,21 @@ frame count, CPU cycles, halt state, and checksums of RAM and the image.
 `test` understands blargg's memory status convention. A result of 256
 means the signature was absent.
 
+For recordings indexed by controller polls, use the same two-byte layout
+per falling edge of the controller strobe. Multiple polls in one frame
+consume separate pairs. Polls after the last pair read neutral pads.
+
+```sh
+bin/bloodnes replay /path/to/file.nes polls.bin 100000 600 endpoint.png
+python3 tests/replay.py
+```
+
+Here the movie has up to 100,000 frames to consume the input, followed by
+600 extra frames. The JSON includes the number of pairs consumed, the CPU
+cycle of the final pair, its frame and the final video and RAM checksums.
+Exit status 2 indicates a halt or timeout. `complete` only means the game
+latched all pairs. Check the endpoint to establish the outcome.
+
 Implemented mapper IDs are 0, 1, 2, 3, 4, 5, 7, 9, 10, 11, 13, 31,
 34, 47, 64, 66, 69, 71, 79, 87, 101, 113, 118, 119, 140, 184 and 232.
 Board support varies. [Jaleco 87 and 101](https://www.nesdev.org/wiki/INES_Mapper_087),

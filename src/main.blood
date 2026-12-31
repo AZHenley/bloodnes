@@ -31,6 +31,30 @@ pub fn main() fails { std.sys.IoError } {
         else if palette!="measured" { return fatal("BLOODNES_POWER_PALETTE must be measured or zero") }
         let model=std.os.env("BLOODNES_LXA") ?? DEFAULT_LXA
         machine.cpu.lxa_mask=lxa_model(model) ?? return fatal("BLOODNES_LXA must be EE or FF")
+        if args[0]=="replay" {
+            if args.len()!=6 { return fatal("replay ROM pads.bin max_frames tail_frames screen.png") }
+            let limit=std.num.parse_u64(args[3]) ?? 0
+            let tail=std.num.parse_u64(args[4]) ?? 10000001
+            if limit==0 || limit>10000000 || tail>10000000 { return fatal("invalid replay frame budget") }
+            let pads=std.sys.Fs.read(args[2])?
+            if pads.len()==0 || pads.len()%2!=0 { return fatal("expected two pad bytes per latch") }
+            machine.bus.movie=move pads
+            while machine.bus.video.frames<limit && machine.bus.movie_at<machine.bus.movie.len() && !machine.cpu.halt {
+                frame(mut machine)
+            }
+            let complete=machine.bus.movie_at==machine.bus.movie.len()
+            let at=machine.bus.video.frames
+            if complete {
+                for _ in 0u64..tail {
+                    if machine.cpu.halt { break }
+                    frame(mut machine)
+                }
+            }
+            std.sys.Fs.write(args[5],screenshot(machine.bus.video))?
+            std.sys.Stdio.write_out("{\"polls\":${machine.bus.movie_at/2},\"last_cycle\":${machine.bus.movie_cycle},\"input_frame\":$at,\"frames\":${machine.bus.video.frames},\"halt\":${machine.cpu.halt},\"complete\":$complete,\"video\":${std.hash.crc32(machine.bus.video.frame)},\"ram\":${std.hash.crc32(machine.bus.memory)}}\n")?
+            if !complete || machine.cpu.halt { std.sys.Process.exit(2) }
+            return
+        }
         if args[0]=="bench" {
             if args.len()!=3 { return fatal("bench ROM inputs.bin") }
             let pads=std.sys.Fs.read(args[2])?
