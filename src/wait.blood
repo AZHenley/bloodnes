@@ -15,9 +15,7 @@ fn wait_target(last: u16, next: u16) -> bool {
 fn wait_loop(mut c: Console, last: u16) {
     let pc=c.cpu.pc
     if pc<0x8000 || c.cpu.halt || c.bus.edge || c.bus.irq || c.bus.dma!=256 { return }
-    let end=c.bus.stable_until
-    if c.bus.synth.request_at<end { end=c.bus.synth.request_at }
-    if end<=c.bus.cycles+2 { return }
+    if c.bus.stable_until<=c.bus.cycles+2 { return }
     let latch=(pc>>8).to_u8()
     if pc==last {
         if pc>0xfffd || program(c.bus.board,pc)!=0x4c ||
@@ -47,7 +45,6 @@ fn idle_clocks(mut c: Console, last: u16, latch: u8) {
     while true {
         let now=c.bus.cycles
         let end=c.bus.stable_until
-        if c.bus.synth.request_at<end { end=c.bus.synth.request_at }
         if end>=now+3 {
             let count=(end-now)/3
             let dots=count.to_u16()*9

@@ -31,7 +31,7 @@ struct Bus {
     batch: bool = false
     queued: u16 = 0
     // Exclusive CPU deadline. No interrupt line or sampled input can
-    // change before it. Reads still check DMA on every bus cycle.
+    // change before it, and no pending DMA can stall a read.
     stable_until: u64 = 0
     // Absolute audio deadlines exist only within frame().
     audio_at: u64 = 0
@@ -120,10 +120,19 @@ fn poll_fetch(mut b: Bus, d: u16, sprite: bool) {
 @inline(always)
 @overflow(wrap)
 fn plan_clocks(mut b: Bus, dots: u16) {
-    if b.audio_due!=0 && !b.board.running && b.board.irq_delay==0 && b.polling==b.strobe {
+    if b.audio_due!=0 && !b.board.running && b.board.irq_delay==0 && b.polling==b.strobe && b.dma==256 {
         let limit=b.cycles+(dots/3).to_u64()
+        if b.synth.request_at<limit { limit=b.synth.request_at }
         b.stable_until=if limit<b.audio_due { limit } else { b.audio_due-1 }
     }
+}
+
+@inline(always)
+@overflow(wrap)
+fn stable_clock(mut b: Bus) {
+    b.queued+=3
+    b.video.dot+=3
+    b.cycles+=1
 }
 
 // A normal CPU cycle contains three dots and no PPU register write.
@@ -132,9 +141,7 @@ fn plan_clocks(mut b: Bus, dots: u16) {
 @inline(always)
 fn clock_bus(mut b: Bus) {
     if b.cycles<b.stable_until {
-        b.queued+=3
-        b.video.dot+=3
-        b.cycles+=1
+        stable_clock(mut b)
         return
     }
     resume_devices(mut b)
@@ -237,10 +244,11 @@ fn sample_due(b: Bus) -> bool {
 }
 
 fn rd(mut b: Bus, a: u16) -> u8 {
-    if b.dma<256 || b.cycles>=b.synth.request_at {
-        return dma_rd(mut b,a)
+    if b.cycles<b.stable_until { stable_clock(mut b) }
+    else {
+        if b.dma<256 || b.cycles>=b.synth.request_at { return dma_rd(mut b,a) }
+        resume_devices(mut b)
     }
-    clock_bus(mut b)
     // Instruction fetches and internal RAM dominate ordinary reads.
     // MMC5 can map RAM into PRG space and observes vector fetches.
     if a>=32768 && b.board.id!=5 { b.latch=program(b.board,a) }

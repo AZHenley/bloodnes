@@ -118,3 +118,39 @@ test "NTSC DMC get during a pad read deletes one bit and exposes the trailing on
         }
     }
 }
+
+test "scheduled reads stop at the DMC request even inside an otherwise stable scanline" {
+    for offset in 1u64..31 {
+        let b=cartridge(board_fixture(0)) ?? return assert false
+        let fast=power(move b)
+        fast.bus.batch=true
+        fast.bus.synth.left=1
+        fast.bus.synth.request_at=fast.bus.cycles+offset
+        plan_audio(mut fast.bus)
+        let slow=fast.clone()
+        slow.bus.batch=false
+        for i in 0u64..32 {
+            let address=if i%2==0 { 0x8000u16 } else { 0u16 }
+            assert rd(mut fast.bus,address)==rd(mut slow.bus,address)
+            assert fast.bus.cycles==slow.bus.cycles
+            if i==0 { assert fast.bus.stable_until==fast.bus.synth.request_at }
+        }
+        sync_video(mut fast.bus)
+        assert fast.bus.synth.buffered && freeze(fast)==freeze(slow)
+    }
+}
+
+test "a write after OAM DMA is armed cannot let the next read bypass the stall" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.batch=true
+    plan_audio(mut c.bus)
+    let _=rd(mut c.bus,0x8000)
+    assert c.bus.stable_until>c.bus.cycles
+    wr(mut c.bus,0x4014,2)
+    wr(mut c.bus,0x0200,42)
+    let before=c.bus.cycles
+    let _=rd(mut c.bus,0x8000)
+    assert c.bus.dma==256 && c.bus.video.oam[0]==42
+    assert c.bus.cycles-before>=514
+}

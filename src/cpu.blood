@@ -92,19 +92,13 @@ fn add(mut r: Registers, v: u8) {
 // Addressing by low nibble within each opcode row. I=implied, A=accumulator,
 // #=immediate, z/x/y=zero page, a/b/c=absolute, i/j=indirect X/Y.
 // Control flow, stack and relative instructions dispatch separately.
-const MODES: str = "IiIizzzzI#A#aaaa" // rows below are folded in mode_for
+// Two adjacent opcode rows per string. Bit 5 never changes the mode.
+const LOW_MODES:str="IiIizzzzI#A#aaaaIjIjxxxxIcIcbbbb"
+const MOVE_MODES:str="#i#izzzzI#I#aaaaIjIjxxyyIcIcbbcc"
+const HIGH_MODES:str="#i#izzzzI#I#aaaaIjIjxxxxIcIcbbbb"
+const MODES:str="${LOW_MODES}${LOW_MODES}${LOW_MODES}${LOW_MODES}${MOVE_MODES}${MOVE_MODES}${HIGH_MODES}${HIGH_MODES}"
 
-fn mode_for(op: u8) -> u8 {
-    let row = match op>>4 {
-        0 | 2 | 4 | 6 => MODES,
-        1 | 3 | 5 | 7 => "IjIjxxxxIcIcbbbb",
-        8 | 10 => "#i#izzzzI#I#aaaa",
-        9 | 11 => "IjIjxxyyIcIcbbcc",
-        12 | 14 => "#i#izzzzI#I#aaaa",
-        _ => "IjIjxxxxIcIcbbbb",
-    }
-    row.byte((op & 15).to_u64())
-}
+fn mode_for(op: u8) -> u8 { MODES.byte(op.to_u64()) }
 
 fn branch_taken(p: u8, op: u8) -> bool {
     let mask: u8 = match op>>6 { 0 => 128, 1 => 64, 2 => 1, _ => 2 }
