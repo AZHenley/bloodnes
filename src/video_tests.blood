@@ -837,3 +837,44 @@ test "emphasis clears on overwrite and affects the Zapper brightness threshold" 
     assert thaw(mut c,saved)
     assert !illuminated(c.bus.video,gun)
 }
+
+test "visible row edges match individual dots through A12, IRQ polls and scroll reloads" {
+    let b=cartridge(board_fixture(4)) ?? return assert false
+    let base=power(move b)
+    for line in [0u16,238,239] {
+        for start in [340u16,0,249,250] {
+            for mask in [0u8,24,255] {
+                for delayed in [false,true] {
+                    let fast=base.clone()
+                    fast.bus.video.line=line
+                    fast.bus.video.dot=start
+                    fast.bus.video.ticks=90000
+                    fast.bus.video.v=0x73bf
+                    fast.bus.video.t=0x401
+                    fast.bus.video.fine=7
+                    fast.bus.video.mask=mask
+                    fast.bus.video.control=16
+                    fast.bus.video.pixels=0x123456789abcdef0
+                    fast.bus.video.pending_mask=if delayed { 280 } else { 0 }
+                    fast.bus.board.high=true
+                    fast.bus.board.armed=true
+                    fast.bus.board.irq_delay=1
+                    let slow=fast.clone()
+                    fast.bus.batch=true
+                    for _ in 0..5 {
+                        clock_bus(mut fast.bus)
+                        clock_bus(mut slow.bus)
+                        assert fast.bus.video.ticks+fast.bus.queued.to_u64()==slow.bus.video.ticks
+                        assert fast.bus.video.dot==slow.bus.video.dot && fast.bus.video.line==slow.bus.video.line
+                        assert fast.bus.board.low_since==slow.bus.board.low_since
+                        assert fast.bus.sampled==slow.bus.sampled && fast.bus.edge==slow.bus.edge
+                        // Flush a copy at each possible CPU access point.
+                        let copy=fast.clone()
+                        sync_video(mut copy.bus)
+                        assert freeze(copy)==freeze(slow)
+                    }
+                }
+            }
+        }
+    }
+}

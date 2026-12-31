@@ -174,6 +174,32 @@ fn resume_devices(mut b: Bus) {
 @overflow(wrap)
 @inline(never)
 fn clock_devices(mut b: Bus, line: u16, d: u16, delayed: bool) {
+    // A CPU cycle can straddle either end of a visible row. Queue just
+    // its visible dots so the renderer can still process complete tiles.
+    // Dot 1 pulls A12 low. Dots 255 and 256 never change A12.
+    if b.batch && !delayed && line<240 {
+        if d==255 || d==256 {
+            sample_interrupts(mut b)
+            b.queued+=257-d
+            b.video.dot=257
+            sync_video(mut b)
+            dot(mut b.video,mut b.board)
+            if d==256 { dot(mut b.video,mut b.board) }
+            finish(mut b)
+            return
+        }
+        if d==0 || (d==340 && line<239) {
+            sync_video(mut b)
+            sample_interrupts(mut b)
+            if d==340 { b.video.line+=1; b.video.ticks+=1 }
+            b.video.ticks+=1
+            if b.video.mask & 24 != 0 { address_line(mut b.board,0,b.video.ticks) }
+            b.queued=if d==0 { 2 } else { 1 }
+            b.video.dot=1+b.queued
+            finish(mut b)
+            return
+        }
+    }
     sync_video(mut b)
     if delayed {
         let pins=port_latch(b.video,b.board)
