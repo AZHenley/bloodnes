@@ -17,7 +17,7 @@ from zipfile import BadZipFile
 
 from endings import LIMIT, ROOT, single_member
 from explore import Bloodnes, EXE, SOLID, signature
-from cart_metadata import OVERDUMPS
+from cart_metadata import OVERDUMPS, UNROM_WINDOWS
 
 URL = ('https://raw.githubusercontent.com/TASEmulators/BizHawk/'
        'c6987c8e432adf1112abcd1bc7f81f3aa1793536/Assets/gamedb/NesCarts.xml')
@@ -96,7 +96,15 @@ def recovered_payload(data):
     if data[7]&12==8 or data[6]&4:
         return None
     prg,tiles=parts(data)
-    entry=OVERDUMPS.get(zlib.crc32(prg+tiles))
+    source=zlib.crc32(prg+tiles)
+    if data[4:8]==bytes([16,0,0x70,0]) and source in UNROM_WINDOWS:
+        # Repeated upper halves must be exact copies of the final PRG bank.
+        banks=[prg[i:i+16384] for i in range(0,len(prg),16384)]
+        if any(fixed!=banks[-2] for fixed in banks[1::2]):
+            return None
+        chip=b''.join(banks[::2])
+        return chip if zlib.crc32(chip)==UNROM_WINDOWS[source] else None
+    entry=OVERDUMPS.get(source)
     if not entry:
         return None
     mapper,pages,count,start,length,crc=entry
@@ -300,9 +308,11 @@ def chip_image(data,digest,mapper,labels):
     # Only an exact, catalog-verified pair of complete chips qualifies.
     payload=recovered_payload(data)
     if not payload or sha1(payload).hexdigest().upper()!=digest:
-        raise ValueError('unverified CHR chip')
+        raise ValueError('unverified cartridge chips')
     header=bytearray(16)
     header[:5]=data[:5]
+    if data[5]==0:
+        header[4]=len(payload)//16384
     header[5]=(len(payload)-header[4]*16384)//8192
     header[6]=((mapper & 15)<<4) | labels[0].get('mirror',data[6]&1)
     header[7]=mapper & 240

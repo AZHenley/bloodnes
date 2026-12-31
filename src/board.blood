@@ -222,6 +222,22 @@ fn legacy_pins(crc: u32, id: u8, pages: u8, tiles: u8) -> u8 {
     0
 }
 
+// Old mapper 7 containers may capture each bank as a full CPU
+// window. Each upper 16 KiB must match the last switchable bank.
+fn unrom_windows(raw: [u8], expected: u32) -> Option<Vec<u8>> {
+    if raw.len()!=262144 { return .None }
+    let prg=zeros(131072)
+    for bank in 0u64..8 {
+        for i in 0u64..16384 {
+            let pos=bank*32768+i
+            if raw[pos+16384]!=raw[7*32768+i] { return .None }
+            prg[bank*16384+i]=raw[pos]
+        }
+    }
+    if std.hash.crc32(prg)!=expected { return .None }
+    .Some(prg)
+}
+
 fn cartridge(data: [u8]) -> Option<Board> {
     if data.len() < 16 || le32(data,0) != 0x1A53454E { return .None }
     let f = data[6]
@@ -301,9 +317,18 @@ fn cartridge(data: [u8]) -> Option<Board> {
         // Reject snapshots saved with the previous, incompatible MMC3 RAM layout.
         fingerprint^=0x484b524d
     }
+    let captured=if !v2 && data[6]==0x70 && data[7]==0 && data[4]==16 && tiles==0 {
+        legacy_unrom(crc)
+    } else { 0u32 }
+    let prg=if captured!=0 {
+        id=2
+        crc=captured
+        fingerprint^=0x554e524f
+        unrom_windows(data[at..end],captured) ?? return .None
+    } else { data[at..end].to_vec() }
     let auto_pal=false
     if !v2 {
-        let pins=legacy_pins(crc,id,data[4],tiles)
+        let pins=legacy_pins(crc,id,(prg.len()/16384).to_u8(),tiles)
         // Some copier images fill a 32 KiB NROM window with two
         // copies of one 16 KiB chip. Require byte-identical halves.
         if pins==0 && id==0 && data[4]==2 {
@@ -347,7 +372,7 @@ fn cartridge(data: [u8]) -> Option<Board> {
         id, sub,
         battery: f & 2 != 0,
         mirror: if f & 8 != 0 { 4 } else { f & 1 },
-        prg: data[at..end].to_vec(), work: zeros(if ram<8192 { 8192 } else { ram }),
+        prg, work: zeros(if ram<8192 { 8192 } else { ram }),
         chr: if stop == end { zeros(chr_ram) } else { data[chr_start..stop].to_vec() },
     }
     if id==19 {

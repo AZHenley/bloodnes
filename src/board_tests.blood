@@ -591,3 +591,20 @@ test "legacy CHR overdump metadata requires matching image and geometry" {
     assert legacy_chr(0x238e1848,3,2,2)==0
     assert legacy_chr(0x238e1849,3,2,4)==0
 }
+
+test "UNROM capture removes only copies of the actual fixed bank" {
+    let raw=zeros(262144)
+    let chip=zeros(131072)
+    for i in 0u64..8 {
+        raw[i*32768]=i.to_u8()
+        raw[i*32768+16384]=7
+        chip[i*16384]=i.to_u8()
+    }
+    let expected=std.hash.crc32(chip)
+    let result=unrom_windows(raw,expected) ?? return assert false
+    assert result.len()==131072 && result[3*16384]==3
+    assert unrom_windows(raw,expected ^ 1) is .None
+    assert unrom_windows(raw[0..262143],expected) is .None
+    raw[16384]=0
+    assert unrom_windows(raw,expected) is .None
+}

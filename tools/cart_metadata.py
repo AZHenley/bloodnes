@@ -23,6 +23,15 @@ OVERDUMPS={
 }
 
 
+# Legacy captures recorded eight full CPU windows of a 128 KiB UNROM.
+# Container CRC -> CRC of the PRG chip after removing fixed-bank copies.
+UNROM_WINDOWS={
+    0x932ff06e: 0xa3c0d49f,  # Classic Concentration
+    0xa8138860: 0x3869e598,  # Hollywood Squares
+    0x3c9fe649: 0xa0230d75,  # WWF WrestleMania Challenge
+}
+
+
 def overdump_table(boards):
     result=['', '// Original CRC and geometry -> catalog CRC, starting CHR bank, CHR bank count.',
             'fn legacy_chr(crc: u32, id: u8, pages: u8, tiles: u8) -> u64 {',
@@ -33,6 +42,13 @@ def overdump_table(boards):
             raise ValueError(f'bad CHR overdump metadata {source:08x}')
         result.append(f'        0x{source:08x} => if id=={mapper} && pages=={pages} && tiles=={tiles} '
                       f'{{ 0x{crc:08x}{start:02x}{length:02x} }} else {{ 0 }},')
+    result.extend(['        _ => 0','    }','}', '',
+                   '// CRC of a legacy window capture -> CRC of the UNROM chip.',
+                   'fn legacy_unrom(crc: u32) -> u32 {', '    match crc {'])
+    for source,crc in sorted(UNROM_WINDOWS.items()):
+        if (crc<<24 | 2<<16 | 8<<8) not in boards:
+            raise ValueError(f'bad UNROM metadata {source:08x}')
+        result.append(f'        0x{source:08x} => 0x{crc:08x},')
     return '\n'.join(result+['        _ => 0','    }','}',''])
 
 

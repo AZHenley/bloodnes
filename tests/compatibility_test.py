@@ -9,7 +9,7 @@ import zlib
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
-from compatibility import OVERDUMPS, changed, evidence, identify, inventory, parts, releases
+from compatibility import OVERDUMPS, UNROM_WINDOWS, chip_image, changed, evidence, identify, inventory, parts, releases
 from protocol import probe
 from compatibility import soak_replay
 from soak_movies import movies
@@ -70,6 +70,27 @@ class CatalogTests(unittest.TestCase):
                 self.assertEqual(identify(changed,{digest})[1],'unmatched')
             OVERDUMPS[crc]=(*entry[:5],0)
             self.assertEqual(identify(data,{digest})[1],'unmatched')
+
+    def test_fixed_bank_windows_require_identical_copies_and_chip_hash(self):
+        banks=[bytes([i])*16384 for i in range(8)]
+        chip=b''.join(banks)
+        raw=b''.join(b+banks[-1] for b in banks)
+        header=b'NES\x1a'+bytes([16,0,0x70,0])+bytes(8)
+        data=header+raw
+        digest=sha1(chip).hexdigest().upper()
+        self.assertEqual(identify(data,{digest})[1],'unmatched')
+        entry={zlib.crc32(raw):zlib.crc32(chip)}
+        with patch.dict(UNROM_WINDOWS,entry):
+            self.assertEqual(identify(data,{digest}),(digest,'overdump'))
+            self.assertEqual(chip_image(data,digest,2,[{'mirror':1}]),
+                             b'NES\x1a'+bytes([8,0,0x21,0])+bytes(8)+chip)
+            for at in [4,6,7,16,16+16384]:
+                modified=bytearray(data)
+                modified[at]^={4:24,7:8}.get(at,1)
+                if at>=16:
+                    # Even a known container CRC must pass the chip checks.
+                    UNROM_WINDOWS[zlib.crc32(modified[16:])]=zlib.crc32(chip)
+                self.assertEqual(identify(modified,{digest})[1],'unmatched')
 
     def test_duplicate_files_and_invalid_archives(self):
         with tempfile.TemporaryDirectory() as td:

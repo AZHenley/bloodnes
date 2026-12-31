@@ -135,3 +135,13 @@ fn legacy_chr(crc: u32, id: u8, pages: u8, tiles: u8) -> u64 {
         _ => 0
     }
 }
+
+// CRC of a legacy window capture -> CRC of the UNROM chip.
+fn legacy_unrom(crc: u32) -> u32 {
+    match crc {
+        0x3c9fe649 => 0xa0230d75,
+        0x932ff06e => 0xa3c0d49f,
+        0xa8138860 => 0x3869e598,
+        _ => 0
+    }
+}
