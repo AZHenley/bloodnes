@@ -12,6 +12,39 @@ static uint8_t pads[2];
 static uint32_t image;
 static unsigned bpp=2;
 
+// Cores can free their option definitions after the environment callback.
+// Only retain the key and default, since this host has no settings UI.
+static struct retro_variable *defaults;
+static size_t count;
+
+static void clear_defaults(void) {
+    for (size_t i=0;i<count;i++) {
+        free((void *)defaults[i].key);
+        free((void *)defaults[i].value);
+    }
+    free(defaults);
+    defaults=NULL;
+    count=0;
+}
+
+static void set_defaults(const struct retro_core_option_definition *v1,
+                         const struct retro_core_options_v2 *options) {
+    clear_defaults();
+    const struct retro_core_option_v2_definition *v2=options ? options->definitions : NULL;
+    if (!v1 && !v2) return;
+    while (v2 ? v2[count].key : v1[count].key) ++count;
+    defaults=calloc(count,sizeof(*defaults));
+    if (count && !defaults) exit(4);
+    for (size_t i=0;i<count;i++) {
+        const char *key=v2 ? v2[i].key : v1[i].key;
+        const char *value=v2 ? v2[i].default_value : v1[i].default_value;
+        if (!value) value=v2 ? v2[i].values[0].value : v1[i].values[0].value;
+        defaults[i].key=strdup(key);
+        defaults[i].value=value ? strdup(value) : NULL;
+        if (!defaults[i].key || (value && !defaults[i].value)) exit(4);
+    }
+}
+
 static bool environment(unsigned command, void *data) {
     switch (command) {
     case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
@@ -27,9 +60,33 @@ static bool environment(unsigned command, void *data) {
     case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:
         bpp=*(enum retro_pixel_format *)data==RETRO_PIXEL_FORMAT_XRGB8888 ? 4 : 2;
         return true;
-    case RETRO_ENVIRONMENT_GET_VARIABLE:
-        ((struct retro_variable *)data)->value=NULL;
+    case RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION:
+        *(unsigned *)data=2;
+        return true;
+    case RETRO_ENVIRONMENT_SET_CORE_OPTIONS:
+        set_defaults(data,NULL);
+        return true;
+    case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_INTL:
+        set_defaults(data ? ((struct retro_core_options_intl *)data)->us : NULL,NULL);
+        return true;
+    case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2:
+        set_defaults(NULL,data);
+        return false; // Registered, without category support.
+    case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2_INTL:
+        set_defaults(NULL,data ? ((struct retro_core_options_v2_intl *)data)->us : NULL);
         return false;
+    case RETRO_ENVIRONMENT_GET_VARIABLE: {
+        struct retro_variable *v=data;
+        if (!v || !v->key) return false;
+        v->value=NULL;
+        for (size_t i=0;i<count;i++) {
+            if (!strcmp(v->key,defaults[i].key)) {
+                v->value=defaults[i].value;
+                return v->value!=NULL;
+            }
+        }
+        return false;
+    }
     default:
         return false;
     }
@@ -103,6 +160,7 @@ int main(int argc,char **argv) {
            frames,samples,polls,width,height,image);
     retro_unload_game();
     retro_deinit();
+    clear_defaults();
     free(bytes);
     return 0;
 }
