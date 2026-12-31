@@ -10,3 +10,5 @@ __pycache__/
 *.png
 *.wav
 .DS_Store
+*.mp4
+*.bin

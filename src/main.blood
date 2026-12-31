@@ -108,6 +108,36 @@ pub fn main() fails { std.sys.IoError } {
             if !complete || machine.cpu.halt { std.sys.Process.exit(2) }
             return
         }
+        if args[0]=="record" {
+            if args.len()<3 || args.len()>4 { return fatal("record ROM new-inputs.bin [frames]") }
+            if std.sys.Fs.exists(args[2]) ?? true { return fatal("Choose a new recording filename") }
+            let n=if args.len()==4 { std.num.parse_u64(args[3]) ?? 0 } else { 10000000u64 }
+            if n==0 || n>10000000 { return fatal("Expected 1 to 10000000 frames") }
+            return play(move machine,args[1],n,true,args[2],[])?
+        }
+        if args[0]=="watch" || args[0]=="frames" {
+            if args.len()!=3 { return fatal("watch or frames ROM inputs.bin") }
+            let file=std.sys.Fs.read_regular_bounded(args[2],20000000)?
+            let pads=file.view_of()
+            if pads.len()==0 || pads.len()%2!=0 { return fatal("Expected two pad bytes per frame") }
+            if args[0]=="watch" { return play(move machine,args[1],pads.len()/2,true,"",pads)? }
+            // Replay offscreen for the video encoder. No desktop UI, device
+            // gain, gamepad overrides or battery file enters the recording.
+            machine.bus.synth.audible=true
+            for i in 0u64..pads.len()/2 {
+                machine.bus.pads=[pads[2*i],pads[2*i+1]]
+                frame(mut machine)
+                let ok=if machine.bus.board.pal {
+                    let picture=pal_picture(machine.bus.video)
+                    Desktop.packet(picture,machine.bus.video.tint,DISPLAY,machine.bus.synth.pcm)
+                } else {
+                    Desktop.packet(machine.bus.video.frame,machine.bus.video.tint,DISPLAY,machine.bus.synth.pcm)
+                }
+                if ok==0 { return fatal("Video stream write failed") }
+                machine.bus.synth.pcm.clear()
+            }
+            return
+        }
         if args[0]=="bench" {
             if args.len()!=3 { return fatal("bench ROM inputs.bin") }
             let pads=std.sys.Fs.read(args[2])?
@@ -134,7 +164,7 @@ pub fn main() fails { std.sys.IoError } {
         if args[0]=="serve" { return serve(move machine)? }
         if args[0]=="play" || args[0]=="race" {
             let n=if args.len()>2 { std.num.parse_u64(args[2]) ?? return fatal("invalid playback limit") } else { 0 }
-            return play(move machine,args[1],n,args[0]=="race")?
+            return play(move machine,args[1],n,args[0]=="race","",[])?
         }
         if args[0] == "trace" {
             let c = move machine

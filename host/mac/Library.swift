@@ -76,8 +76,7 @@ struct Slot: Identifiable {
     }
 
     func start() {
-        let arg = CommandLine.arguments.dropFirst().first
-        let path = (arg?.hasPrefix("/") == true ? arg : nil) ?? prefs.string(forKey: "folder")
+        let path = ProcessInfo.processInfo.environment["BLOODNES_LIBRARY"] ?? prefs.string(forKey: "folder")
         if let path { scan(URL(fileURLWithPath: path, isDirectory: true)) }
     }
 
@@ -119,11 +118,16 @@ struct Slot: Identifiable {
         slot = slots.max { ($0.date ?? .distantPast) < ($1.date ?? .distantPast) }?.id ?? 0
     }
 
-    func launch(_ game: Game, resume: Bool = false) {
+    var playerURL: URL {
+        Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/bloodnes")
+    }
+
+    func launch(_ game: Game, resume: Bool = false, arguments: [String]? = nil,
+                video: Bool = false, output: URL? = nil) {
         guard player == nil else { return }
         let proc = Process()
-        proc.executableURL = Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent("bloodnes")
-        proc.arguments = ["play", game.id]
+        proc.executableURL = video ? URL(fileURLWithPath:"/usr/bin/python3") : playerURL
+        proc.arguments = arguments ?? ["play", game.id]
         var env = ProcessInfo.processInfo.environment
         env["BLOODNES_SLOT"] = String(slot)
         env["BLOODNES_RESUME"] = resume ? "1" : "0"
@@ -134,11 +138,15 @@ struct Slot: Identifiable {
                 self.player = nil
                 self.playing = nil
                 if child.terminationStatus != 0 {
-                    self.error = resume ? "Check the cartridge and saved state. The player couldn't resume this slot." :
+                    self.error = arguments != nil ? "Recording failed. Check the cartridge, recording and output path." :
+                        resume ? "Check the cartridge and saved state. The player couldn't resume this slot." :
                         "Couldn't start \(game.title). Check the cartridge format and save files."
                 } else {
                     self.recent = [game.id] + self.recent.filter { $0 != game.id }.prefix(29)
                     self.prefs.set(self.recent, forKey: "recent")
+                }
+                if child.terminationStatus == 0, let output {
+                    NSWorkspace.shared.activateFileViewerSelecting([output])
                 }
                 self.readSlots()
                 NSApp.activate(ignoringOtherApps: true)
@@ -235,7 +243,14 @@ struct Browser: View {
                                 .buttonStyle(.borderedProminent).keyboardShortcut(.return, modifiers: [])
                             Button("Resume", systemImage: "arrow.clockwise") { library.launch(game,resume: true) }
                                 .disabled(library.slots.first { $0.id == library.slot }?.date == nil)
-                            if let playing = library.playing { Text("Playing \(playing.title)").lineLimit(1) }
+                            Menu("Recordings", systemImage:"record.circle") {
+                                Button("Record Inputs…") { library.movie(game,.record) }
+                                Button("Play Recording…") { library.movie(game,.watch) }
+                                Divider()
+                                Button("Record Video…") { library.movie(game,.video) }
+                                Button("Export Recording to MP4…") { library.movie(game,.export) }
+                            }.fixedSize()
+                            if library.playing != nil { ProgressView().controlSize(.small) }
                         }.controlSize(.large).disabled(library.playing != nil)
                         Divider()
                         HStack {

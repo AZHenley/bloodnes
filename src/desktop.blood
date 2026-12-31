@@ -4,6 +4,7 @@ extern service Desktop {
     fn open(race: i32, pal: i32, mapper: u32) -> i32 = "bn_open"
     fn poll() -> u32 = "bn_poll"
     fn editor(ram: [u8], baseline: [u8], matches: [u16], locks: [u16]) -> u32 = "bn_editor"
+    fn packet(@ptr pix: [u8], tint: [u8], @ptr rgb: [u32], sound: [i16]) -> i32 = "bn_packet"
     fn measure(@ptr pix: [u8], tint: [u8], @ptr rgb: [u32], hash: u32) -> u32 = "bn_measure"
     fn show(@ptr pix: [u8], tint: [u8], @ptr rgb: [u32], sound: [i16], mode: i32, period: u32, pads: u32, frame_no: u64, history_size: u32) = "bn_show"
     fn accessory() -> u32 = "bn_accessory"
@@ -95,7 +96,7 @@ fn edit_memory(mut search: Cheats, mut ram: Vec<u8>) -> bool needs { Desktop } {
     true
 }
 
-fn play(move c: Console, path: str, limit: u64, race: bool) needs { Desktop, std.sys.Fs, std.sys.Stdio, std.sys.Process, std.sys.Env } fails { std.sys.IoError } {
+fn play(move c: Console, path: str, limit: u64, race: bool, record: str, inputs: [u8]) needs { Desktop, std.sys.Fs, std.sys.Stdio, std.sys.Process, std.sys.Env } fails { std.sys.IoError } {
     let sav="${path}.sav"
     let persist=c.bus.board.battery && limit==0
     if persist && (std.sys.Fs.exists(sav) ?? false) {
@@ -111,7 +112,11 @@ fn play(move c: Console, path: str, limit: u64, race: bool) needs { Desktop, std
             return fatal("Missing or incompatible save state")
         }
     }
-    let opened=Desktop.open(if race { 1i32 } else { 0i32 },if c.bus.board.pal { 1i32 } else { 0i32 },c.bus.board.id.to_u32())
+    let recording=record!=""
+    let watching=inputs.len()!=0
+    let captured:Vec<u8>=[]
+    let mode_id=if recording { 2i32 } else if watching { 3i32 } else if race { 1i32 } else { 0i32 }
+    let opened=Desktop.open(mode_id,if c.bus.board.pal { 1i32 } else { 0i32 },c.bus.board.id.to_u32())
     if opened==0 { return fatal("SDL initialization failed") }
     defer Desktop.close()
     if slot!=0 { Desktop.slot(slot,0) }
@@ -152,7 +157,15 @@ fn play(move c: Console, path: str, limit: u64, race: bool) needs { Desktop, std
             if rewind(mut past,mut c,1) { Desktop.flush() }
         } else if !loaded && (!paused || keys & 131072 != 0) {
             remember(mut past,c)
-            c.bus.pads=[desktop_pad((keys & 255).to_u8()),desktop_pad(((keys>>8)&255).to_u8())]
+            if watching {
+                c.bus.pads=[inputs[2*shown],inputs[2*shown+1]]
+            } else {
+                c.bus.pads=[desktop_pad((keys & 255).to_u8()),desktop_pad(((keys>>8)&255).to_u8())]
+            }
+            if recording {
+                captured.push(c.bus.pads[0])
+                captured.push(c.bus.pads[1])
+            }
             if !race { c.bus.accessory=Desktop.accessory() }
             frame(mut c)
             c.bus.accessory=0
@@ -171,6 +184,11 @@ fn play(move c: Console, path: str, limit: u64, race: bool) needs { Desktop, std
         }
         c.bus.synth.pcm.clear()
         shown+=1
+    }
+    if recording {
+        if shown==0 { return fatal("No inputs recorded") }
+        if std.sys.Fs.exists(record) ?? true { return fatal("Choose a new recording filename") }
+        std.sys.Fs.write_atomic(record,captured)?
     }
     if race { print_result(c)? }
     if persist { std.sys.Fs.write_atomic(sav,battery_bytes(c.bus.board))? }

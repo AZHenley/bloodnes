@@ -13,6 +13,7 @@ static SDL_AudioStream *speaker;
 static SDL_Gamepad *pad[2];
 static uint64_t deadline, sampled;
 static bool race, timing;
+static int session_mode;
 static bool muted, zapper, mat, paddle;
 enum { PLAY, FAST, PAUSED, REWIND };
 enum { PANEL=120, EDIT_WIDTH=224 };
@@ -48,7 +49,7 @@ static struct {
 } meter;
 
 static void update_title(void) {
-    const char *device=race ? " - Race" : zapper ? " - Zapper" : mat ? " - Power Pad" : paddle ? " - Paddle" : "";
+    const char *device=session_mode==2 ? " - Recording (Esc to finish)" : session_mode==3 ? " - Playback" : race ? " - Race" : zapper ? " - Zapper" : mat ? " - Power Pad" : paddle ? " - Paddle" : "";
     char title[120],tools[48]="";
     if (!race) {
         if (editing) SDL_strlcpy(tools,"   RAM search (paused)",sizeof tools);
@@ -102,6 +103,7 @@ void bn_close(void) {
 }
 
 int bn_open(int race_mode,int pal_mode,uint32_t board) {
+    session_mode=race_mode;
     race=race_mode!=0;
     read_settings();
     pal=pal_mode!=0;
@@ -245,6 +247,17 @@ static void raster(void *raw,int pitch,const uint8_t *pixels,const uint8_t *tint
             for (int x=0;x<256;x++) row[x]=rgb[*pixels++ & 63];
         }
     }
+}
+
+// Stream one little-endian packet per frame to tools/video.py. The sample
+// count varies with the APU clock, so retain it alongside each picture.
+int bn_packet(const uint8_t *pixels,const uint8_t *tint,size_t n,const uint32_t *rgb,
+              const int16_t *pcm,size_t samples) {
+    static uint32_t picture[240][256];
+    const uint32_t count=(uint32_t)samples;
+    raster(picture,256*sizeof(uint32_t),pixels,tint,n,rgb);
+    return fwrite(&count,sizeof count,1,stdout)==1 &&
+           fwrite(picture,sizeof picture,1,stdout)==1 && fwrite(pcm,2,samples,stdout)==samples;
 }
 
 uint32_t bn_measure(const uint8_t *pixels,const uint8_t *tint,size_t n,const uint32_t *rgb,uint32_t hash) {

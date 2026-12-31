@@ -1,5 +1,8 @@
 #!/bin/sh
 set -eu
+if [ "${1:-}" = library ] && [ "$#" -ge 2 ]; then
+  folder=$(cd "$2" && pwd)
+fi
 cd "$(dirname "$0")"
 export PATH="$PWD/.blood/toolchain:$PATH"
 export BLOOD_TOOLCHAIN=0.0.25
@@ -15,7 +18,10 @@ case "${1:-build}" in
     sh host/mac/build.sh
     if [ "$1" = library ]; then
       shift
-      open bin/Bloodnes.app --args "$@"
+      if [ "$#" -eq 0 ]; then open bin/Bloodnes.app
+      else
+        open -n --env "BLOODNES_LIBRARY=$folder" bin/Bloodnes.app
+      fi
     fi ;;
   pgo) shift; exec python3 tools/pgo.py "$@" ;;
   test) blood test --all-reaching ;;
