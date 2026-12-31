@@ -90,7 +90,7 @@ hardware before drawing conclusions about those games.
 
 | Test | Result |
 | --- | --- |
-| Native tests | 82 passed, zero lint findings |
+| Native tests | 83 passed, zero lint findings |
 | [NES6502 vectors](https://github.com/SingleStepTests/65x02/tree/main/nes6502) | 2,560,000 passed with EE, 4,422 disagreements with FF |
 | [nestest](https://github.com/christopherpow/nes-test-roms/tree/master/other) | 8,991 instruction boundaries matched |
 | Native agent | 256 pad masks, branching, restores, breakpoints, 27 mapper IDs |
@@ -220,6 +220,28 @@ edge count. A five-frame alignment window retained all eight flags.
 On rechecking those movies with Nestopia and Mesen2, the rule
 flagged three games. Review startup timing and inputs before treating
 these differences as emulator faults.
+
+### Reproducing a controller timing difference
+
+On the US Muppet Adventure cartridge the logo appears on frame 40
+in both Bloodnes and Nestopia. On neutral input the image goes blank
+at frame 125 in Bloodnes, while Nestopia still displays the logo at
+150. Run this probe against a local copy.
+
+```sh
+python3 tests/pad_dma.py "$MUPPET" --frame 122 --pc 0xebba
+```
+
+The fourth controller read starting at CPU cycle 3,602,718 took
+eight clocks during an audio sample fetch. The other seven took four.
+With all buttons released the last bit was one, yielding $80 (Right).
+An experimental build that suppressed the extra read retained the logo
+at frame 150. The released build preserves the documented
+[NTSC controller clock behavior](https://www.nesdev.org/wiki/Controller_Reading).
+A native test covers 4,096 combinations of port, input mask and
+collision position. The exact overlap frame on hardware is unknown.
+The edge maps at 825 and 1,500 also appeared in Nestopia 36 and 33
+frames later, respectively, in a separate 60-frame search.
 
 ## Current speed comparison
 

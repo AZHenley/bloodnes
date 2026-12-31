@@ -211,7 +211,7 @@ fn control(mut t: Timeline, bytes: [u8]) -> str {
         return std.json.encode(report(t.live,watch,hit))
     } else if op=="run" || op=="predict" {
         let budget:u64=3600
-        let invalid="expected [frames,pad1,pad2], [frames,pad1,0,mat] or [frames,pad1,0,x,y,trigger], 3600 total frames maximum"
+        let invalid="expected [frames,pad1,pad2], [frames,pad1,pad2,pad3,pad4], [frames,pad1,0,mat] or [frames,pad1,0,x,y,trigger], 3600 total frames maximum"
         if op=="run" {
             let list=q.get_view("moves") ?? return error_reply(invalid)
             let path=plan(list,mut budget) ?? return error_reply(invalid)

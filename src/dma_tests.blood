@@ -91,3 +91,30 @@ test "rate written on the DMC reload clock supplies the new period" {
     wr(mut c.bus,0x4010,0)
     assert c.bus.synth.countdown==53
 }
+
+test "NTSC DMC get during a pad read deletes one bit and exposes the trailing one" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    for port in 0u64..2 {
+        for index in 0u8..8 {
+            for mask in 0u16..256 {
+                c.bus.serial[port]=mask.to_u8()
+                let got:u16=0
+                for bit in 0u8..8 {
+                    if bit==index {
+                        c.bus.synth.buffered=false
+                        c.bus.synth.left=1
+                        c.bus.synth.location=0xc000
+                        c.bus.synth.countdown=428
+                        c.bus.synth.request_at=c.bus.cycles
+                    }
+                    let data=rd(mut c.bus,0x4016+port.to_u16())
+                    got |= (data.to_u16() & 1)<<bit
+                }
+                let lower=(1u16<<index)-1
+                assert got==((mask & lower) | ((mask>>1) & ~lower) | 128)
+                assert c.bus.synth.buffered && c.bus.serial[port]==255
+            }
+        }
+    }
+}
