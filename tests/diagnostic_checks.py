@@ -1,6 +1,7 @@
 """Check diagnostic scoring with malformed output and one fault per audio probe."""
 from pathlib import Path
 
+from coin_compare import score
 from diagnostics import READ_CRCS, fetch, read_crc
 from dmc_probes import NAMES, capture, verify
 
@@ -19,6 +20,15 @@ def corrupt(kind, events):
 
 
 def checks():
+    slots=bytearray([0x11]*153)
+    for i in [0,1,2,24,33,100]:
+        slots[i]=0
+    assert score(slots)=='147/147'
+    slots[-1]=0x12
+    assert score(slots)=='146/147 failed $0498'
+    slots[4]=0
+    assert score(slots)=='INCOMPLETE (145 passed, 1 failed, 1 unresolved)'
+    assert score(b'').startswith('UNAVAILABLE')
     for expected in READ_CRCS.values():
         for crc in expected:
             row=crc.center(32)

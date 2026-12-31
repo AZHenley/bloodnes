@@ -67,7 +67,8 @@ static int16_t input(unsigned port,unsigned device,unsigned index,unsigned id) {
 }
 
 int main(int argc,char **argv) {
-    if (argc!=3 || retro_api_version()!=RETRO_API_VERSION) return 1;
+    int coin=argc==4 && !strcmp(argv[3],"--accuracycoin");
+    if ((!coin && argc!=3) || retro_api_version()!=RETRO_API_VERSION) return 1;
     FILE *rom=fopen(argv[1],"rb"), *movie=fopen(argv[2],"rb");
     if (!rom || !movie || fseek(rom,0,SEEK_END)) return 2;
     long size=ftell(rom);
@@ -91,7 +92,14 @@ int main(int argc,char **argv) {
     while (fread(pads,1,2,movie)==2) retro_run();
     fclose(movie);
     fprintf(stderr,"core %s %s\n",info.library_name,info.library_version);
-    printf("{\"frames\":%u,\"samples\":%zu,\"polls\":%u,\"width\":%u,\"height\":%u,\"video\":%u}\n",
+    if (coin) {
+        const uint8_t *ram=retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
+        size_t size=retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM);
+        printf("{\"frames\":%u,\"results\":\"",frames);
+        if (ram && size>=0x499)
+            for (unsigned i=0x400;i<0x499;i++) printf("%02x",ram[i]);
+        puts("\"}");
+    } else printf("{\"frames\":%u,\"samples\":%zu,\"polls\":%u,\"width\":%u,\"height\":%u,\"video\":%u}\n",
            frames,samples,polls,width,height,image);
     retro_unload_game();
     retro_deinit();

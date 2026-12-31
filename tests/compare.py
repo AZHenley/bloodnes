@@ -29,18 +29,22 @@ def run(command, cwd, env, frames):
     return frames/seconds, report, label
 
 
-def benchmark(args, folder):
-    env = dict(os.environ,BLOODNES_BENCH_PCM='1' if args.check_pcm else '0')
-    programs = [([args.exe.resolve(), 'bench'], env)]
-    if args.reference:
-        programs.append(([args.reference.resolve(strict=True), 'bench'], env))
+def core_hosts(args, folder):
     for index, core in enumerate(args.core):
         core = core.resolve(strict=True)
         exe = folder / f'host{index}'
         subprocess.run(['cc','-O3','-I',args.include,ROOT/'tests/core_host.c',core,'-o',exe], check=True)
         print(core.name, sha256(core.read_bytes()).hexdigest())
-        programs.append(([exe],dict(os.environ, DYLD_LIBRARY_PATH=str(core.parent),
-                                    LD_LIBRARY_PATH=str(core.parent))))
+        yield [exe],dict(os.environ,DYLD_LIBRARY_PATH=str(core.parent),
+                         LD_LIBRARY_PATH=str(core.parent))
+
+
+def benchmark(args, folder):
+    env = dict(os.environ,BLOODNES_BENCH_PCM='1' if args.check_pcm else '0')
+    programs = [([args.exe.resolve(), 'bench'], env)]
+    if args.reference:
+        programs.append(([args.reference.resolve(strict=True), 'bench'], env))
+    programs.extend(core_hosts(args,folder))
     rom = folder / 'cart.nes'
     pad = folder / 'inputs.bin'
     for game, (path, script) in enumerate(zip((args.zelda,args.mega),SCRIPTS)):
