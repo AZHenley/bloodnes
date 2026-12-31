@@ -83,3 +83,16 @@ test "PAL defers DMC until fetch, refreshes OAM and swaps red and green" {
     tint_span(mut c.bus.video,1)
     assert c.bus.video.tint[0]==2
 }
+
+test "PAL OAM refresh leaves sprite zero intact at rendering start" {
+    let b=pal_fixture() ?? return assert false
+    let c=power(move b)
+    c.bus.video.line=265
+    c.bus.video.dot=0
+    c.bus.video.mask=24
+    c.bus.video.oam[0]=31
+    c.bus.video.oam[1]=44
+    while c.bus.video.line!=0 { dot(mut c.bus.video,mut c.bus.board) }
+    assert c.bus.video.oam[0]==31 && c.bus.video.oam[1]==44
+    assert c.bus.video.pointer==0
+}

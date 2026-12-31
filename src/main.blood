@@ -34,7 +34,7 @@ pub fn main() fails { std.sys.IoError } {
         else if mode!="auto" { return fatal("BLOODNES_REGION must be auto, ntsc or pal") }
         if args[0]=="info" {
             let timing=if board.pal { "pal" } else { "ntsc" }
-            std.sys.Stdio.write_out("{\"region\":\"${timing}\",\"mapper\":${board.id},\"battery\":${board.battery},\"prg\":${board.prg.len()},\"chr\":${board.chr.len()}}\n")?
+            std.sys.Stdio.write_out("{\"region\":\"${timing}\",\"mirror\":${board.mirror},\"mapper\":${board.id},\"battery\":${board.battery},\"prg\":${board.prg.len()},\"chr\":${board.chr.len()}}\n")?
             return
         }
         let machine=power(move board)

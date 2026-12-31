@@ -244,7 +244,9 @@ fn rendering_edge(mut p: Video, enabled: bool) {
 fn start_oam(mut p: Video) {
     let source=(p.pointer & 248).to_u64()
     let target=p.oam_row.to_u64()*8
-    if source!=target {
+    // RP2C07 refresh may leave OAMADDR above seven. PAL hardware
+    // does not exhibit the 2C02 row copy at rendering start.
+    if p.last_line==261 && source!=target {
         for i in 0u64..8 { p.oam[target+i]=p.oam[source+i] }
     }
     p.oam_row=0

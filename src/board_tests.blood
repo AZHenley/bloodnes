@@ -570,3 +570,14 @@ test "NES-EVENT locks until timer pulse, switches both chips and raises IRQ" {
     reset_button(mut c)
     assert peek(c.bus,0xc000)==2
 }
+
+test "legacy board lookup scopes fixed wiring and PAL to exact chip sets" {
+    assert legacy_pins(0x248566a7,2,8,0)==2
+    assert legacy_pins(0x419461d0,2,8,0)==2
+    assert legacy_pins(0x248566a7,2,4,0)==0
+    assert legacy_pins(0x248566a7,1,8,0)==0
+    assert legacy_pins(0x248566a7,2,8,1)==0
+    assert legacy_pins(0x9c304dec,4,8,16)==4
+    assert legacy_pins(0,0,1,1)==0
+    assert legacy_pins(0xffffffff,0,1,1)==0
+}
