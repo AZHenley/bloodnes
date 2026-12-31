@@ -83,7 +83,7 @@ hardware before drawing conclusions about those games.
 
 | Test | Result |
 | --- | --- |
-| Native tests | 73 passed, zero lint findings |
+| Native tests | 74 passed, zero lint findings |
 | [NES6502 vectors](https://github.com/SingleStepTests/65x02/tree/main/nes6502) | 2,560,000 passed with the default CPU model |
 | [nestest](https://github.com/christopherpow/nes-test-roms/tree/master/other) | 8,991 instruction boundaries matched |
 | Native agent | 256 pad masks, branching, restores, breakpoints, 23 mapper IDs |
@@ -206,6 +206,34 @@ between frames 1,142 and 1,190. Mega Man video matched on all 1,500 frames.
 CPU cycles, PC, RAM checksums and halt state matched for every frame of
 both scripts. Confirm the Zelda split against hardware.
 
+### MMC3 sprite fetch timing
+
+Build `bd0895d` handles the address transitions used for MMC3 interrupts
+separately from fetching the sprite bytes. At most one address phase
+occurs per three-dot CPU cycle. Its position relative to the interrupt
+poll matters, even on empty sprite slots. The new tests compare 1,920
+three-dot groups against single-dot execution on mappers 4, 64, 118 and
+119. These include both sprite sizes, dummy fetches, shifted OAM reads
+and the A12 low-time threshold.
+
+On the same Mac, `tests/compare.py` ran alternating 1,500-frame scripts
+with video and PCM enabled against the previous release. The first two
+cartridges use MMC3. The last two check performance on other boards.
+These are throughput tests with scripted inputs, with no game completion
+requirement. Audio checksums on the MMC3 pair matched in a separate
+two-trial `--check-pcm` run.
+
+| Script | Trials | 6f1db8a median fps | bd0895d median fps | Change |
+| --- | ---: | ---: | ---: | ---: |
+| Super Mario Bros. 3 | 6 | 2,780.8 | 3,027.9 | +8.9% |
+| Mega Man III | 6 | 2,720.3 | 2,995.6 | +10.1% |
+| Zelda | 4 | 3,427.0 | 3,330.2 | -2.8% |
+| Mega Man | 4 | 3,269.3 | 3,212.4 | -1.7% |
+
+All 706 smoke reports, serialized state comparisons and 376 additional
+diagnostic reports matched. AccuracyCoin held at 147/147 in both modes.
+The extended suite retained its five default CPU-model failures.
+
 ### CPU bus, video and audio performance checks
 
 Build `6fbe528` advances the audio dividers in groups between sequencer,
@@ -315,8 +343,8 @@ establish an overall speed or accuracy ranking.
    split mode, RAM size selection and expansion audio. Check
    [RAMBO-1](https://www.nesdev.org/wiki/RAMBO-1) IRQ latency against
    hardware. The current timer is an approximation.
-4. Profile the new release again on both MMC3 and simpler boards.
-   The non-MMC3 sprite fetch shortcut leaves the timing-sensitive A12
-   path unchanged. Keep the per-dot and per-clock comparisons, check PCM
-   with `--check-pcm` and run the cartridge suite with `--exact` for
-   speed changes. Verify sound and video on a real desktop.
+4. Compare sprites and IRQ timing against hardware during mid-scanline
+   rendering changes, including 8x16 sprites on MMC3 games. Profile
+   the smaller regressions on the two non-MMC3 scripts. Keep the
+   per-dot and per-clock comparisons, check PCM with `--check-pcm` and
+   run the cartridge suite with `--exact` for speed changes.
