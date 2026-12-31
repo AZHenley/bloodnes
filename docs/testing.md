@@ -125,6 +125,9 @@ to return to the ordinary release.
 
 ## README comparison
 
+The separate [JSNES comparison](jsnes.md) measures fresh and warmed-up Node
+runs, hardware diagnostics and licensed NTSC cartridge checks.
+
 The [head-to-head table](../README.md#speed-and-compatibility) uses the standard
 Bloodnes release at `995ae4a` (Blood 0.0.25) and three Libretro cores on an
 Apple M5 Max. The [individual trials](head-to-head.csv) include the core

@@ -57,7 +57,7 @@ def review(sample):
             all((score['error'] or 0)>0.15 for score in sample['cores']))
 
 
-def reference(host,env,rom,pads,frames,root):
+def reference(host,env,rom,pads,frames,root,crop=0):
     with TemporaryDirectory(dir=root) as work:
         p=subprocess.run([*host,'--capture',rom,pads],cwd=work,env=env,
                          capture_output=True,text=True,timeout=45,check=True)
@@ -71,6 +71,8 @@ def reference(host,env,rom,pads,frames,root):
                 if width not in (2,4):
                     raise ValueError('bad capture')
                 pixels=np.fromfile(file,dtype=f'u{width}',count=256*240).reshape(240,256)
+                if crop:
+                    pixels=pixels[crop:-crop, crop:-crop]
                 result[frame]=edges(pixels)
             if file.read(1):
                 raise ValueError('extra capture')
