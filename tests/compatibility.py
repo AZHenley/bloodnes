@@ -231,13 +231,52 @@ def evidence(paths,build):
             row=json.loads(line)
             if row.get('build')!=build or len(set(row.get('cores',[])))!=2:
                 raise ValueError('reference data requires the same build and two independent cores')
+            if row.get('status')=='COMPARED':
+                samples=row.get('samples',[])
+                if not samples or any(len(s.get('cores',[]))!=2 or 'between' not in s for s in samples):
+                    raise ValueError('incomplete two-core comparison')
             key=row['sha256'],row.get('region')
             if key[1] not in ('ntsc','pal'):
                 raise ValueError('reference timing missing')
+            if row.get('chip_payload'):
+                key=(*key,row['chip_payload'])
+            if row.get('alternate_mapper') is not None:
+                key=(*key,row['alternate_mapper'])
             if key in refs:
-                raise ValueError('duplicate reference result')
+                # The generic two-pad runner marks mat inputs as unscored.
+                # Pair that marker only with the very same Power Pad movie.
+                old=refs[key]
+                if not row.get('movie') or row['movie']!=old.get('movie'):
+                    raise ValueError('duplicate reference result')
+                if row['status']=='ACCESSORY' and old.get('power_pad'):
+                    continue
+                if old['status']!='ACCESSORY' or not row.get('power_pad'):
+                    raise ValueError('duplicate reference result')
             refs[key]=row
     return refs
+
+
+def chip_image(data,digest,mapper,labels):
+    # Only an exact, catalog-verified pair of complete chips qualifies.
+    payload=recovered_payload(data)
+    if not payload or sha1(payload).hexdigest().upper()!=digest:
+        raise ValueError('unverified CHR chip')
+    header=bytearray(16)
+    header[:5]=data[:5]
+    header[5]=(len(payload)-header[4]*16384)//8192
+    header[6]=((mapper & 15)<<4) | labels[0].get('mirror',data[6]&1)
+    header[7]=mapper & 240
+    return header+payload
+
+
+def alternate_image(data,digest,mapper):
+    # The same Gauntlet payload shipped on TR1ROM and DRROM, both
+    # four-screen boards. Modify only the in-memory container.
+    prg,tiles=parts(data)
+    if mapper not in (4,206) or digest!='3BD76AF54A9A2760E5AF975BEEA877057F08E871' or sha1(prg+tiles).hexdigest().upper()!=digest:
+        raise ValueError('unsupported alternate board')
+    header=bytes([len(prg)//16384,len(tiles)//8192,(mapper&15)<<4|8,mapper&240])
+    return b'NES\x1a'+header+bytes(8)+prg+tiles
 
 
 def probe(key,labels,entries,refs,alternate):
@@ -262,37 +301,38 @@ def probe(key,labels,entries,refs,alternate):
                 if not alternate:
                     row.update(status='board_mismatch')
                     return row
-                # The same Gauntlet payload was sold on TR1ROM and DRROM.
-                # Construct a temporary plain iNES header for the other board.
-                prg,tiles=parts(read_cart(path))
-                header=bytes([len(prg)//16384,len(tiles)//8192,(mapper&15)<<4|8,mapper&240])
+                data=alternate_image(read_cart(path),digest,mapper)
                 path=Path(td)/'alternate.nes'
-                path.write_bytes(b'NES\x1a'+header+bytes(8)+prg+tiles)
+                path.write_bytes(data)
                 row['alternate_header']=True
-            elif (archive,timing) in refs:
-                ref=refs[archive,timing]
+            ref_key=(archive,timing,mapper) if row.get('alternate_header') else (archive,timing)
+            if ref_key in refs:
+                ref=refs[ref_key]
                 row['comparison']=ref['status']
+                row['reference_profile']={k:ref.get(k) for k in ('movie','cores','window')}
                 if ref['status']=='COMPARED':
                     if ref['mapper']!=mapper:
                         raise ValueError('reference board changed')
+                    row['sample_count']=len(ref['samples'])
                     row['review_frames']=[s['frame'] for s in ref['samples']
                         if s['between']['error']==0 and all((c['error'] or 0)>.15 for c in s['cores'])]
+                    row['earlier_matches']=[s['frame'] for s in ref['samples']
+                        if s.get('one_frame_earlier') and all(c['error']==0 for c in s['one_frame_earlier'])]
+                    if (archive,timing,digest) in refs:
+                        chip=refs[archive,timing,digest]
+                        if (kind!='overdump' or chip['status']!='COMPARED' or chip['mapper']!=mapper
+                                or any(chip.get(k)!=v for k,v in row['reference_profile'].items())
+                                or not chip.get('movie')):
+                            raise ValueError('unmatched reference chip experiment')
+                        row['chip_matches']=[s['frame'] for s in chip['samples']
+                            if all(c['error']==0 for c in s['cores'])]
             result=exercise(path,timing,mapper)
             if kind=='overdump':
                 # Check the untouched file against an independent, temporary
                 # cartridge containing exactly the catalog chips. Require
                 # the same wiring, mapped sizes and replay signatures.
-                data=read_cart(path)
-                payload=recovered_payload(data)
-                if not payload or sha1(payload).hexdigest().upper()!=digest:
-                    raise ValueError('unverified CHR chip')
-                header=bytearray(16)
-                header[:5]=data[:5]
-                header[5]=(len(payload)-header[4]*16384)//8192
-                header[6]=((mapper & 15)<<4) | labels[0].get('mirror',data[6]&1)
-                header[7]=mapper & 240
                 canonical=Path(td)/'chips.nes'
-                canonical.write_bytes(header+payload)
+                canonical.write_bytes(chip_image(read_cart(path),digest,mapper,labels))
                 chip_info=json.loads(subprocess.check_output([EXE,'info',canonical],timeout=10,
                                      env=dict(os.environ,BLOODNES_REGION='auto')))
                 if info!=chip_info or result!=exercise(canonical,timing,mapper):
@@ -318,6 +358,9 @@ def summarize(rows):
                 mapper_ids=sorted({r['mapper'] for r in rows}),
                 replayed_mapper_ids=sorted({r['mapper'] for r in replayed}),
                 comparisons=Counter(r['comparison'] for r in rows if 'comparison' in r),
+                comparison_samples=sum(r.get('sample_count',0) for r in rows),
+                earlier_matches=sum(len(r.get('earlier_matches',[])) for r in rows),
+                chip_matches=sum(len(r.get('chip_matches',[])) for r in rows),
                 review_cases=sum(bool(r.get('review_frames')) for r in rows),
                 all_samples_solid=sum(r['solid_samples'] for r in replayed),
                 extended_probes=sum(r['response']['frame']>540 for r in replayed),
@@ -333,6 +376,8 @@ def changed(previous,row):
     if previous.get('comparison')!='COMPARED':
         return False
     return (row.get('comparison')!='COMPARED' or
+            ('reference_profile' in previous and previous['reference_profile']!=row.get('reference_profile')) or
+            row.get('sample_count',0)<previous.get('sample_count',0) or
             bool(set(row['review_frames'])-set(previous['review_frames'])))
 
 
@@ -341,13 +386,14 @@ def checklist(path,rows):
     with path.open('x',newline='',encoding='utf-8') as file:
         writer=csv.writer(file)
         writer.writerow(['status','timing','mapper','boards','titles','markets','sha1',
-                         'match','response','comparison','review_frames'])
+                         'match','response','comparison','samples','review_frames','earlier_matches','chip_matches'])
         for r in rows:
             def labels(key):
                 return ' | '.join(sorted({x[key] for x in r['labels'] if x.get(key)}))
             writer.writerow([r['status'],r['region'],r['mapper'],labels('board'),labels('name'),
                              labels('region'),r['payload'],r.get('match'),r.get('response',{}).get('effect'),
-                             r.get('comparison'),' '.join(map(str,r.get('review_frames',[])))])
+                             r.get('comparison'),r.get('sample_count'),
+                             *(' '.join(map(str,r.get(k,[]))) for k in ('review_frames','earlier_matches','chip_matches'))])
 
 
 def main():
@@ -359,6 +405,8 @@ def main():
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--csv',type=Path,help='also write a sortable case checklist')
     parser.add_argument('--jobs',type=int,default=6)
+    parser.add_argument('--require-comparisons',action='store_true',
+                        help='require two-core evidence for every locally replayed case')
     parser.add_argument('--require-all',action='store_true',help='require replay coverage of every catalog case')
     parser.add_argument('--compare',type=Path,help='fail on lost replays, changed signatures or new review flags')
     args=parser.parse_args()
@@ -411,6 +459,11 @@ def main():
     if args.csv:
         args.csv.parent.mkdir(parents=True,exist_ok=True)
         checklist(args.csv,rows)
+    if args.require_comparisons:
+        missing=sum(r['status']=='replayed' and r.get('comparison')!='COMPARED' for r in rows)
+        if missing:
+            print('INCOMPLETE',missing,'replayed cases have no two-core comparison')
+            failed=True
     if args.require_all and summary['statuses']['missing']:
         print('INCOMPLETE',summary['statuses']['missing'],'catalog cases have no matching local payload')
         failed=True

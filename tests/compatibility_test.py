@@ -91,6 +91,23 @@ class CatalogTests(unittest.TestCase):
         self.assertTrue(changed(reviewed,dict(reviewed,review_frames=[150,250])))
         self.assertFalse(changed(reviewed,dict(reviewed,review_frames=[])))
 
+    def test_separate_board_and_accessory_evidence(self):
+        with tempfile.TemporaryDirectory() as td:
+            path=Path(td)/'scores'
+            row=dict(sha256='cart',region='ntsc',movie='same',build='build',cores=['a','b'])
+            unscored=dict(row,status='ACCESSORY')
+            measured=dict(row,power_pad=True,status='COMPARED',samples=[dict(cores=[{},{}],between={})])
+            other=dict(measured,alternate_mapper=206)
+            for sequence in ([unscored,measured,other],[other,measured,unscored]):
+                path.write_text(''.join(json.dumps(r)+'\n' for r in sequence))
+                scores=evidence([path],'build')
+                self.assertEqual(scores['cart','ntsc'],measured)
+                self.assertEqual(scores['cart','ntsc',206],other)
+            for rows in ([dict(measured,samples=[])],[measured,dict(unscored,movie='new')]):
+                path.write_text(''.join(json.dumps(r)+'\n' for r in rows))
+                with self.assertRaises(ValueError):
+                    evidence([path],'build')
+
     def test_evidence_scope(self):
         with tempfile.TemporaryDirectory() as td:
             path=Path(td)/'scores'

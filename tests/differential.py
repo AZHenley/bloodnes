@@ -77,9 +77,9 @@ def reference(host,env,rom,pads,frames,root):
         return result
 
 
-def exercise(path,record,hosts,exe,window,check_phase=False):
+def exercise(path,record,hosts,exe,window,check_phase=False,chip=None,mat=False):
     steps=record['steps']
-    if any(len(m)!=3 for s in steps for m in s['moves']):
+    if any(len(m)!=(4 if mat else 3) for s in steps for m in s['moves']):
         return dict(status='ACCESSORY')
     targets=sorted({0,len(steps)//2,len(steps)-1})
     inputs=bytearray()
@@ -90,10 +90,14 @@ def exercise(path,record,hosts,exe,window,check_phase=False):
         try:
             for index,step in enumerate(steps):
                 moves=step['moves']
-                for n,a,b in moves:
+                for n,a,b,*extra in moves:
                     if not 1<=n<=3600:
                         raise ValueError('invalid movie')
-                    inputs+=bytes([a,b,0])*n
+                    if mat:
+                        if b or not 0<=extra[0]<4096:
+                            raise ValueError('invalid mat input')
+                        b=extra[0] & 255
+                    inputs+=bytes([a,b,(extra[0]>>8)<<1 if mat else 0])*n
                 state=nes.request('run',moves=moves)
                 if state['jammed']:
                     return dict(status='HALT',frame=state['frame'])
@@ -108,11 +112,14 @@ def exercise(path,record,hosts,exe,window,check_phase=False):
     inputs+=bytes(3*window)
     frames=sorted({i for f in images for i in range(max(1,f-window),f+window+1)})
     for f in frames:
-        inputs[f*3-1]=1
+        inputs[f*3-1]|=1
     with TemporaryDirectory() as td:
         folder=Path(td).resolve()
         rom=folder/'cart.nes'
-        if zipfile.is_zipfile(path):
+        if chip:
+            from compatibility import chip_image, read_cart
+            rom.write_bytes(chip_image(read_cart(path),chip['payload'],chip['mapper'],chip['labels']))
+        elif zipfile.is_zipfile(path):
             with zipfile.ZipFile(path) as z:
                 entry=z.infolist()[0]
                 if entry.file_size>8388608:
@@ -123,26 +130,29 @@ def exercise(path,record,hosts,exe,window,check_phase=False):
         pads=folder/'movie.bin'
         pads.write_bytes(inputs)
         refs=[reference(cmd,env,rom,pads,frames,folder) for cmd,env in hosts]
-        earlier=[]
-        if check_phase and len(hosts)==2:
-            # Bloodnes switches inputs at vblank. A frontend boundary
-            # can land on the other side of a game's controller poll.
-            # Shift only the two controller columns, never capture flags.
+        samples=[]
+        for f,image in images.items():
+            scores=[best(image,{i-f:r[i] for i in frames if abs(i-f)<=window}) for r in refs]
+            sample=dict(frame=f,cores=scores)
+            if len(refs)==2:
+                sample['between']=best(refs[0][f],{i-f:refs[1][i] for i in frames if abs(i-f)<=window})
+            samples.append(sample)
+        if check_phase and len(hosts)==2 and any(map(review,samples)):
+            # Shift only the controller columns and keep the original
+            # scores intact. Only disputed frames need the second run.
             shifted=bytearray(inputs)
             for i in (0,1):
                 shifted[i::3]=inputs[i+3::3]+bytes(1)
+            if mat:
+                for i in range(2,len(shifted),3):
+                    shifted[i]=(inputs[i]&1) | (inputs[i+3]&30 if i+3<len(inputs) else 0)
             pads.write_bytes(shifted)
             earlier=[reference(cmd,env,rom,pads,frames,folder) for cmd,env in hosts]
-    samples=[]
-    for f,image in images.items():
-        scores=[best(image,{i-f:r[i] for i in frames if abs(i-f)<=window}) for r in refs]
-        sample=dict(frame=f,cores=scores)
-        if len(refs)==2:
-            sample['between']=best(refs[0][f],{i-f:refs[1][i] for i in frames if abs(i-f)<=window})
-        if earlier and review(sample):
-            sample['one_frame_earlier']=[best(image,{i-f:r[i] for i in frames if abs(i-f)<=window})
-                                         for r in earlier]
-        samples.append(sample)
+            for sample in samples:
+                if review(sample):
+                    f=sample['frame']
+                    sample['one_frame_earlier']=[best(images[f],{i-f:r[i] for i in frames if abs(i-f)<=window})
+                                                 for r in earlier]
     return dict(status='COMPARED',mapper=state['mapper'],samples=samples)
 
 
@@ -155,6 +165,11 @@ def main():
     parser.add_argument('--exe',type=Path,default=EXE)
     parser.add_argument('--jobs',type=int,default=6)
     parser.add_argument('--window',type=int,choices=range(6),default=2)
+    special=parser.add_mutually_exclusive_group()
+    special.add_argument('--power-pad',action='store_true',help='only Power Pad movies on cores with tested mat mappings')
+    special.add_argument('--alternate-boards',action='store_true',help='compare the additional board in a verified catalog case')
+    special.add_argument('--verify-overdumps',action='store_true',
+                        help='supplemental comparison of raw Bloodnes input with exact catalog chips on the reference cores')
     parser.add_argument('--cases',type=Path,help='restrict movies to replayed cartridges in a compatibility JSON report')
     parser.add_argument('--check-input-phase',action='store_true',help='also try inputs one frame earlier on two reference cores')
     parser.add_argument('--pal',action='store_true',help='request PAL timing on all cores and verify their reported region')
@@ -169,9 +184,27 @@ def main():
     build=sha256(args.exe.read_bytes()).hexdigest()
     cores=[sha256(core.read_bytes()).hexdigest() for core in args.core]
     records=[json.loads(line) for line in args.movies.read_text().splitlines()]
+    chips={}
+    if args.power_pad:
+        records=[r for r in records if all(len(m)==4 for s in r['steps'] for m in s['moves'])]
+    alternates={}
+    if (args.verify_overdumps or args.alternate_boards) and not args.cases:
+        parser.error('a same-build --cases report is required')
     if args.cases:
-        include={r['archive'] for r in json.loads(args.cases.read_text())['cases']
+        report=json.loads(args.cases.read_text())
+        if args.verify_overdumps or args.alternate_boards:
+            if report['build']!=build:
+                parser.error('different executable in --cases report')
+            if args.alternate_boards:
+                alternates={r['archive']:r for r in report['cases'] if r.get('alternate_header')
+                            and r['region']==timing and r['status']=='replayed'}
+            else:
+                chips={r['archive']:r for r in report['cases'] if r['status']=='replayed' and
+                   r['region']==timing and r['match']=='overdump' and not r.get('alternate_header')}
+        include={r['archive'] for r in report['cases']
                  if r['region']==timing and r['status']=='replayed' and not r.get('alternate_header')}
+        if args.verify_overdumps or args.alternate_boards:
+            include=set(chips) | set(alternates)
         records=[r for r in records if r['sha256'] in include]
     files={sha256(f.read_bytes()).hexdigest():f for f in args.folder.rglob('*')
            if f.is_file() and f.suffix.lower() in ('.nes','.zip')}
@@ -182,13 +215,31 @@ def main():
         if args.pal:
             for command,_ in hosts:
                 command.append('--pal')
+        if args.power_pad:
+            for command,_ in hosts:
+                command.insert(1,'--power-pad')
         def check(record):
             key=record['sha256']
             try:
-                row=exercise(files[key],record,hosts,args.exe,args.window,args.check_input_phase)
+                path=files[key]
+                if key in alternates:
+                    from compatibility import read_cart, alternate_image
+                    alt=alternates[key]
+                    image=alternate_image(read_cart(path),alt['payload'],alt['mapper'])
+                    path=Path(td)/f"{key}.nes"
+                    path.write_bytes(image)
+                row=exercise(path,record,hosts,args.exe,args.window,args.check_input_phase,chips.get(key),args.power_pad)
+                if key in chips:
+                    row['chip_payload']=chips[key]['payload']
             except (OSError,ValueError,RuntimeError,subprocess.SubprocessError,zipfile.BadZipFile) as exc:
                 row=dict(status='ERROR',reason=type(exc).__name__,code=getattr(exc,'returncode',None))
-            return dict(sha256=key,region=timing,build=build,cores=cores,window=args.window,**row)
+            if key in alternates:
+                row['alternate_mapper']=alternates[key]['mapper']
+            if args.power_pad:
+                row['power_pad']=True
+            actions=[s['moves'] for s in record['steps']]
+            movie=sha256(json.dumps(actions,separators=(',',':')).encode()).hexdigest()
+            return dict(sha256=key,region=timing,build=build,cores=cores,window=args.window,movie=movie,**row)
         counts=Counter()
         with args.output.open('x') as out,ThreadPoolExecutor(args.jobs) as pool:
             for row in pool.map(check,records):
