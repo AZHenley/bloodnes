@@ -14,6 +14,52 @@ static SDL_Gamepad *pad[2];
 static uint64_t deadline, sampled;
 static bool race, timing;
 static bool muted, zapper, mat, paddle;
+enum { PLAY, FAST, PAUSED, REWIND };
+enum { PANEL=120 };
+static bool info, pal;
+static uint32_t mapper;
+
+static struct {
+    uint64_t start, last_frame, last_tick;
+    unsigned count;
+    int mode;
+    double fps;
+    uint8_t graph[52];
+} meter;
+
+static void update_title(void) {
+    const char *device=race ? " - Race" : zapper ? " - Zapper" : mat ? " - Power Pad" : paddle ? " - Paddle" : "";
+    char title[80];
+    SDL_snprintf(title,sizeof title,"Bloodnes%s%s",device,info ? "" : "   [I] Info");
+    SDL_SetWindowTitle(window,title);
+}
+
+static int view_width(void) { return 256+(info ? PANEL : 0); }
+static int view_height(void) { return race ? 268 : 240; }
+
+static void toggle_info(void) {
+    int old=view_width();
+    info=!info;
+    memset(&meter,0,sizeof meter);
+    // Keep the raster at its current scale in a normal window. Fullscreen
+    // and maximized windows use the available space and letterbox instead.
+    if (!(SDL_GetWindowFlags(window)&(SDL_WINDOW_FULLSCREEN|SDL_WINDOW_MAXIMIZED))) {
+        int w,h;
+        SDL_GetWindowSize(window,&w,&h);
+        int width=(w*view_width()+old/2)/old;
+        SDL_Rect bounds;
+        if (info && SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(window),&bounds)) {
+            int x,y;
+            SDL_GetWindowPosition(window,&x,&y);
+            width=SDL_min(width,bounds.w);
+            if (x+width>bounds.x+bounds.w)
+                SDL_SetWindowPosition(window,bounds.x+bounds.w-width,y);
+        }
+        SDL_SetWindowSize(window,width,h);
+    }
+    SDL_SetRenderLogicalPresentation(renderer,view_width(),view_height(),SDL_LOGICAL_PRESENTATION_LETTERBOX);
+    update_title();
+}
 
 void bn_close(void) {
     for (int i=0;i<2;i++) if (pad[i]) SDL_CloseGamepad(pad[i]);
@@ -24,19 +70,23 @@ void bn_close(void) {
     SDL_Quit();
 }
 
-int bn_open(int race_mode) {
+int bn_open(int race_mode,int pal_mode,uint32_t board) {
     race=race_mode!=0;
+    pal=pal_mode!=0;
+    mapper=board;
     const char *setting=getenv("BLOODNES_TIMING");
     timing=setting && !strcmp(setting,"1");
-    int height=race ? 268 : 240;
+    setting=getenv("BLOODNES_INFO");
+    info=setting && !strcmp(setting,"1");
     SDL_SetAppMetadata("Bloodnes","0.1.0","io.github.azhenley.bloodnes");
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD) ||
-        !SDL_CreateWindowAndRenderer(race ? "Bloodnes - Race" : "Bloodnes",768,height*3,SDL_WINDOW_RESIZABLE,&window,&renderer))
+        !SDL_CreateWindowAndRenderer("Bloodnes",view_width()*3,view_height()*3,SDL_WINDOW_RESIZABLE,&window,&renderer))
         goto error;
+    update_title();
     texture=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_XRGB8888,SDL_TEXTUREACCESS_STREAMING,256,240);
     if (!texture) goto error;
     SDL_SetTextureScaleMode(texture,SDL_SCALEMODE_NEAREST);
-    SDL_SetRenderLogicalPresentation(renderer,256,height,SDL_LOGICAL_PRESENTATION_LETTERBOX);
+    SDL_SetRenderLogicalPresentation(renderer,view_width(),view_height(),SDL_LOGICAL_PRESENTATION_LETTERBOX);
     SDL_AudioSpec spec={.format=SDL_AUDIO_S16,.channels=1,.freq=48000};
     if (SDL_InitSubSystem(SDL_INIT_AUDIO))
         speaker=SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,&spec,NULL,NULL);
@@ -68,6 +118,7 @@ uint32_t bn_poll(void) {
             }
         }
         if (ev.type!=SDL_EVENT_KEY_DOWN || ev.key.repeat) continue;
+        if (ev.key.scancode==SDL_SCANCODE_I) { toggle_info(); continue; }
         if (race && ev.key.scancode!=SDL_SCANCODE_ESCAPE && ev.key.scancode!=SDL_SCANCODE_M &&
             ev.key.scancode!=SDL_SCANCODE_F11) continue;
         switch (ev.key.scancode) {
@@ -78,17 +129,17 @@ uint32_t bn_poll(void) {
         case SDL_SCANCODE_F6:
             paddle=mat=false;
             zapper=!zapper;
-            SDL_SetWindowTitle(window,zapper ? "Bloodnes - Zapper" : "Bloodnes");
+            update_title();
             break;
         case SDL_SCANCODE_F7:
             paddle=zapper=false;
             mat=!mat;
-            SDL_SetWindowTitle(window,mat ? "Bloodnes - Power Pad" : "Bloodnes");
+            update_title();
             break;
         case SDL_SCANCODE_F9:
             mat=zapper=false;
             paddle=!paddle;
-            SDL_SetWindowTitle(window,paddle ? "Bloodnes - Paddle" : "Bloodnes");
+            update_title();
             break;
         case SDL_SCANCODE_F8: keys |= 1u<<19; break;
         case SDL_SCANCODE_M: muted=!muted; break;
@@ -192,7 +243,112 @@ static void draw_pads(uint32_t pads) {
     SDL_SetRenderDrawColor(renderer,0,0,0,255);
 }
 
-void bn_show(const uint8_t *pixels,const uint8_t *tint,size_t n,const uint32_t *rgb,const int16_t *pcm,size_t samples,int fast,uint32_t period,uint32_t pads) {
+// Use the emulated frame counter, not render calls. Repeated presents while
+// paused and jumps after loading a save are not forward emulation.
+static void sample_rate(uint64_t now,uint64_t frame,int mode,uint32_t period) {
+    if (!meter.start || mode!=meter.mode || frame!=meter.last_frame+1) {
+        meter.start=now;
+        meter.count=0;
+        meter.mode=mode;
+        meter.fps=0;
+    } else if (mode==PLAY || mode==FAST) {
+        // Last 52 frame intervals. Eight pixels is one NTSC or PAL period.
+        uint64_t interval=now-meter.last_tick;
+        memmove(meter.graph,meter.graph+1,sizeof meter.graph-1);
+        meter.graph[51]=(uint8_t)SDL_clamp((interval*8+period/2)/period,1,16);
+        meter.count++;
+        uint64_t elapsed=now-meter.start;
+        if (elapsed>=250000000) {
+            meter.fps=meter.count*1e9/elapsed;
+            meter.start=now;
+            meter.count=0;
+        }
+    }
+    meter.last_frame=frame;
+    meter.last_tick=now;
+}
+
+static void ink(unsigned color) {
+    SDL_SetRenderDrawColor(renderer,color>>16,color>>8,color,255);
+}
+
+static void block(int x,int y,int w,int h,unsigned color) {
+    SDL_FRect r={256+x,y,w,h};
+    ink(color);
+    SDL_RenderFillRect(renderer,&r);
+}
+
+static void label(int x,int y,unsigned color,const char *text) {
+    ink(color);
+    SDL_RenderDebugText(renderer,256+x,y,text);
+}
+
+static void draw_info(int mode,uint32_t period,uint32_t pads,uint64_t frame,uint32_t history) {
+    const unsigned bg=0x151721, dim=0x9da9c2, white=0xf5f4ed, line=0x323849;
+    const unsigned mint=0x56e6bf, gold=0xffce65, blue=0x82baff, red=0xff6275;
+    const unsigned accent=mode==PAUSED ? gold : mode==REWIND ? red : mode==FAST ? blue : mint;
+    const char *status=mode==PAUSED ? "PAUSED" : mode==REWIND ? "REWIND" :
+        mode==FAST ? "FAST FORWARD" : race ? "RACE" : "PLAYING";
+    char text[32];
+    sample_rate(SDL_GetTicksNS(),frame,mode,period);
+    block(0,0,PANEL,view_height(),bg);
+    block(8,8,104,20,accent);
+    label((PANEL-8*(int)strlen(status))/2,14,bg,status);
+
+    label(8,38,dim,"FPS");
+    label(72,38,dim,"SPEED");
+    bool measuring=!meter.fps && (mode==PLAY || mode==FAST);
+    SDL_snprintf(text,sizeof text,measuring ? "--" : "%.1f",meter.fps);
+    label(8,50,white,text);
+    SDL_snprintf(text,sizeof text,measuring ? "--" : "%.0f%%",meter.fps*period/1e7);
+    label(112-8*(int)strlen(text),50,white,text);
+    block(8,66,104,16,line);
+    for (int i=0;i<52;i++) {
+        int v=meter.graph[i];
+        if (v) block(8+i*2,82-v,1,v,v>10 ? gold : mint);
+    }
+
+    label(8,92,dim,frame<100000000 ? "FRAME" : "#");
+    SDL_snprintf(text,sizeof text,"%" PRIu64,frame);
+    label(112-8*(int)strlen(text),92,white,text);
+    label(8,106,dim,"REWIND");
+    if (race) SDL_strlcpy(text,"OFF",sizeof text);
+    else SDL_snprintf(text,sizeof text,"%.1fs",history*(double)period/1e9);
+    label(112-8*(int)strlen(text),106,white,text);
+    block(8,120,104,3,line);
+    if (history) block(8,120,(104*history+599)/600,3,blue);
+
+    label(8,134,white,pal ? "PAL" : "NTSC");
+    SDL_snprintf(text,sizeof text,"MAP %03u",mapper);
+    label(56,134,dim,text);
+    label(8,148,dim,"AUDIO");
+    const char *audio=!speaker ? "OFF" : muted ? "MUTED" : mode==PLAY ? "ON" : "IDLE";
+    label(112-8*(int)strlen(audio),148,muted ? gold : white,audio);
+    label(8,162,dim,"PORT 2");
+    const char *port=zapper ? "ZAPPER" : mat ? "MAT" : paddle ? "PADDLE" : "PAD";
+    label(112-8*(int)strlen(port),162,white,port);
+    block(8,178,104,1,line);
+
+    static const char *buttons[]={"U","D","L","R","-","+","B","A"};
+    static const int bits[]={4,5,6,7,2,3,1,0};
+    for (int i=0;i<2;i++) {
+        int y=188+i*14;
+        label(8,y,white,i ? "P2" : "P1");
+        if (i && (zapper || mat || paddle)) { label(32,y,blue,port); continue; }
+        for (int j=0;j<8;j++) {
+            int x=32+10*j;
+            bool held=(pads & (1u<<(bits[j]+8*i)))!=0;
+            if (held) block(x-1,y-1,10,10,mint);
+            label(x,y,held ? bg : dim,buttons[j]);
+        }
+    }
+    block(8,view_height()-22,104,1,line);
+    label(8,view_height()-15,dim,"[I] Hide info");
+    ink(0);
+}
+
+void bn_show(const uint8_t *pixels,const uint8_t *tint,size_t n,const uint32_t *rgb,const int16_t *pcm,size_t samples,int mode,uint32_t period,uint32_t pads,uint64_t frame,uint32_t history) {
+    int fast=mode==FAST;
     void *raw;
     int pitch;
     if (SDL_LockTexture(texture,NULL,&raw,&pitch)) {
@@ -203,6 +359,7 @@ void bn_show(const uint8_t *pixels,const uint8_t *tint,size_t n,const uint32_t *
     SDL_FRect picture={0,0,256,240};
     SDL_RenderTexture(renderer,texture,NULL,&picture);
     if (race) draw_pads(pads);
+    if (info) draw_info(mode,period,pads,frame,history);
     uint64_t submit=timing ? SDL_GetTicksNS() : 0;
     bool presented=SDL_RenderPresent(renderer);
     if (timing) {

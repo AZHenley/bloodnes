@@ -1,10 +1,10 @@
 namespace bloodnes
 
 extern service Desktop {
-    fn open(race: i32) -> i32 = "bn_open"
+    fn open(race: i32, pal: i32, mapper: u32) -> i32 = "bn_open"
     fn poll() -> u32 = "bn_poll"
     fn measure(@ptr pix: [u8], tint: [u8], @ptr rgb: [u32], hash: u32) -> u32 = "bn_measure"
-    fn show(@ptr pix: [u8], tint: [u8], @ptr rgb: [u32], sound: [i16], fast: i32, period: u32, pads: u32) = "bn_show"
+    fn show(@ptr pix: [u8], tint: [u8], @ptr rgb: [u32], sound: [i16], mode: i32, period: u32, pads: u32, frame_no: u64, history_size: u32) = "bn_show"
     fn accessory() -> u32 = "bn_accessory"
     fn flush() = "bn_flush"
     fn close() = "bn_close"
@@ -77,7 +77,8 @@ fn play(move c: Console, path: str, limit: u64, race: bool) needs { Desktop, std
         let stored=std.sys.Fs.read(sav)?
         if !load_battery(mut c.bus.board,stored) { return fatal("invalid save file length") }
     }
-    if Desktop.open(if race { 1i32 } else { 0i32 })==0 { return fatal("SDL initialization failed") }
+    let opened=Desktop.open(if race { 1i32 } else { 0i32 },if c.bus.board.pal { 1i32 } else { 0i32 },c.bus.board.id.to_u32())
+    if opened==0 { return fatal("SDL initialization failed") }
     defer Desktop.close()
     let checkpoint="${path}.state"
     let past=history(if race { 0 } else { 600 })
@@ -110,14 +111,15 @@ fn play(move c: Console, path: str, limit: u64, race: bool) needs { Desktop, std
             frame(mut c)
             c.bus.accessory=0
         }
-        let speed=if fast { 1i32 } else { 0i32 }
+        // Match the host's playback modes. A frame step leaves the player paused.
+        let mode=if back { 3i32 } else if paused { 2i32 } else if fast { 1i32 } else { 0i32 }
         let period=period_ns(mut pacer,c.bus.board.pal,c.bus.video.odd_skip)
         let pads=c.bus.pads[0].to_u32() | (c.bus.pads[1].to_u32()<<8)
         if c.bus.board.pal {
             let displayed=pal_picture(c.bus.video)
-            Desktop.show(displayed,c.bus.video.tint,DISPLAY,c.bus.synth.pcm,speed,period,pads)
+            Desktop.show(displayed,c.bus.video.tint,DISPLAY,c.bus.synth.pcm,mode,period,pads,c.bus.video.frames,past.used.to_u32())
         } else {
-            Desktop.show(c.bus.video.frame,c.bus.video.tint,DISPLAY,c.bus.synth.pcm,speed,period,pads)
+            Desktop.show(c.bus.video.frame,c.bus.video.tint,DISPLAY,c.bus.synth.pcm,mode,period,pads,c.bus.video.frames,past.used.to_u32())
         }
         c.bus.synth.pcm.clear()
         shown+=1

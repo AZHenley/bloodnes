@@ -6,6 +6,53 @@
 
 static SDL_Joystick *devices[2];
 
+static void press(SDL_Scancode key) {
+    SDL_Event event={0};
+    event.type=SDL_EVENT_KEY_DOWN;
+    event.key.scancode=key;
+    if (!SDL_PushEvent(&event)) exit(5);
+}
+
+// Run the real display loop. Check the preceding frame before each key.
+static uint32_t check_panel(void) {
+    static int step;
+    switch (step++) {
+    case 0:
+        if (info) exit(10);
+        // Synthetic 50 Hz sample and a discontinuous jump on loading a state.
+        for (int i=0;i<=15;i++) sample_rate(1+i*20000000,10+i,PLAY,20000000);
+        if (meter.fps!=50 || meter.graph[51]!=8) exit(11);
+        sample_rate(320000001,900,PLAY,20000000);
+        if (meter.fps!=0) exit(12);
+        press(SDL_SCANCODE_I);
+        break;
+    case 1:
+        if (!info || meter.mode!=PLAY || meter.last_frame!=1) exit(13);
+        press(SDL_SCANCODE_SPACE);
+        press(SDL_SCANCODE_M);
+        break;
+    case 2:
+        if (!muted || meter.mode!=PAUSED || meter.last_frame!=1 || meter.fps!=0) exit(14);
+        press(SDL_SCANCODE_PERIOD);
+        break;
+    case 3:
+        if (meter.mode!=PAUSED || meter.last_frame!=2) exit(15);
+        return poll_desktop() | (1u<<21); // Hold Backspace.
+    case 4:
+        if (meter.mode!=REWIND || meter.last_frame!=1) exit(16);
+        press(SDL_SCANCODE_SPACE);
+        return poll_desktop() | (1u<<20); // Hold Tab.
+    case 5:
+        if (meter.mode!=FAST || meter.last_frame!=2) exit(17);
+        press(SDL_SCANCODE_I);
+        break;
+    case 6:
+        if (info || view_width()!=256) exit(18);
+        break;
+    }
+    return poll_desktop();
+}
+
 static void attach_pads(void) {
     SDL_VirtualJoystickDesc desc;
     SDL_INIT_INTERFACE(&desc);
@@ -30,6 +77,7 @@ static void attach_pads(void) {
 }
 
 uint32_t bn_poll(void) {
+    if (!race) return check_panel();
     if (!devices[0]) attach_pads();
     static const SDL_GamepadButton map[]={
         SDL_GAMEPAD_BUTTON_SOUTH,SDL_GAMEPAD_BUTTON_WEST,SDL_GAMEPAD_BUTTON_BACK,SDL_GAMEPAD_BUTTON_START,
@@ -45,12 +93,10 @@ uint32_t bn_poll(void) {
     static const SDL_Scancode shortcuts[]={SDL_SCANCODE_SPACE,SDL_SCANCODE_PERIOD,SDL_SCANCODE_F5,
         SDL_SCANCODE_F8,SDL_SCANCODE_F6,SDL_SCANCODE_F7,SDL_SCANCODE_F9};
     static unsigned frame;
-    SDL_Event ev={0};
-    ev.type=SDL_EVENT_KEY_DOWN;
-    ev.key.scancode=shortcuts[frame++%SDL_arraysize(shortcuts)];
-    if (!SDL_PushEvent(&ev)) exit(5);
+    if (frame==0 || frame==60) press(SDL_SCANCODE_I);
+    press(shortcuts[frame++%SDL_arraysize(shortcuts)]);
     uint32_t keys=poll_desktop();
-    if (bn_accessory()!=0 || keys>>16) exit(6);
+    if (bn_accessory()!=0 || keys>>16 || info!=(frame<=60)) exit(6);
     // Also force the held-key flags for rewind and fast-forward.
     return keys | (3u<<20);
 }

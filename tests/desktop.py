@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
 from tempfile import TemporaryDirectory
 
 from player_fixture import ROOT, build
@@ -25,7 +26,7 @@ def clean(mask):
 
 
 def play(exe, rom, controls, region):
-    env = dict(os.environ,BLOODNES_TIMING='1',BLOODNES_REGION=region,SDL_VIDEODRIVER='dummy',
+    env = dict(os.environ,BLOODNES_TIMING='1',BLOODNES_INFO='0',BLOODNES_REGION=region,SDL_VIDEODRIVER='dummy',
                SDL_AUDIO_DRIVER='dummy',SDL_RENDER_DRIVER='software',SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS='1')
     trace, result = measure('race',rom,len(controls)//2,env,exe=exe,controls=controls)
     actual = b''.join(f.pads.to_bytes(2,'little') for f in trace)
@@ -49,6 +50,10 @@ def main():
         exe = build(folder,attach_pads)
         rom = folder/'pads.nes'
         rom.write_bytes(probe())
+        env = dict(os.environ,BLOODNES_INFO='0',SDL_VIDEO_DRIVER='dummy',
+                   SDL_AUDIO_DRIVER='dummy',SDL_RENDER_DRIVER='software')
+        subprocess.run([exe,'play',rom,'7'],env=env,check=True)
+        print('PASS info panel rate, pause, mute, step, rewind, fast-forward and toggle',flush=True)
         stream = bytes(b for i in range(256) for b in [i,255-i])
         for region in ('ntsc','pal'):
             trace,_ = play(exe,rom,stream,region)

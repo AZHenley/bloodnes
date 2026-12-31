@@ -41,6 +41,7 @@ agent inputs preserve every button combination.
 
 | Key | Action |
 | --- | --- |
+| I | Show or hide the [info panel](#info-panel) |
 | Space | Pause or resume |
 | Period | Advance one frame while paused |
 | Tab | Fast-forward |
@@ -54,6 +55,23 @@ F5 atomically replaces the previous state. F8 checks the format, cartridge,
 CPU model and checksum before loading. Use trusted local states. Desktop play
 writes battery RAM to `<rom-path>.sav` on exit. Headless commands
 leave saves untouched.
+
+### Info panel
+
+Press **I** in play or race mode to open a panel beside the game. Press it
+again to hide it. To start with the panel open, run
+`BLOODNES_INFO=1 bin/bloodnes play "/path/to/game.nes"`.
+
+- **Playback** shows playing, paused, fast-forward, rewind or race. Space
+  pauses the emulator. A game's own Start menu can still be running.
+- **FPS** counts forward emulation over roughly a quarter second. **Speed**
+  compares that rate with the cartridge's NTSC or PAL timing. Both read zero
+  while paused or rewinding. Each bar shows the time between frames. Half
+  height is one normal frame interval and amber highlights long intervals.
+- **Frame** follows the emulated timeline, including single steps and restores.
+  **Rewind** shows how many seconds you can go back. Race mode disables rewind.
+- **Hardware** shows the region, mapper number, audio status and port two device.
+  The pad rows highlight the last emulated inputs. `-` means Select and `+` means Start.
 
 ### Port two accessories
 
