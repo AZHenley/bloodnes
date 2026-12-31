@@ -33,12 +33,25 @@ pub fn web_movie(handle: u64, input: [u8]) -> bool {
     true
 }
 
+fn web_rgba(rgb: u32) -> u32 {
+    0xff000000 | ((rgb & 255)<<16) | (rgb & 0xff00) | (rgb>>16)
+}
+
 fn raster_web(p: Video, mut out: [u32]) {
+    if p.last_line==261 && p.tint.len()==0 {
+        // Convert the 64 palette entries once instead of swizzling
+        // all 61,440 pixels. Keep PAL cropping and emphasis below.
+        let palette=RGB
+        for k in 0u64..64 { palette[k]=web_rgba(DISPLAY[k]) }
+        let pixels=p.frame[0..61440]
+        for i in 0u64..61440 { out[i]=palette[(pixels[i] & 63).to_u64()] }
+        return
+    }
     for y in 0u64..240 {
         for x in 0u64..256 {
             let i=y*256+x
             let rgb=if p.last_line==311 && (y==0 || x<2 || x>=254) { 0u32 } else { pixel_rgb(p,i) }
-            out[i]=0xff000000 | ((rgb & 255)<<16) | (rgb & 0xff00) | (rgb>>16)
+            out[i]=web_rgba(rgb)
         }
     }
 }

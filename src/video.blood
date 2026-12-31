@@ -794,6 +794,27 @@ fn draw_tile(mut p: Video, mut b: Board) {
     } else {
         for j in 0u64..8 { dst[j]=colors[(bits>>(28-j.to_u8()*4)) & 15] & mask }
     }
+    load_tile(mut p,mut b)
+    let d=p.dot
+    if d>65 && p.scan>=256 && p.skip==0 {
+        // Four terminal reads only advance the primary OAM cursor.
+        p.scan=256 | ((p.scan+16) & 252)
+    } else if d>65 && p.skip==0 && p.count<8 && p.scan<=240 && p.scan & 3 == 0 && off_line(p) {
+        p.scan+=16
+    } else if d>=65 {
+        for i in 0u16..4 {
+            p.dot=d+1+i*2
+            evaluate(mut p)
+        }
+    }
+    p.dot=d+8
+}
+
+// Both visible and prefetched tiles replace the low half of the
+// shifter after eight dots. Caller handles any mapper IRQ edges.
+@overflow(wrap)
+@inline(always)
+fn load_tile(mut p: Video, mut b: Board) {
     let v=p.v
     if b.id==5 {
         p.tile=name_read(p,b,v)
@@ -823,19 +844,63 @@ fn draw_tile(mut p: Video, mut b: Board) {
         p.pixels=(p.pixels<<32) | tile_bits(p.low,high,p.quad)
     }
     across(mut p)
-    let d=p.dot
-    if d>65 && p.scan>=256 && p.skip==0 {
-        // Four terminal reads only advance the primary OAM cursor.
-        p.scan=256 | ((p.scan+16) & 252)
-    } else if d>65 && p.skip==0 && p.count<8 && p.scan<=240 && p.scan & 3 == 0 && off_line(p) {
-        p.scan+=16
-    } else if d>=65 {
-        for i in 0u16..4 {
-            p.dot=d+1+i*2
-            evaluate(mut p)
+}
+
+// Dots 258..339 of visible rows, with A12 already handled by the
+// scheduler. Flush before video I/O or a change to the CHR mapping.
+// Only pattern data phases update the sprite pipeline here.
+@overflow(wrap)
+fn draw_hblank(mut p: Video, mut b: Board, length: u16) {
+    let end=p.dot
+    let first=end-length
+    p.ticks+=length.to_u64()
+    if p.mask & 24 == 0 {
+        if end==340 { p.halted=true }
+        return
+    }
+    if first<320 { p.pointer=0 }
+    if b.id==5 && first<=320 {
+        // Sprite pattern reads reset the detector. Only the final
+        // pair of identical nametable reads can survive this span.
+        let stop=if end<321 { end } else { 321 }
+        let start=first
+        if stop-first>=8 {
+            b.last=0
+            b.divider=0
+            start=(stop-1) & ~7u16
+        }
+        for d in start..stop {
+            p.dot=d
+            mmc5_render_read(mut b,p,NO_LATCH)
         }
     }
-    p.dot=d+8
+    if first<=264 && end>264 { start_patterns(mut p) }
+    let limit=if p.frozen || p.oam_row!=0 { 320u16 } else { 256+p.count.to_u16()*8 }
+    let at=(first & ~7u16)+6
+    if first & 7 == 0 { at=first }
+    else if first & 7 == 7 { at+=2 }
+    while at<end && at<=limit {
+        p.dot=at
+        object_cycle(mut p,mut b,NO_LATCH)
+        at+=if at & 7 == 0 { 6 } else { 2 }
+    }
+    if end>321 {
+        p.dot=if first<321 { 321 } else { first }
+        while p.dot<end && p.dot<=336 {
+            if p.dot & 7 == 1 && p.dot+8<=end {
+                load_tile(mut p,mut b)
+                p.dot+=8
+            } else {
+                if b.id==5 { mmc5_render_read(mut b,p,NO_LATCH) }
+                shift_background(mut p,mut b,false,NO_LATCH)
+                p.dot+=1
+            }
+        }
+        if b.id==5 && first<=338 && end>338 { mmc5_read(mut b,0x2000 | (p.v & 4095)) }
+        if end==340 { p.frozen=false; p.oam_row=0 }
+    }
+    if b.id==5 { b.timer=3 }
+    p.dot=end
 }
 
 // With no matching sprite, four aligned comparisons just advance OAM.

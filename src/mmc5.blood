@@ -166,3 +166,13 @@ fn mmc5_render_read(mut b: Board, p: Video, latch: u16) {
     let a=if d>336 || (d & 7)==2 || (d & 7)==4 { rendering_bus(p,d) } else { 0u16 }
     mmc5_read(mut b,fetch_address(a,latch))
 }
+
+// Queue only intervals that cannot reach a third consecutive name read.
+// Each active three-dot CPU cycle contains a PPU read, leaving the timer
+// at 3 after finish(), including subsequent stable clocks.
+fn mmc5_span(mut b: Bus) -> bool {
+    if b.video.mask & 24 == 0 { return b.board.timer==0 }
+    if b.queued==0 && b.board.divider!=0 { return false }
+    b.board.timer=4
+    true
+}

@@ -93,9 +93,9 @@ fn apply_render_mask(mut p: Video, next: u16) {
 fn sync_video(mut b: Bus) {
     b.stable_until=0
     if b.queued!=0 {
-        // Queues never cross a phase boundary. During blanking and
-        // after the final sprite fetch only the dot clock advances.
-        if b.video.line>=240 || b.video.dot>257 { b.video.ticks+=b.queued.to_u64() }
+        // Queues never cross a phase boundary.
+        if b.video.line>=240 { b.video.ticks+=b.queued.to_u64() }
+        else if b.video.dot>257 { draw_hblank(mut b.video,mut b.board,b.queued) }
         else { draw_span(mut b.video,mut b.board,b.queued) }
         b.queued=0
     }
@@ -171,13 +171,10 @@ fn resume_devices(mut b: Bus) {
         // there until dot 256 at most two nametable reads can be adjacent.
         // Keep the initial IRQ-producing sequence on individual dots.
         if b.board.id==5 {
-            if b.video.mask & 24 == 0 || (b.queued==0 && b.board.divider!=0) {
+            if !mmc5_span(mut b) {
                 clock_devices(mut b,line,d,delayed)
                 return
             }
-            // Each queued CPU cycle contains at least one rendering read.
-            // Its timer is 3 after finish(), including skipped stable clocks.
-            b.board.timer=4
         }
         // With background patterns below $1000, A12 stays low after
         // the first falling edge until the next register or sprite fetch.
@@ -187,6 +184,21 @@ fn resume_devices(mut b: Bus) {
         else {
             sample_interrupts(mut b)
             plan_clocks(mut b,257-d)
+        }
+        b.queued+=3
+        b.video.dot+=3
+        finish(mut b)
+        return
+    }
+    if b.batch && line<240 && d>=258 && d<=337 && !delayed &&
+        (b.board.id!=5 || mmc5_span(mut b)) {
+        // The sprite indices driving A12 are already known. Keep
+        // address edges on their original clocks and defer pixel work.
+        if b.board.mmc3 && b.video.mask & 24 != 0 {
+            poll_fetch(mut b,d,d<=317)
+        } else {
+            sample_interrupts(mut b)
+            plan_clocks(mut b,340-d)
         }
         b.queued+=3
         b.video.dot+=3
@@ -261,16 +273,11 @@ fn clock_devices(mut b: Bus, line: u16, d: u16, delayed: bool) {
                 }
             }
         }
-        // A12 is still observable during dummy fetches on MMC3.
-        if b.batch && d>=265 && (!on || (!b.board.mmc3 && !b.video.frozen &&
-            b.video.oam_row==0 && (d-257)>>3>=b.video.count.to_u16())) {
-            plan_clocks(mut b,320-d)
-        }
         b.video.dot=d+3
         b.video.ticks+=3
     } else if line>=240 && line<261 && d<=337 && (line!=241 || d>1) {
         sample_interrupts(mut b)
-        if b.batch && b.board.id!=5 { plan_clocks(mut b,340-d) }
+        if b.batch && (b.board.id!=5 || b.board.timer==0) { plan_clocks(mut b,340-d) }
         b.video.ticks+=3
         b.video.dot+=3
     } else {
@@ -420,10 +427,46 @@ fn transfer(mut b: Bus, held: u16) {
     }
 }
 
+// A status poll only needs sprite hit and overflow from queued pixels.
+// Stop at a tile boundary if neither flag can change in the trailing dots.
+// The next read can then continue with the full eight-pixel renderer.
+fn sync_status(mut b: Bus) {
+    let end=b.video.dot
+    if b.video.line<240 && end<=257 {
+        let tail=(end-1) & 7
+        if b.board.id==5 || tail==0 || tail>b.queued {
+            sync_video(mut b)
+            return
+        }
+        if tail<b.queued {
+            b.video.dot=end-tail
+            draw_span(mut b.video,mut b.board,b.queued-tail)
+            b.video.dot=end
+            b.queued=tail
+        }
+        // A sprite match consumes four even dots. At most one match
+        // fits here, so only an already full secondary OAM can overflow.
+        if b.video.count==8 && b.video.flags & 32 == 0 {
+            sync_video(mut b)
+            return
+        }
+        if b.video.flags & 64 == 0 && b.video.mask & 24 == 24 {
+            let x=(end-1-tail).to_u64()
+            for i in x..x+tail.to_u64() {
+                if b.video.objects[i] & 128 != 0 { sync_video(mut b); return }
+            }
+        }
+    }
+    // Blanking spans cannot raise either sprite flag. Account for all
+    // elapsed dots when testing the open-bus decay deadline.
+    if b.video.ticks+b.queued.to_u64()-b.video.refreshed>3000000 { b.video.io=0 }
+}
+
 fn read_port(mut b: Bus, a: u16) -> u8 {
     b.stable_until=0
     if a>=8192 && a<16384 {
-        sync_video(mut b)
+        if a & 7 == 2 && b.queued!=0 { sync_status(mut b) }
+        else { sync_video(mut b) }
         b.latch=video_read(mut b.video,a & 7)
         if a & 7 == 2 && b.video.line==241 && b.video.dot<=3 { b.video.nmi=false; b.edge=false }
     } else if a == 0x4016 || a == 0x4017 {

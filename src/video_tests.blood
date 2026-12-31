@@ -356,7 +356,11 @@ test "queued pixels become visible before register, bank and DMA accesses" {
         assert fast.bus.queued!=0
         let a=rd(mut fast.bus,reg)
         let z=rd(mut slow.bus,reg)
-        assert a==z && fast.bus.queued==0 && freeze(fast)==freeze(slow)
+        assert a==z
+        // Status can leave trailing pixels queued if neither sprite
+        // flag can change. OAMDATA and PPUDATA must flush immediately.
+        if reg==0x2002 { sync_video(mut fast.bus) }
+        assert fast.bus.queued==0 && freeze(fast)==freeze(slow)
     }
     wr(mut fast.bus,0x8000,16)
     wr(mut slow.bus,0x8000,16)
@@ -940,6 +944,71 @@ test "queued MMC2 MMC4 and MMC5 fetches match dots at every CPU clock" {
                     }
                 }
                 assert queued
+            }
+        }
+    }
+}
+
+test "status polling preserves sprite zero, overflow and open bus decay" {
+    let board=cartridge(board_fixture(0)) ?? return assert false
+    let base=power(move board)
+    for count in [0u8,7,8] {
+        for offset in 0u16..8 {
+            let fast=base.clone()
+            fast.bus.video.dot=145
+            fast.bus.video.ticks=2999997
+            fast.bus.video.io=31
+            fast.bus.video.count=count
+            fast.bus.video.mask=30
+            fast.bus.video.pixels=0x1111111111111111
+            fast.bus.video.objects[144+offset.to_u64()]=145
+            let slow=fast.clone()
+            fast.bus.batch=true
+            for _ in 0..7 {
+                assert rd(mut fast.bus,0x2002)==rd(mut slow.bus,0x2002)
+                let copy=fast.clone()
+                sync_video(mut copy.bus)
+                assert freeze(copy)==freeze(slow)
+            }
+        }
+    }
+}
+
+test "horizontal blank keeps sprite fetches and A12 on their original dots" {
+    for id in [0u8,4,5,9,64] {
+        let board=cartridge(board_fixture(id)) ?? return assert false
+        let base=power(move board)
+        for offset in 0u16..3 {
+            for control in [0u8,8,16,32] {
+                let fast=base.clone()
+                fast.bus.video.line=12
+                fast.bus.video.dot=258+offset
+                fast.bus.video.ticks=50000
+                fast.bus.video.count=8
+                fast.bus.video.mask=30
+                fast.bus.video.control=control
+                fast.bus.video.zero=true
+                fast.bus.video.frozen=offset==1
+                fast.bus.video.oam_row=if offset==2 { 3 } else { 0 }
+                fast.bus.board.armed=true
+                fast.bus.board.latch=2
+                for i in 0u64..8 {
+                    fast.bus.video.slots[i]=(i*4).to_u8()
+                    fast.bus.video.oam[i*4]=10
+                    fast.bus.video.oam[i*4+1]=(i+248).to_u8()
+                    fast.bus.video.oam[i*4+3]=(i*11).to_u8()
+                }
+                for i in 0u64..8192 { fast.bus.board.chr[i]=(i*21+i/64).to_u8() }
+                plan_audio(mut fast.bus)
+                let slow=fast.clone()
+                fast.bus.batch=true
+                for _ in 0..29 {
+                    clock_bus(mut fast.bus)
+                    clock_bus(mut slow.bus)
+                    let copy=fast.clone()
+                    sync_video(mut copy.bus)
+                    assert freeze(copy)==freeze(slow)
+                }
             }
         }
     }
