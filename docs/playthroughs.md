@@ -1,8 +1,8 @@
 # Full-length playthroughs
 
-We tried 355 distinct controller recordings on 274 games.
-We reviewed endings in 53 games and match, race or score outcomes in 8 more.
-Of the rest, 36 missed a target, 1 halted and 176 still need review.
+We tried 369 distinct controller recordings on 284 games.
+We reviewed endings in 54 games and match, race or score outcomes in 8 more.
+Of the rest, 47 missed a target, 1 halted and 174 still need review.
 We count each game once by its strongest observed outcome. A game with a
 successful route can still have other routes that fail. These are selected
 paths, including tool-assisted shortcuts and glitches.

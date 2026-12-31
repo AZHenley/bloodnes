@@ -66,14 +66,14 @@ Battle Chess,unrouted,
 "Battle of Olympus, The",review,tas3331
 "Battle Tank, Garry Kitchen's",unrouted,
 Battleship,ending,tas4946
-Battletoads,review,tas310 tas3124 tas4267 tas4271
+Battletoads,miss,tas310 tas3124 tas3528 tas4267 tas4271
 Battletoads & Double Dragon: The Ultimate Team,review,tas4323
 Beetlejuice,unrouted,
 Best of the Best: Championship Karate,unrouted,
 Bigfoot,unrouted,
 Bill & Ted's Excellent Video Game Adventure,unrouted,
 Bill Elliott's NASCAR Challenge,unrouted,
-Bionic Commando,ending,legacy03 legacy06 tas6228
+Bionic Commando,ending,legacy03 legacy06 tas3613 tas6228
 "Black Bass, The",unrouted,
 Blades of Steel,unrouted,
 Blaster Master,review,tas2273
@@ -110,7 +110,7 @@ Castle of Dragon,unrouted,
 Castlequest,unrouted,
 Castlevania,miss,tas6630
 Castlevania II: Simon's Quest,review,tas3400
-Castlevania III: Dracula's Curse,review,tas6974 tas7006
+Castlevania III: Dracula's Curse,miss,tas2753 tas6974 tas7006
 Caveman Games,unrouted,
 Championship Bowling,review,tas5064
 Championship Pool,unrouted,
@@ -172,7 +172,7 @@ Double Dribble,unrouted,
 Dr. Chaos,unrouted,
 Dr. Jekyll and Mr. Hyde,unrouted,
 Dr. Mario,unrouted,
-Dragon Fighter,unrouted,
+Dragon Fighter,ending,tas573
 Dragon Power,unrouted,
 Dragon Spirit: The New Legend,unrouted,
 Dragon Warrior,unrouted,
@@ -198,7 +198,7 @@ Faria,unrouted,
 Faxanadu,unrouted,
 Felix the Cat,ending,tas1625
 Ferrari Grand Prix Challenge,unrouted,
-Fester's Quest,unrouted,
+Fester's Quest,miss,tas2949
 Final Fantasy,unrouted,
 Fire'n Ice,review,tas7125 tas7438
 Fisher-Price: Firehouse Rescue,review,tas2306
@@ -212,7 +212,7 @@ Flying Dragon: The Secret Scroll,unrouted,
 Flying Warriors,unrouted,
 Formula One: Built to Win,unrouted,
 Fox's Peter Pan & The Pirates: The Revenge of Captain Hook,unrouted,
-Frankenstein: The Monster Returns,unrouted,
+Frankenstein: The Monster Returns,miss,tas2877
 Freedom Force,unrouted,
 Friday the 13th,review,tas3756
 Fun House,unrouted,
@@ -325,7 +325,7 @@ Laser Invasion,unrouted,
 Last Action Hero,unrouted,
 "Last Ninja, The",review,tas4761
 "Last Starfighter, The",unrouted,
-Lee Trevino's Fighting Golf,unrouted,
+Lee Trevino's Fighting Golf,miss,tas3150
 Legacy of the Wizard,review,tas4662
 "Legend of Kage, The",unrouted,
 Legend of the Ghost Lion,unrouted,
@@ -378,7 +378,7 @@ Michael Andretti's World GP,unrouted,
 Mickey Mousecapade,review,tas3000
 Mickey's Adventure in Numberland,unrouted,
 Mickey's Safari in Letterland,review,tas5068
-Might and Magic: Secret of the Inner Sanctum,unrouted,
+Might and Magic: Secret of the Inner Sanctum,miss,tas5641
 Mighty Bomb Jack,unavailable,
 Mighty Final Fight,ending,tas3538
 Mike Tyson's Punch-Out!!,ending,legacy28 tas4226 tas6931
@@ -409,7 +409,7 @@ Ninja Gaiden II: The Dark Sword of Chaos,review,tas5441 tas7429
 Ninja Gaiden III: The Ancient Ship of Doom,review,tas2507 tas7309
 Ninja Kid,unrouted,
 Nintendo World Cup,unrouted,
-Nobunaga's Ambition,unrouted,
+Nobunaga's Ambition,miss,tas2952
 Nobunaga's Ambition II,unrouted,
 North & South,review,tas3591
 Operation Wolf: Take no Prisoners,unrouted,
@@ -424,7 +424,7 @@ Paperboy,miss,tas749
 Paperboy 2,unrouted,
 Phantom Fighter,unrouted,
 Pictionary,review,tas6413
-Pin-Bot,unrouted,
+Pin-Bot,review,tas3624
 Pinball,review,tas6951 tas6988 tas7199 tas7229
 Pinball Quest,review,tas1825
 Pipe Dream,review,tas3114 tas7024
@@ -512,7 +512,7 @@ Sky Shark,unrouted,
 Slalom,unrouted,
 Smash T.V.,unrouted,
 Snake Rattle 'n Roll,review,tas3026
-Snake's Revenge,unrouted,
+Snake's Revenge,miss,tas1171
 Snoopy's Silly Sports Spectacular!,unrouted,
 Snow Brothers,unavailable,
 Soccer,unavailable,
@@ -564,7 +564,7 @@ Swamp Thing,unrouted,
 Sword Master,unavailable,
 Swords and Serpents,unrouted,
 T&C Surf Designs 2: Thrilla's Surfari,unrouted,
-T&C Surf Designs: Wood and Water Rage,unrouted,
+T&C Surf Designs: Wood and Water Rage,miss,tas3314
 T2: Terminator 2: Judgment Day,unavailable,
 Taboo: The Sixth Sense,unrouted,
 Tag Team Wrestling,unrouted,
@@ -576,7 +576,7 @@ Tecmo Cup: Soccer Game,unrouted,
 Tecmo NBA Basketball,unrouted,
 Tecmo Super Bowl,review,tas5171
 Tecmo World Wrestling,unrouted,
-Teenage Mutant Ninja Turtles,unrouted,
+Teenage Mutant Ninja Turtles,miss,tas4543
 Teenage Mutant Ninja Turtles II: The Arcade Game,miss,tas1716
 Teenage Mutant Ninja Turtles III: The Manhattan Project,miss,tas4420 tas720
 Teenage Mutant Ninja Turtles: Tournament Fighters,review,tas5204

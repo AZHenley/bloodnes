@@ -15,11 +15,12 @@ FM2 = b'version 3\npalFlag 0\nport0 1\nport1 1\nport2 0\nfourscore 0\n'
 KEY = b'LogKey:#Power|Reset|#P1 Up|P1 Down|P1 Left|P1 Right|P1 Start|P1 Select|P1 B|P1 A|'
 
 
-def bk2(rows):
+def bk2(rows, key=KEY, framed=True):
     data = BytesIO()
     with ZipFile(data, 'w') as z:
         z.writestr('Header.txt', 'Platform NES\r\nPAL 0\r\n')
-        z.writestr('Input Log.txt', b'[Input]\n'+KEY+b'\n'+rows+b'[/Input]\n')
+        body = key+b'\n'+rows
+        z.writestr('Input Log.txt', b'[Input]\n'+body+b'[/Input]\n' if framed else body)
     return data.getvalue()
 
 
@@ -61,6 +62,20 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(decode(data, 0), (bytes([0,145,0,1,110,0]), False))
         with self.assertRaises(ValueError):
             decode(data, 1)
+
+    def test_bk2_layouts(self):
+        rows = b'|..|.......A|\r\n'
+        self.assertEqual(decode(bk2(rows, framed=False), 0), (bytes([0,1,0]), False))
+        key = KEY.replace(b'#Power', b'#Reset Cycle|Power')
+        self.assertEqual(decode(bk2(b'|    0,..|.......A|\n', key), 0), (bytes([0,1,0]), False))
+        with self.assertRaises(ValueError):
+            decode(bk2(b'|62000,.r|........|\n', key), 0)
+        pad = '#P1 ↑|P1 ↓|P1 ←|P1 →|P1 开始|P1 选择|P1 B|P1 A|'
+        key = ('LogKey:#电源|重设|'+pad+pad.replace('P1','P2')).encode()
+        self.assertEqual(decode(bk2(b'|..|...R....|......B.|\n', key), 0),
+                         (bytes([0,128,2]), True))
+        with self.assertRaises(ValueError):
+            decode(bk2(rows, key=b'LogKey:'), 0)
 
     def test_unsupported_commands(self):
         inputs = b'|0|........|........||\n|2|........|........||'

@@ -89,18 +89,30 @@ def decode(movie, trim):
     bk = movie.startswith(b'PK')
     if bk:
         with ZipFile(BytesIO(movie)) as z:
-            header = member(z, 'Header.txt', LIMIT).decode('utf-8-sig').splitlines()
-            lines = member(z, 'Input Log.txt').splitlines()
-        if ('Platform NES' not in header or 'PAL 1' in header or
-                len(lines) < 4 or lines[0] != b'[Input]' or lines[-1] != b'[/Input]'):
+            header = member(z, 'Header.txt', LIMIT).decode('utf-8-sig', errors='replace').splitlines()
+            lines = member(z, 'Input Log.txt').rstrip(b'\r\n').splitlines()
+        if 'Platform NES' not in header or 'PAL 1' in header or not lines:
             raise ValueError('unsupported BK2 header')
-        key = lines[1]
+        # Older BizHawk projects start directly with LogKey.
+        if lines[0] == b'[Input]':
+            if lines[-1] != b'[/Input]':
+                raise ValueError('incomplete BK2 input section')
+            lines = lines[1:-1]
+        if len(lines) < 2:
+            raise ValueError('missing BK2 input')
+        key = lines[0]
         pad = b'#P1 Up|P1 Down|P1 Left|P1 Right|P1 Start|P1 Select|P1 B|P1 A|'
+        localized = '#P1 ↑|P1 ↓|P1 ←|P1 →|P1 开始|P1 选择|P1 B|P1 A|'
+        if key == ('LogKey:#电源|重设|'+localized+localized.replace('P1','P2')).encode():
+            key = b'LogKey:#Power|Reset|'+pad+pad.replace(b'P1', b'P2')
+        cycle = key.startswith(b'LogKey:#Reset Cycle|')
+        if cycle:
+            key = key.replace(b'#Reset Cycle|', b'#', 1)
         two = b'P2 Up' in key
         controls = pad + (pad.replace(b'P1', b'P2') if two else b'')
         if key not in (b'LogKey:#Power|Reset|'+controls, b'LogKey:#Reset|Power|'+controls):
             raise ValueError('unsupported BK2 controllers')
-        lines = lines[2:-1]
+        lines = lines[1:]
     else:
         text, mark, body = movie.partition(b'\n|')
         header = text.decode('utf-8-sig', errors='replace').splitlines()
@@ -130,6 +142,10 @@ def decode(movie, trim):
             raise ValueError('malformed controller frame')
         command = fields[1]
         if bk:
+            if cycle:
+                if not command.startswith(b'    0,'):
+                    raise ValueError('unsupported subframe reset')
+                command = command[6:]
             command = command.upper()
             if command not in (b'..', b'R.', b'.R', b'P.', b'.P'):
                 raise ValueError('unknown BK2 command')
