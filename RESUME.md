@@ -165,6 +165,28 @@ failures were at $0491, $0492, $0493 and $0497. Results apply to these
 specific core builds and settings. The suite does not rank cartridge
 support, regional timing, audio fidelity or full-game compatibility.
 
+## NTSC frame cadence
+
+Build Bloodnes and use the second capture from the section below.
+
+```sh
+uv run tests/frame_timing.py "2a03 apu2 nonlinear DAC.sr"
+```
+
+The test ROM advances the sweep once per NMI. Fitting the times of
+2,030 large triangle transitions over 32,736 frames gave 16,639.96657 µs
+per frame at the recorder's nominal 1 MHz, with 113.1 µs maximum fit
+residual. At the nominal NTSC CPU frequency, Bloodnes measured
+16,639.26349 µs rendered (−42.25 ppm relative to the capture) and
+16,639.35663 µs blank. The 100 ppm limit catches gross cadence drift.
+Oscillator and recorder calibration are unknown. This comparison cannot
+resolve individual cycles or distinguish the odd-frame dot skip.
+
+Separately the synthetic ROM checks [PPU frame timing](https://www.nesdev.org/wiki/PPU_frame_timing)
+over the same span with rendering on and off. It expects 341 × 262 dots
+per frame minus one on alternating rendered frames, allowing up to eight
+dots total for the endpoints of a three-cycle CPU loop.
+
 ## Static audio levels on a real chip
 
 The test uses the [1 MHz oscilloscope capture](https://forums.nesdev.org/viewtopic.php?t=24164)

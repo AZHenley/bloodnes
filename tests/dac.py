@@ -37,7 +37,7 @@ def levels():
         return np.fromfile(work/'levels.bin',dtype='<i2').astype(float)
 
 
-def voltages(path,digest,start,count):
+def read_blocks(path,digest):
     if sha256(path.read_bytes()).hexdigest()!=digest:
         raise ValueError(f'Unexpected capture {path}')
     with zipfile.ZipFile(path) as z:
@@ -45,8 +45,11 @@ def voltages(path,digest,start,count):
         # Reduce each independently to avoid loading 2 GiB at once.
         names=sorted((n for n in z.namelist() if n.startswith('analog-1-1-')),
                      key=lambda n:int(n.split('-')[-1]))
-        blocks=np.concatenate([np.frombuffer(z.read(n),dtype='<f4').reshape(-1,128).mean(axis=1)
+        return np.concatenate([np.frombuffer(z.read(n),dtype='<f4').reshape(-1,128).mean(axis=1)
                                for n in names])
+
+
+def voltages(blocks,start,count):
     # About 16,640 samples per frame. The final plateau drifts by
     # nine blocks. Discard 24 and 26 blocks on each side of the step.
     return blocks[start:start+count*130].reshape(count,130)[:,24:104].mean(axis=1,dtype=float)
@@ -68,7 +71,7 @@ def main():
         raise ValueError('Incomplete mixer sweep')
     ok=True
     for path,(name,count,start,digest) in zip([args.pulse,args.tnd],SWEEPS):
-        measured=voltages(path,digest,start,count)
+        measured=voltages(read_blocks(path,digest),start,count)
         delta=normalized(output[:count])-normalized(measured)
         output=output[count:]
         rms=np.sqrt(np.mean(delta**2))
