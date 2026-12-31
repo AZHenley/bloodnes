@@ -106,11 +106,15 @@ fn mode_for(op: u8) -> u8 {
     row.byte((op & 15).to_u64())
 }
 
+fn branch_taken(p: u8, op: u8) -> bool {
+    let mask: u8 = match op>>6 { 0 => 128, 1 => 64, 2 => 1, _ => 2 }
+    (p & mask != 0) == (op & 32 != 0)
+}
+
 @overflow(wrap)
 fn relative(mut r: Registers, mut bus: Bus, op: u8) {
     let offset = next_byte(mut r,mut bus)
-    let mask: u8 = match op>>6 { 0 => 128, 1 => 64, 2 => 1, _ => 2 }
-    if (r.p & mask != 0) == (op & 32 != 0) {
+    if branch_taken(r.p,op) {
         let start = r.pc
         let sampled=bus.sampled
         let edge=bus.edge

@@ -1,0 +1,79 @@
+namespace bloodnes
+
+// Candidate jump to itself or two-byte branch back over a load.
+// Only frame() uses this, so single stepping always sees every opcode.
+@inline(always)
+@overflow(wrap)
+fn wait_target(last: u16, next: u16) -> bool {
+    (last-next) & 0xfffd == 0
+}
+
+// Outside MMC2/4/5, neither rendering nor elapsed time changes the
+// PRG mapping. Both accepted loops read only ROM and internal RAM.
+@inline(never)
+@overflow(wrap)
+fn wait_loop(mut c: Console, last: u16) {
+    let pc=c.cpu.pc
+    if pc<0x8000 || c.cpu.halt || c.bus.edge || c.bus.irq || c.bus.dma!=256 { return }
+    let end=c.bus.stable_until
+    if c.bus.synth.request_at<end { end=c.bus.synth.request_at }
+    if end<=c.bus.cycles+2 { return }
+    let latch=(pc>>8).to_u8()
+    if pc==last {
+        if pc>0xfffd || program(c.bus.board,pc)!=0x4c ||
+            program(c.bus.board,pc+1)!=pc.to_u8() || program(c.bus.board,pc+2)!=(pc>>8).to_u8() { return }
+    } else {
+        // LDA zp followed by a taken branch to the load. Require
+        // identical accumulator and flags, and no page fixup cycle.
+        if pc+2!=last || (pc & 255)>251 || program(c.bus.board,pc)!=0xa5 { return }
+        let op=program(c.bus.board,last)
+        if op & 31 != 16 || program(c.bus.board,last+1)!=252 { return }
+        if !branch_taken(c.cpu.p,op) { return }
+        let a=c.bus.memory[program(c.bus.board,pc+1).to_u64()]
+        if a!=c.cpu.a || (c.cpu.p & 130)!=if a==0 { 2 } else { a & 128 } { return }
+        latch=program(c.bus.board,pc+4)
+    }
+    idle_clocks(mut c,last,latch)
+}
+
+@overflow(wrap)
+fn idle_clocks(mut c: Console, last: u16, latch: u8) {
+    let at=c.bus.video.frames
+    let pc=c.cpu.pc
+    let polling=pc!=last
+    // The load, same-page taken branch and absolute JMP each take
+    // three clocks. Track which instruction comes next across events.
+    let branch=false
+    while true {
+        let now=c.bus.cycles
+        let end=c.bus.stable_until
+        if c.bus.synth.request_at<end { end=c.bus.synth.request_at }
+        if end>=now+3 {
+            let count=(end-now)/3
+            let dots=count.to_u16()*9
+            c.bus.cycles+=count*3
+            c.bus.queued+=dots
+            c.bus.video.dot+=dots
+            if polling && count & 1 != 0 { branch=!branch }
+        }
+        // Use normal reads if RDY could stall any of the three cycles.
+        // Only an active sample can generate a new request mid-instruction.
+        if c.bus.synth.request_at<c.bus.cycles+3 ||
+            (c.bus.synth.left!=0 && c.bus.audio_due<c.bus.cycles+3) { break }
+        clock_bus(mut c.bus)
+        clock_bus(mut c.bus)
+        let sample=c.bus.sampled
+        let edge=c.bus.edge
+        clock_bus(mut c.bus)
+        // A branch without page fixup polls before the final dummy read.
+        if branch {
+            c.bus.sampled=sample
+            if !edge && c.bus.edge { c.bus.defer_nmi=true }
+        }
+        if polling { branch=!branch }
+        c.bus.irq=c.cpu.p & 4==0 && c.bus.sampled
+        if c.bus.irq || c.bus.edge || c.bus.video.frames!=at { break }
+    }
+    c.cpu.pc=if branch { last } else { pc }
+    c.bus.latch=if branch { c.cpu.a } else { latch }
+}

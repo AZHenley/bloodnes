@@ -485,7 +485,13 @@ fn frame(mut c: Console) {
     let id=c.bus.board.id
     c.bus.batch=id!=5 && id!=9 && id!=10
     plan_audio(mut c.bus)
-    while at==c.bus.video.frames { advance(mut c) }
+    while at==c.bus.video.frames {
+        let pc=c.cpu.pc
+        advance(mut c)
+        if wait_target(pc,c.cpu.pc) && c.bus.batch && at==c.bus.video.frames {
+            wait_loop(mut c,pc)
+        }
+    }
     sync_video(mut c.bus)
     sync_audio(mut c.bus)
     c.bus.audio_due=0

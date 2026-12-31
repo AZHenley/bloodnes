@@ -1,0 +1,102 @@
+namespace bloodnes
+
+// Reference execution keeps the CPU, PPU and APU on single clocks.
+// Compare the entire frame including the final dummy read, interrupt
+// poll state and channel phases. PCM isn't part of the snapshot.
+fn check_wait_frame(mut fast: Console) {
+    let slow=fast.clone()
+    let start=slow.bus.video.frames
+    frame(mut fast)
+    while slow.bus.video.frames==start { advance(mut slow) }
+    assert fast.bus.cycles==slow.bus.cycles
+    assert fast.cpu.pc==slow.cpu.pc && fast.bus.latch==slow.bus.latch
+    assert fast.bus.synth.pcm==slow.bus.synth.pcm
+    assert freeze(fast)==freeze(slow)
+}
+
+test "jump and zero page waits end at every phase of vblank including deferred NMI" {
+    for op in [0x4cu8,0xf0,0x10,0xd0,0x30] {
+        let raw=board_fixture(0)
+        raw[16]=0xa5; raw[17]=0x50; raw[18]=op; raw[19]=0xfc; raw[20]=0x94
+        if op==0x4c { raw[16]=0x4c; raw[17]=0; raw[18]=128 }
+        for phase in 0u16..18 {
+            let b=cartridge(raw) ?? return assert false
+            let c=power(move b)
+            c.cpu.pc=0x8000
+            c.bus.video.line=239
+            c.bus.video.dot=1+phase
+            c.bus.video.control=128
+            c.bus.video.mask=24
+            c.bus.synth.audible=true
+            if op==0xd0 || op==0x30 { c.bus.memory[0x50]=0x81 }
+            check_wait_frame(mut c)
+        }
+    }
+}
+
+test "idle branch returns to ordinary read cycles for queued and newly requested DMA" {
+    let raw=board_fixture(0)
+    raw[16]=0xa5; raw[17]=0x21; raw[18]=0xf0; raw[19]=0xfc; raw[20]=0x71
+    for triggered in [false,true] {
+        for delay in 0u64..18 {
+            let b=cartridge(raw) ?? return assert false
+            let c=power(move b)
+            c.cpu.pc=0x8000
+            c.bus.video.line=239
+            c.bus.synth.audible=true
+            c.bus.synth.left=1
+            if triggered {
+                c.bus.synth.countdown=12+delay.to_u16()
+                c.bus.synth.bits=1
+                c.bus.synth.buffered=true
+            } else { c.bus.synth.request_at=c.bus.cycles+12+delay }
+            check_wait_frame(mut c)
+            assert c.bus.synth.left==0
+        }
+    }
+}
+
+test "IRQ wakes a polling loop and its handler changes the polled byte" {
+    let raw=board_fixture(0)
+    raw[16]=0xa5; raw[17]=2; raw[18]=0xf0; raw[19]=0xfc
+    raw[20]=0x4c; raw[21]=4; raw[22]=128
+    // INC $02, read $4015 to clear the APU frame IRQ, RTI.
+    raw[24]=0xe6; raw[25]=2; raw[26]=0xad; raw[27]=0x15; raw[28]=0x40; raw[29]=0x40
+    raw[16+65534]=8; raw[16+65535]=128
+    for delay in 0u16..18 {
+        let b=cartridge(raw) ?? return assert false
+        let c=power(move b)
+        c.cpu.pc=0x8000
+        c.cpu.p=32
+        c.bus.synth.seq=29810-delay
+        c.bus.video.line=239
+        check_wait_frame(mut c)
+        assert c.bus.memory[2]==1 && c.cpu.pc==0x8004
+    }
+}
+
+test "a wait retires whole instructions up to the next DMC stall" {
+    let raw=board_fixture(0)
+    raw[16]=0xa5; raw[17]=5; raw[18]=0x10; raw[19]=0xfc; raw[20]=0xea
+    let b=cartridge(raw) ?? return assert false
+    let c=power(move b)
+    c.cpu.pc=0x8000
+    c.bus.batch=true
+    c.bus.memory[5]=7
+    c.bus.synth.request_at=c.bus.cycles+23
+    plan_audio(mut c.bus)
+    advance(mut c)
+    advance(mut c)
+    let slow=c.clone()
+    let first=c.bus.cycles
+    c.bus.memory[5]=1
+    wait_loop(mut c,0x8002)
+    assert c.bus.cycles==first
+    c.bus.memory[5]=7
+    wait_loop(mut c,0x8002)
+    assert c.bus.cycles==first+15 && c.cpu.pc==0x8002 && c.bus.latch==7
+    for _ in 0..5 { advance(mut slow) }
+    sync_video(mut c.bus)
+    sync_video(mut slow.bus)
+    assert freeze(c)==freeze(slow)
+}
