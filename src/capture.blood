@@ -13,6 +13,11 @@ const RGB: [u32;64] = [
     0xede991,0xd6f39b,0xc1f9b1,0xacf7d5,0xadf0fa,0xbababd,0,0,
 ]
 
+fn pixel_rgb(p: Video, i: u64) -> u32 {
+    let bank=if p.tint.len()==0 { 0u64 } else { p.tint[i].to_u64() }
+    DISPLAY[bank*64+(p.frame[i] & 63).to_u64()]
+}
+
 fn section(mut file: std.bytes.Bytes, tag: str, data: [u8]) {
     file.push_u32_be(data.len().to_u32())
     let at=file.len()
@@ -27,6 +32,24 @@ fn screenshot(p: Video) -> Vec<u8> {
     file.push_u32_be(0x89504e47)
     file.push_u32_be(0x0d0a1a0a)
     let header:[u8;13]=[0,0,1,0,0,0,0,240,8,3,0,0,0]
+    if p.tint.len()!=0 {
+        // Up to 512 distinct colors cannot fit in an indexed PNG.
+        header[9]=2
+        section(mut file,"IHDR",header)
+        let pixels=std.bytes.Bytes.with_capacity(184560)
+        for y in 0u64..240 {
+            pixels.push_byte(0)
+            for x in 0u64..256 {
+                let rgb=pixel_rgb(p,y*256+x)
+                pixels.push_byte((rgb>>16).to_u8())
+                pixels.push_byte(((rgb>>8)&255).to_u8())
+                pixels.push_byte((rgb&255).to_u8())
+            }
+        }
+        section(mut file,"IDAT",std.compress.deflate.deflate_zlib_level(pixels.view_of(),1))
+        section(mut file,"IEND","")
+        return file.into_vec()
+    }
     section(mut file,"IHDR",header)
     let colors=std.bytes.Bytes.new()
     for rgb in RGB {

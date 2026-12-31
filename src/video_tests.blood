@@ -788,3 +788,52 @@ test "blanking spans preserve interrupt edges and never draw into the next scanl
         }
     }
 }
+
+test "all emphasis and grayscale settings survive partial and batched tiles" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.video.line=14
+    c.bus.video.dot=1
+    for bank in 0u8..8 {
+        for gray in 0u8..2 {
+            c.bus.video.mask=(bank<<5) | gray | 30
+            let slow=c.clone()
+            for _ in 0..15 { dot(mut slow.bus.video,mut slow.bus.board) }
+            c.bus.video.dot+=15
+            draw_span(mut c.bus.video,mut c.bus.board,15)
+            assert freeze(c)==freeze(slow)
+            let last=14*256+c.bus.video.dot.to_u64()-2
+            let index:u64=if gray==1 { 0 } else { 9 }
+            assert pixel_rgb(c.bus.video,last)==DISPLAY[bank.to_u64()*64+index]
+        }
+    }
+    for bank in 0u64..8 {
+        for i in 0u64..64 {
+            let rgb=DISPLAY[bank*64+i]
+            if i%16>=14 || bank==0 { assert rgb==RGB[i] }
+        }
+    }
+}
+
+test "emphasis clears on overwrite and affects the Zapper brightness threshold" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.video.mask=225
+    for i in 0u64..61440 { c.bus.video.frame[i]=15 }
+    c.bus.video.line=100
+    c.bus.video.dot=101
+    let gun=aim(100,100,0)
+    for _ in 0..4 { dot(mut c.bus.video,mut c.bus.board) }
+    assert !illuminated(c.bus.video,gun)
+    let saved=freeze(c)
+    c.bus.video.mask=1
+    c.bus.video.dot=101
+    for _ in 0..4 { dot(mut c.bus.video,mut c.bus.board) }
+    assert illuminated(c.bus.video,gun)
+    c.bus.video.line=241
+    c.bus.video.dot=1
+    dot(mut c.bus.video,mut c.bus.board)
+    assert c.bus.video.tint.len()==0
+    assert thaw(mut c,saved)
+    assert !illuminated(c.bus.video,gun)
+}

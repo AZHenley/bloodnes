@@ -156,7 +156,7 @@ No cartridge or screenshot is included.
 
 | Test | Result |
 | --- | --- |
-| Native tests | 84 passed, zero lint findings |
+| Native tests | 86 passed, zero lint findings |
 | [NES6502 vectors](https://github.com/SingleStepTests/65x02/tree/main/nes6502) | 2,560,000 passed with EE, 4,422 disagreements with FF |
 | [nestest](https://github.com/christopherpow/nes-test-roms/tree/master/other) | 8,991 instruction boundaries matched |
 | Native agent | 256 pad masks, branching, restores, breakpoints, 27 mapper IDs |
@@ -230,6 +230,35 @@ The FCEUmm result block was unchanged after 16,200 frames. The Mesen2
 failures were at $0491, $0492, $0493 and $0497. Results apply to these
 specific core builds and settings. The suite does not rank cartridge
 support, regional timing, audio fidelity or full-game compatibility.
+
+## NTSC color emphasis
+
+The display table uses [terminated voltage measurements and color phases](https://www.nesdev.org/wiki/NTSC_video)
+to estimate how emphasis changes each base RGB color. It applies a shared
+attenuator during 6, 10 or 12 phases for one, two or three selected bits.
+The model omits analog filtering, phase distortion and interactions between
+neighboring pixels. It is an approximation of a composite display.
+
+```sh
+python3 tools/emphasis.py --check
+python3 tests/emphasis.py
+python3 tests/emphasis.py --include "$HEADERS" --core "$MESEN2" --core "$NESTOPIA" --core "$FCEUMM"
+```
+
+The fixture writes PPUMASK every six CPU clocks plus a three-clock loop
+jump. It checks 18- and 27-pixel stripes, PNG color values, the desktop
+raster checksum and cross-process state restoration. The optional
+comparison initializes the backdrop after two vblanks. On frame ten,
+Bloodnes and Mesen2 produced 3,200 horizontal color transitions each,
+Nestopia 3,201 and FCEUmm zero. This metric checks within-line changes.
+It cannot establish the exact phase or the best color calibration.
+
+At least one sampled frame used emphasis in 26 of 706 local games at
+frames 60, 240, 540 and 1,140 with neutral input. The Airwolf title at
+frame 240 visibly darkened. All 706 original 482-frame reports retained
+their raw palette, RAM and CPU results. All 15 ending fixtures passed.
+Frames using emphasis carry an optional 61,440-byte plane in snapshots.
+Prior states load without tint data for already drawn pixels.
 
 ## NTSC frame cadence
 

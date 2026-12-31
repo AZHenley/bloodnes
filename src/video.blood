@@ -23,6 +23,9 @@ struct Video {
     names: Vec<u8>
     colors: Vec<u8>
     frame: Vec<u8>
+    // Optional three-bit PPUMASK bank per pixel. Keep raw palette
+    // indices separate for diagnostic ROM and agent checksums.
+    tint: Vec<u8> = []
     extended: u8 = 0
     tile: u8 = 0
     quad: u8 = 0
@@ -601,8 +604,24 @@ fn paint(mut p: Video) {
     p.frame[(p.line.to_u64()<<8)+x.to_u64()]=color
 }
 
+// The mask stays constant over a batched span, including forced blank.
+@inline(never)
+fn tint_span(mut p: Video, length: u64) {
+    if p.tint.len()==0 { p.tint=zeros(61440) }
+    let at=p.line.to_u64()*256+p.dot.to_u64()-1
+    let dest=p.tint.items.slice_mut(at,at+length)
+    let bank=p.mask>>5
+    for i in 0u64..length { dest[i]=bank }
+}
+
+fn has_tint(p: Video) -> bool {
+    for v in p.tint { if v!=0 { return true } }
+    false
+}
+
 fn visible_dot(mut p: Video, mut b: Board, latch: u16) {
     if p.dot==1 && b.id==5 { mmc5_line(mut b,p) }
+    if p.mask>=32 || p.tint.len()!=0 { tint_span(mut p,1) }
     paint(mut p)
     if p.mask & 24 != 0 {
         shift_background(mut p,mut b,true,latch)
@@ -668,6 +687,8 @@ fn dot_latched(mut p: Video, mut b: Board, latch: u16) {
         }
     } else if p.line==241 && d==1 {
         if b.id==5 { b.m5.in_frame=false }
+        // Drop the plane after the last tinted pixel has been overwritten.
+        if p.tint.len()!=0 && p.mask<32 && !has_tint(p) { p.tint=[] }
         p.frames+=1
         if !p.inhibit { p.flags |= 128; p.nmi = p.control & 128 != 0 }
         p.inhibit=false
@@ -686,6 +707,7 @@ fn dot_latched(mut p: Video, mut b: Board, latch: u16) {
 fn draw_span(mut p: Video, mut b: Board, length: u16) {
     let end=p.dot
     p.dot-=length
+    if p.mask>=32 || p.tint.len()!=0 { tint_span(mut p,length.to_u64()) }
     if p.mask & 24 == 0 {
         let slot=if p.v & 0x3f00 == 0x3f00 { color_slot(p.v) } else { 0 }
         let color=p.colors[slot] & if p.mask & 1 == 0 { 63 } else { 48 }

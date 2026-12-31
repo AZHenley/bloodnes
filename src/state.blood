@@ -1,15 +1,21 @@
 namespace bloodnes
 
+const STATE_LIMIT:u64=300000
+// A tagged schema includes the optional tint plane. Ordinary frames
+// retain the existing wire format and size.
+const TINT_SCHEMA:u32=STATE_SCHEMA ^ 0x54494e54
+
 // Portable, little-endian state. Cartridge identity covers the header,
 // trainer, PRG and CHR. The host owns the audio queue and enable flag.
 fn freeze(c: Console) -> Vec<u8> {
-    let w=std.bytes.Bytes.with_capacity(71000+c.bus.board.work.len()+c.bus.board.chr.len()-c.bus.board.rom_size)
+    let w=std.bytes.Bytes.with_capacity(71000+c.bus.video.tint.len()+c.bus.board.work.len()+c.bus.board.chr.len()-c.bus.board.rom_size)
     w.push_str("BNS2")
-    w.push_u32_le(STATE_SCHEMA)
+    w.push_u32_le(if c.bus.video.tint.len()!=0 { TINT_SCHEMA } else { STATE_SCHEMA })
     w.push_u32_le(c.bus.board.fingerprint)
     w.push_byte(c.cpu.lxa_mask)
     w.push_byte(c.bus.board.id)
     pack_Console(mut w,c)
+    w.push_bytes(c.bus.video.tint[0..])
     let sum=std.hash.crc32(w.view_of())
     w.push_u32_le(sum)
     w.into_vec()
@@ -56,12 +62,16 @@ fn remap_state(mut b: Board) -> bool {
 }
 
 fn thaw(mut c: Console, data: [u8]) -> bool {
-    if data.len()<18 || data.len()>230000 || le32(data,0)!=0x32534e42 ||
+    if data.len()<18 || data.len()>STATE_LIMIT || le32(data,0)!=0x32534e42 ||
         le32(data,8)!=c.bus.board.fingerprint ||
         data[12]!=c.cpu.lxa_mask || data[13]!=c.bus.board.id { return false }
     let end=data.len()-4
     if std.hash.crc32(data[0..end])!=le32(data,end) { return false }
-    if le32(data,4)==STATE_SCHEMA { return restore_payload(mut c,data[14..end]) }
+    if le32(data,4)==TINT_SCHEMA {
+        if end<61454 { return false }
+        return restore_payload(mut c,data[14..end-61440],data[end-61440..end])
+    }
+    if le32(data,4)==STATE_SCHEMA { return restore_payload(mut c,data[14..end],data[0..0]) }
     // Previous schemas lack one or more trailing device and video fields.
     let missing:u64=match le32(data,4) {
         0xe952dd25 => 4,
@@ -73,10 +83,10 @@ fn thaw(mut c: Console, data: [u8]) -> bool {
     }
     let payload=data[14..end].to_vec()
     for _ in 0u64..missing { payload.push(0) }
-    restore_payload(mut c,payload)
+    restore_payload(mut c,payload,data[0..0])
 }
 
-fn restore_payload(mut c: Console, payload: [u8]) -> bool {
+fn restore_payload(mut c: Console, payload: [u8], tint: [u8]) -> bool {
     // Never install a partially decoded state, even on a valid checksum.
     let copy=c.clone()
     let r=std.bytes.Reader.new(payload)
@@ -84,6 +94,8 @@ fn restore_payload(mut c: Console, payload: [u8]) -> bool {
     if r.remaining()!=0 || copy.bus.video.pending_mask>511 || copy.bus.dma>256 || copy.bus.cycles>=0x4000000000000000 ||
         !valid_pipeline(copy.bus.video) || !valid_sound(copy.bus.synth) ||
         !remap_state(mut copy.bus.board) { return false }
+    for v in tint { if v>7 { return false } }
+    copy.bus.video.tint=tint.to_vec()
     copy.bus.synth.pcm.clear()
     c=move copy
     true

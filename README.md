@@ -47,6 +47,14 @@ Power-on palette RAM defaults to [a measured NTSC sample](https://github.com/chr
 Real units can differ. Use `BLOODNES_POWER_PALETTE=zero` to replay movies
 recorded with the old startup colors. Reset preserves palette RAM.
 
+Bloodnes tracks NTSC [color emphasis](https://www.nesdev.org/wiki/Colour_emphasis)
+per pixel, including changes within a scanline. Desktop video, PNG
+captures and Zapper sensing share the same display colors. Frames with
+emphasis use RGB PNGs. Other frames keep the indexed format. Agent
+`image_crc` and the `run` and `replay` video checksums still cover the raw
+palette indices. Use the PNG when comparing tints. See the
+[color tests](RESUME.md#ntsc-color-emphasis) for calibration limits.
+
 ## Build and play
 
 The tested environment is Apple silicon with Blood 0.0.25 on PATH.
@@ -192,7 +200,7 @@ to compare motion and idle from identical machine states.
 For cross-process replay, write `nes.export_state()` to a binary file and
 pass the bytes to `nes.import_state(data)` in another session. The JSON
 operations are `export` and `import` with a base64 `state` field on import.
-The request limit is 327,680 bytes. States contain RAM and video, including
+The request limit is 409,600 bytes. States contain RAM and video, including
 private gameplay data, and omit cartridge ROM. Format changes can invalidate
 old states. After editing machine structs regenerate the codec using
 `python3 tools/state_codec.py` and run `python3 tests/states.py`.

@@ -13,6 +13,7 @@ SKIP = {
     'Mmc5': 'ram_bytes pages backgrounds'.split(),
     # CLI movie playback is separate from the agent and desktop snapshot APIs.
     'Bus': ['movie', 'movie_at', 'movie_cycle', 'accessory', 'batch', 'queued', 'stable_until', 'audio_at', 'audio_due'],
+    'Video': ['tint'],  # Optional plane appended after the fixed-size payload.
     'Synth': ['pcm', 'audible'],
     'Registers': ['lxa_mask'],
 }

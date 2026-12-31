@@ -69,7 +69,7 @@ pub fn main() fails { std.sys.IoError } {
                 c.bus.pads=[pads[i*2],pads[i*2+1]]
                 frame(mut c)
                 if c.cpu.halt { return fatal("CPU halted during benchmark") }
-                hash=Desktop.measure(c.bus.video.frame,RGB,hash)
+                hash=Desktop.measure(c.bus.video.frame,c.bus.video.tint,DISPLAY,hash)
                 if check_pcm { audio=pcm_hash(c.bus.synth.pcm,audio) }
                 samples+=c.bus.synth.pcm.len()
                 c.bus.synth.pcm.clear()
