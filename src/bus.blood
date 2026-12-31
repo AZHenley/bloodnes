@@ -167,6 +167,18 @@ fn resume_devices(mut b: Bus) {
     let line=b.video.line
     let delayed=b.video.pending_mask!=0 || b.video.port!=0
     if b.batch && line<240 && d>=1 && d<=254 && !delayed {
+        // A pattern read breaks the MMC5 scanline detector's run. From
+        // there until dot 256 at most two nametable reads can be adjacent.
+        // Keep the initial IRQ-producing sequence on individual dots.
+        if b.board.id==5 {
+            if b.video.mask & 24 == 0 || (b.queued==0 && b.board.divider!=0) {
+                clock_devices(mut b,line,d,delayed)
+                return
+            }
+            // Each queued CPU cycle contains at least one rendering read.
+            // Its timer is 3 after finish(), including skipped stable clocks.
+            b.board.timer=4
+        }
         // With background patterns below $1000, A12 stays low after
         // the first falling edge until the next register or sprite fetch.
         if b.board.mmc3 && (b.video.control & 16 != 0 || b.board.high) && b.video.mask & 24 != 0 {
@@ -190,7 +202,7 @@ fn clock_devices(mut b: Bus, line: u16, d: u16, delayed: bool) {
     // A CPU cycle can straddle either end of a visible row. Queue just
     // its visible dots so the renderer can still process complete tiles.
     // Dot 1 pulls A12 low. Dots 255 and 256 never change A12.
-    if b.batch && !delayed && line<240 {
+    if b.batch && !delayed && line<240 && b.board.id!=5 {
         if d==255 || d==256 {
             sample_interrupts(mut b)
             b.queued+=257-d
@@ -258,7 +270,7 @@ fn clock_devices(mut b: Bus, line: u16, d: u16, delayed: bool) {
         b.video.ticks+=3
     } else if line>=240 && line<261 && d<=337 && (line!=241 || d>1) {
         sample_interrupts(mut b)
-        if b.batch { plan_clocks(mut b,340-d) }
+        if b.batch && b.board.id!=5 { plan_clocks(mut b,340-d) }
         b.video.ticks+=3
         b.video.dot+=3
     } else {
@@ -291,7 +303,8 @@ fn rd(mut b: Bus, a: u16) -> u8 {
     }
     // Instruction fetches and internal RAM dominate ordinary reads.
     // MMC5 can map RAM into PRG space and observes vector fetches.
-    if a>=32768 && b.board.id!=5 { b.latch=program(b.board,a) }
+    if a>=32768 && (b.board.id!=5 || ((a & 0xfffe)!=0xfffa &&
+        b.board.m5.pages[(a.to_u64()>>13)-3] & 128 != 0)) { b.latch=program(b.board,a) }
     else if a<8192 { b.latch=b.memory[(a & 2047).to_u64()] }
     else { return read_port(mut b,a) }
     b.latch
@@ -445,7 +458,7 @@ fn read_port(mut b: Bus, a: u16) -> u8 {
         if b.board.id==5 && (a==0x5204 || a==0xfffa || a==0xfffb) {
             b.board.m5.pending=false
             b.board.irq=false
-            if a!=0x5204 { mmc5_ack_frame(mut b.board) }
+            if a!=0x5204 { sync_video(mut b); mmc5_ack_frame(mut b.board) }
         }
     }
     b.latch
@@ -563,16 +576,15 @@ fn advance(mut c: Console) {
 
 fn frame(mut c: Console) {
     let at=c.bus.video.frames
-    // MMC5 has per-scanline fetch modes. MMC2 and MMC4 can remap
-    // patterns mid-fetch. VRC6 and N163 can source nametables from CHR.
-    // Keep these and instruction stepping on dots.
+    // VRC6 and N163 can source nametables from CHR. Keep these,
+    // PAL and instruction stepping on individual dots.
     let id=c.bus.board.id
-    c.bus.batch=!c.bus.board.pal && id!=5 && id!=9 && id!=10 && id!=19 && !vrc6(id)
+    c.bus.batch=!c.bus.board.pal && id!=19 && !vrc6(id)
     plan_audio(mut c.bus)
     while at==c.bus.video.frames {
         let pc=c.cpu.pc
         advance(mut c)
-        if wait_target(pc,c.cpu.pc) && c.bus.batch && at==c.bus.video.frames {
+        if wait_target(pc,c.cpu.pc) && c.bus.batch && id!=5 && at==c.bus.video.frames {
             wait_loop(mut c,pc)
         }
     }

@@ -704,7 +704,7 @@ test "batched tile and attribute share the mapped page through all scroll bits" 
                 p.dot=17
                 let tile=name_read(p,b,p.v)
                 let quad=attribute(p,b,p.v,NO_LATCH)
-                draw_tile(mut p,b)
+                draw_tile(mut p,mut b)
                 assert p.tile==tile && p.quad==quad
             }
         }
@@ -894,5 +894,53 @@ test "PAL output blanks edges without erasing the PPU picture or lighting the gu
         let black=i<256 || i%256<2 || i%256>=254
         assert pixels[i]==(if black { 15 } else { 32 })
         assert p.frame[i]==32
+    }
+}
+
+test "queued MMC2 MMC4 and MMC5 fetches match dots at every CPU clock" {
+    for id in [5u8,9,10] {
+        let board=cartridge(board_fixture(id)) ?? return assert false
+        let base=power(move board)
+        for i in 0u64..8192 { base.bus.board.chr[i]=(i*19+i/4096).to_u8() }
+        for i in 0u64..4096 { base.bus.video.names[i]=if i & 1 == 0 { 253 } else { 254 } }
+        if id!=5 {
+            switch_bank(mut base.bus.board,0xc000,1,2)
+            switch_bank(mut base.bus.board,0xe000,1,4)
+        }
+        for offset in 0u16..3 {
+            for mode in 0u8..4 {
+                let fast=base.clone()
+                fast.bus.video.mask=30
+                fast.bus.video.line=70
+                fast.bus.video.dot=338+offset
+                fast.bus.video.v=if mode & 1 == 0 { 0 } else { 0x1000 }
+                fast.bus.video.control=if mode<2 { 0 } else { 48 }
+                if id==5 {
+                    fast.bus.board.m5.names=mode*85
+                    fast.bus.board.m5.ex_mode=mode
+                    fast.bus.board.m5.in_frame=true
+                    fast.bus.board.armed=true
+                    fast.bus.board.latch=1
+                }
+                let slow=fast.clone()
+                fast.bus.batch=true
+                plan_audio(mut fast.bus)
+                plan_audio(mut slow.bus)
+                let queued=false
+                for i in 0u16..116 {
+                    clock_bus(mut fast.bus)
+                    clock_bus(mut slow.bus)
+                    if fast.bus.queued!=0 { queued=true }
+                    assert fast.bus.sampled==slow.bus.sampled && fast.bus.edge==slow.bus.edge
+                    if i<10 || i%7==0 || i>=84 {
+                        let copy=fast.clone()
+                        sync_video(mut copy.bus)
+                        assert freeze(copy)==freeze(slow)
+                        assert copy.bus.board.tiles==slow.bus.board.tiles
+                    }
+                }
+                assert queued
+            }
+        }
     }
 }

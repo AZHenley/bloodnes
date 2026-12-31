@@ -8,7 +8,7 @@ fn wait_target(last: u16, next: u16) -> bool {
     (last-next) & 0xfffd == 0
 }
 
-// Outside MMC2/4/5, neither rendering nor elapsed time changes the
+// Outside MMC5, neither rendering nor elapsed time changes the
 // PRG mapping. Both accepted loops read only ROM and internal RAM.
 @inline(never)
 @overflow(wrap)
