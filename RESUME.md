@@ -35,7 +35,7 @@ and CATALOG.tsv. Without an override, it looks for a populated
 
 ## Latest validation scope
 
-Build `d8bf2b0` passed the following replay, agent and device tests.
+Build `0d40385` passed the following replay, agent and device tests.
 Run them with local copies of the named standalone games.
 
 ```sh
@@ -43,11 +43,12 @@ python3 tools/state_codec.py --check
 python3 tests/states.py "$GAMES"
 python3 tests/explore_checks.py
 python3 tests/lightgun.py "$DUCK_HUNT"
+python3 tests/four_score.py "$ALLPADS"
 python3 tests/power_pad.py "$ATHLETIC_WORLD" "$DANCE_AEROBICS" "$TRACK_MEET" --stadium-events "$STADIUM_EVENTS"
 ```
 
 All 706 cartridges matched after migration to a second process and replay.
-State tests cover four previous BNS2 layouts,
+State tests cover five previous BNS2 layouts,
 including the one before the delayed PPU operations were saved.
 New trailing fields start at zero on import. BNS1 files must be recreated.
 A Zapper agent completed Game A round one with 10 hits, testing each aimed shot against an off-screen
@@ -55,7 +56,11 @@ control. Three Power Pad games responded to sensor sequences, confirmed
 by comparing against idle branches and inspecting the resulting screens.
 The fourth test checks a full 100 m race, compares with a stationary
 control, checks the finish screen and replays from a saved start.
-Native tests exhaust the 4,096 sensor combinations. Mapper 47 currently
+Native tests exhaust the 4,096 sensor combinations.
+The Four Score tests cover independent serial clocks, signatures,
+mid-read restoration, and player indicators in Allpads r8. A 30-round
+four-player exploration of Gauntlet II produced 27 sampled screens and
+replayed exactly. Mapper 47 currently
 has synthetic coverage only. The available two-game archive contains
 half the payload size of the [documented board](https://nesdir.github.io/407D6FFD_USA.html)
 and declares mapper 4. Do not override it without a verified dump.
@@ -85,10 +90,10 @@ hardware before drawing conclusions about those games.
 
 | Test | Result |
 | --- | --- |
-| Native tests | 77 passed, zero lint findings |
+| Native tests | 82 passed, zero lint findings |
 | [NES6502 vectors](https://github.com/SingleStepTests/65x02/tree/main/nes6502) | 2,560,000 passed with EE, 4,422 disagreements with FF |
 | [nestest](https://github.com/christopherpow/nes-test-roms/tree/master/other) | 8,991 instruction boundaries matched |
-| Native agent | 256 pad masks, branching, restores, breakpoints, 23 mapper IDs |
+| Native agent | 256 pad masks, branching, restores, breakpoints, 27 mapper IDs |
 | MCP | 16 tools exercised by two concurrent isolated clients |
 | Core diagnostic ROMs | 54/54 default, 53/54 with EE |
 | Extended with EE | 157 passed, 5 failed, 4 behavioral probes matched |
@@ -162,7 +167,92 @@ failures were at $0491, $0492, $0493 and $0497. Results apply to these
 specific core builds and settings. The suite does not rank cartridge
 support, regional timing, audio fidelity or full-game compatibility.
 
+## Static audio levels on a real chip
+
+The test uses the [1 MHz oscilloscope capture](https://forums.nesdev.org/viewtopic.php?t=24164)
+from the [NROM DAC test](https://github.com/Gumball2415/nes-scribbles/tree/be407bd22d4a0265f8e1440d0947f58bd6ac0b75/nrom-dac-test).
+Extract the two Sigrok files from the linked
+[measurement archive](https://drive.google.com/file/d/1VSDURbjAoWYW9I1yJ8P5t3A0GmUJ-E3z/view)
+and supply them in pin order. The runner verifies their hashes.
+
+```sh
+uv run tests/dac.py "2a03 apu1 nonlinear DAC.sr" "2a03 apu2 nonlinear DAC.sr"
+```
+
+The harness compiles the actual Blood mixer and measures its first
+PCM word after clearing the DC filter for each input. Each static DAC
+level lasts about 16,640 samples in the capture. The test averages
+10,240 interior samples, excluding the transitions. Each pin's measured
+and simulated sweep is scaled independently from zero to one.
+
+| Output | Combinations | RMS error, full scale | Peak error, full scale |
+| --- | ---: | ---: | ---: |
+| Pulse 1 and 2 | 256 | 0.602% | 1.341% |
+| Triangle, noise and DMC | 32,768 | 0.418% | 1.267% |
+
+The 0.8% RMS and 2% peak limits are regression thresholds chosen for
+this capture. They do not establish a tolerance for all consoles.
+This measures static nonlinearity on one chip. Relative gain between
+pins, filtering, resampling, transitions and speaker output need
+separate checks.
+
+## Bot movies against other cores
+
+The `tests/differential.py` run used the Nestopia and FCEUmm builds
+above, with uncropped video, the default two-frame alignment window
+and three samples per movie. 705 of the 706 short movies used standard
+pads. The Power Pad race has its own test. The 87 longer movies revisit
+games from the short set. The comparison checks the exact locations
+of changes between neighboring colors. It cannot establish correct
+colors or distinguish all different scenes.
+
+| Sample set | Samples | Exact vs Nestopia | Exact vs FCEUmm | Exact between references |
+| --- | ---: | ---: | ---: | ---: |
+| Short | 2,115 | 1,834 | 1,735 | 1,714 |
+| Longer | 261 | 209 | 195 | 195 |
+
+The table includes solid scenes in the denominators. Two solid
+screens never score an exact match. Six games met the review rule
+in the short run. One of those games also met it twice in the longer
+run. The independent cores agreed on edge locations at those samples
+and Bloodnes differed from each by more than 15% of the combined
+edge count. A five-frame alignment window retained all eight flags.
+On rechecking those movies with Nestopia and Mesen2, the rule
+flagged three games. Review startup timing and inputs before treating
+these differences as emulator faults.
+
 ## Current speed comparison
+
+On an Apple M5 Max, `0d40385` averaged **10.0% more frames per second**
+than `75aa4f6` across these four scripts. The bus now reuses interrupt
+samples between known hardware events and skips idle clocks during
+blanking. Background tiles use a lookup table for pixel plane expansion.
+
+| Median fps | Bloodnes | Previous | Mesen2 | Nestopia | FCEUmm |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Zelda | 4,224.0 | 3,742.0 | 970.5 | 5,067.6 | 17,631.7 |
+| Mega Man | 4,041.1 | 3,615.1 | 905.6 | 4,574.8 | 20,497.5 |
+| Super Mario Bros. 3 | 3,634.4 | 3,400.7 | 854.6 | 3,222.4 | 17,041.2 |
+| Mega Man III | 3,691.5 | 3,398.1 | 903.7 | 3,005.4 | 14,110.1 |
+| Geometric mean | 3,890.1 | 3,536.0 | 907.7 | 3,870.9 | 17,169.4 |
+
+`tests/compare.py --native-video --reference "$OLD_BINARY" --trials 5`
+used the three newer external cores from the accuracy table. Each
+program ran a 120-frame warmup and five rotating 1,500-frame trials
+with 256×240 video and audio. Zelda and Super Mario Bros. 3 used script
+0. The other two used script 1. The 0.5% aggregate gap with Nestopia
+is small relative to run variation. Nestopia was faster on the first
+two games. FCEUmm was fastest in all four.
+
+The Bloodnes builds matched sampled video and, in separate PCM runs,
+rolling hashes of 1,197,962 samples per script. All 706 smoke reports
+matched. The final blanking change also retained exact states and
+replays across all 706 games and 20 mappers compared with `9c0d231`.
+All 793 recorded movies matched across 11,875 checkpoints over
+439,728 frames. The games are a private sample. Many are only tested
+through startup.
+
+## Earlier speed comparison
 
 Build `d8bf2b0` shares page selection between tile and attribute reads,
 skips off-screen sprites in groups of four and avoids redundant controller
@@ -235,7 +325,7 @@ preserves the low byte already on the address latch. For a simultaneous
 read and latch enable the emulator uses the preceding data byte. This
 deterministic choice cannot reproduce all analog feedback outcomes.
 Three unscored raster and color demos also changed their image hashes.
-Other diagnostics returned 34 zero result codes, 1 failure, 173 run-only
+Other diagnostics returned 35 zero result codes, 173 run-only
 and 25 rejected headers. Audio probes still require listening checks.
 The private smoke test applies 240 neutral frames, 2 Start frames and
 240 neutral frames. All 706 archives completed after a damaged image
@@ -428,6 +518,6 @@ establish an overall speed or accuracy ranking.
    hardware. The current timer is an approximation.
 4. Compare sprites and IRQ timing against hardware during mid-scanline
    rendering changes, including 8x16 sprites on MMC3 games. Profile
-   the remaining gap to Nestopia at 256×240. Keep the
+   the two slower scripts against Nestopia at 256×240. Keep the
    per-dot and per-clock comparisons, check PCM with `--check-pcm` and
    run the cartridge suite with `--exact` for speed changes.

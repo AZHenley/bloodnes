@@ -1,0 +1,37 @@
+namespace bloodnes
+
+// Exercise the release mixer at each static input in capture order.
+// Start every point with the same DC filter state so the first PCM
+// word is proportional to the instantaneous mixer voltage.
+fn measure(mut out: std.bytes.Bytes, mut a: Synth) {
+    a.dc=0.0
+    a.pcm.clear()
+    sample_audio(mut a)
+    out.push_u16_le(a.pcm[0].to_u16())
+}
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let out=std.bytes.Bytes.new()
+        let a=Synth { pcm:[], lfsr:2 }
+        a.voices[2].phase=15
+        for i in 0u64..2 {
+            a.voices[i]=Voice { length:1, period:32, phase:1 }
+        }
+        for value in 0u32..256 {
+            a.voices[0].config=16 | (value & 15).to_u8()
+            a.voices[1].config=16 | (value>>4).to_u8()
+            measure(mut out,mut a)
+        }
+        a.voices[0].length=0
+        a.voices[1].length=0
+        a.voices[3].length=1
+        for value in 0u32..32768 {
+            a.voices[2].phase=(value & 15).to_u8()
+            a.voices[3].config=16 | ((value>>4) & 15).to_u8()
+            a.dac=(value>>8).to_u8()
+            measure(mut out,mut a)
+        }
+        std.sys.Fs.write("levels.bin",out.into_vec())?
+    }
+}
