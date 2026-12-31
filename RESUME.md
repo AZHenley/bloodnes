@@ -129,6 +129,28 @@ git clone https://github.com/pinobatch/holy-mapperel.git "$SCRATCH/holy-mapperel
 python3 tests/mapperel.py --dir "$SCRATCH/holy-mapperel/testroms"
 ```
 
+The Libretro comparison reads the [diagnostic variables](https://github.com/pinobatch/holy-mapperel/tree/4e48b59432b5f1d3c011ac830e40ddf7ed5bbc61#displayed-result)
+at $15–$20 after 450 neutral frames. It checks the same mapper number,
+memory types and sizes, memory test flags and detailed codes on every
+core. Only Bloodnes also checks the displayed text and save-state replay.
+A missing report counts as a miss. Reference misses are printed and only
+Bloodnes failures set the exit status.
+
+```sh
+python3 tests/mapperel.py --include "$HEADERS" \
+  --core "$MESEN2" --core "$NESTOPIA" --core "$FCEUMM"
+```
+
+| Local core | Matching reports |
+| --- | ---: |
+| Bloodnes `fe64d31` | 35/35 |
+| Mesen2 2.0.0 | 35/35 |
+| Nestopia 2.0.0 `f7f5868` | 26/35 |
+| FCEUmm `dac51b8` | 21/35 |
+
+These probes favor extended memory configurations. The scores only
+describe this set and the tested core revisions.
+
 The older HolyDiverBatman builds in the catalog remain separate.
 Both FME-7 builds show `0010` (IRQ). Their first IRQ wait initializes Y
 to −27. The [new driver](https://github.com/pinobatch/holy-mapperel/blob/4e48b59432b5f1d3c011ac830e40ddf7ed5bbc61/src/mmc3drivers.s#L534-L592)
@@ -444,20 +466,19 @@ frames later, respectively, in a separate 60-frame search.
 
 ## Current speed comparison
 
-Build `569983a` includes the NTSC emphasis renderer and inlines the
-instruction step into the frame loop. It averaged 2.4% higher throughput
-than `90eaffb` on the same Apple M5 Max. Nestopia was faster on Zelda and
-Mega Man. Bloodnes was faster on the two MMC3 scripts and 4.0% faster
-than Nestopia across this set. FCEUmm averaged 4.24 times Bloodnes's
-throughput. Core settings, startup states and rendering differ.
+Build `fe64d31` averaged 0.3% lower throughput than `7824b89` on the
+Apple M5 Max with the same four 1,500-frame input scripts. Nestopia
+led on Zelda and Mega Man. Bloodnes led Nestopia on the two MMC3
+scripts and by 4.2% across this set. FCEUmm averaged 4.26 times
+Bloodnes's throughput. Core settings, startup states and rendering differ.
 
-| Median fps | Bloodnes | 90eaffb | Mesen2 | Nestopia | FCEUmm |
+| Median fps | Bloodnes | 7824b89 | Mesen2 | Nestopia | FCEUmm |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Zelda | 4,303.1 | 4,256.4 | 972.5 | 5,010.5 | 17,118.8 |
-| Mega Man | 4,223.9 | 4,098.8 | 900.3 | 4,596.8 | 20,391.5 |
-| Super Mario Bros. 3 | 3,747.7 | 3,673.2 | 861.2 | 3,216.0 | 17,029.2 |
-| Mega Man III | 3,831.4 | 3,710.9 | 897.4 | 3,006.6 | 14,144.7 |
-| Geometric mean | 4,019 | 3,927 | 907 | 3,863 | 17,029 |
+| Zelda | 4,290.4 | 4,305.7 | 967.1 | 4,940.8 | 17,363.6 |
+| Mega Man | 4,195.7 | 4,198.9 | 878.2 | 4,568.7 | 20,377.0 |
+| Super Mario Bros. 3 | 3,741.2 | 3,738.1 | 871.0 | 3,238.1 | 17,004.7 |
+| Mega Man III | 3,808.7 | 3,846.0 | 899.4 | 2,976.7 | 14,066.6 |
+| Geometric mean | 4,002 | 4,015 | 903 | 3,841 | 17,056 |
 
 The run used the same four scripts, five trials and native video settings
 as the previous comparison. Each Bloodnes pair matched the sampled video

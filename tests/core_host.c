@@ -170,7 +170,8 @@ int main(int argc,char **argv) {
     }
     int coin=argc==4 && !strcmp(argv[3],"--accuracycoin");
     int vrc=argc==4 && !strcmp(argv[3],"--vrctest");
-    if ((!coin && !vrc && argc!=3) || retro_api_version()!=RETRO_API_VERSION) return 1;
+    int mapperel=argc==4 && !strcmp(argv[3],"--mapperel");
+    if ((!coin && !vrc && !mapperel && argc!=3) || retro_api_version()!=RETRO_API_VERSION) return 1;
     FILE *rom=fopen(argv[1],"rb"), *movie=fopen(argv[2],"rb");
     if (!rom || !movie || fseek(rom,0,SEEK_END)) return 2;
     long size=ftell(rom);
@@ -203,8 +204,9 @@ int main(int argc,char **argv) {
     if (screens && fclose(screens)) return 6;
     fclose(movie);
     fprintf(stderr,"core %s %s\n",info.library_name,info.library_version);
-    if (coin || vrc) {
-        size_t start=vrc ? 0x80 : 0x400, end=vrc ? 0x89 : 0x499;
+    if (coin || vrc || mapperel) {
+        size_t start=mapperel ? 0x15 : vrc ? 0x80 : 0x400;
+        size_t end=mapperel ? 0x21 : vrc ? 0x89 : 0x499;
         const uint8_t *ram=retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
         size_t size=retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM);
         printf("{\"frames\":%u,\"results\":\"",frames);
