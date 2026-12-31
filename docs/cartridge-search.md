@@ -1,20 +1,20 @@
 # Missing cartridges and revisions
 
-The December 31, 2026 [audit](compatibility.md) left **462 NES configurations**
+The December 31, 2026 [audit](compatibility.md) left **456 NES configurations**
 unavailable. A catalog match identifies which cartridge to look for. Only a
 successful replay can add test coverage.
 
 | Missing NES cases | NTSC | PAL | Total |
 | --- | ---: | ---: | ---: |
-| Retail | 88 | 350 | 438 |
+| Retail | 82 | 350 | 432 |
 | Prototype only | 17 | 6 | 23 |
 | Competition | 1 | 0 | 1 |
-| All | 106 | 356 | 462 |
+| All | 100 | 356 | 456 |
 
 We classified a case as retail when at least one eligible cartridge lacks
 both the prototype flag and the competition subclass. This is a proxy for
-retail status in the pinned 2016 catalog. US retail labels have 640 of 675
-represented. The broader 640 of 677 includes two additional targets,
+retail status in the pinned 2016 catalog. US retail labels have 646 of 675
+represented. The broader 646 of 677 includes two additional targets,
 [Virus](https://arcade.vastheman.com/minimaws/softwarelist/nes/virus) and
 [Nintendo World Championships 1990](https://arcade.vastheman.com/minimaws/softwarelist/nes/nwc90).
 
@@ -36,7 +36,7 @@ selection on both cartridges.
 
 ## US retail titles without a replay
 
-These 35 titles account for 39 configurations. Four have two missing
+These 29 titles account for 33 configurations. Four have two missing
 revisions each. The table links checksums to cartridge records. CRC32 helps
 with quick identification. Verify the full headerless SHA-1 in the CSV.
 
@@ -47,19 +47,13 @@ with quick identification. Verify the full headerless SHA-1 in the CSV.
 | Karnov | NES-KV-USA | [`548A2C3C`](https://arcade.vastheman.com/minimaws/softwarelist/nes/karnov) |
 | Kung-Fu Heroes | NES-CE-USA | [`AA74A4D8`](https://arcade.vastheman.com/minimaws/softwarelist/nes/kungfuh) |
 | M.U.S.C.L.E.: Tag Team Match | NES-MS-USA | [`8FF31896`](https://arcade.vastheman.com/minimaws/softwarelist/nes/muscle) |
-| Mad Max | NES-3M-USA | [`026E41C5`](https://arcade.vastheman.com/minimaws/softwarelist/nes/madmax) |
 | Magic Johnson's Fast Break | NES-JF-USA | [`C6C2EDB5`](https://arcade.vastheman.com/minimaws/softwarelist/nes/magicjfb) |
-| Magmax | NES-MM-USA | [`81389607`](https://arcade.vastheman.com/minimaws/softwarelist/nes/magmax) |
-| Mario Is Missing! | NES-MQ-USA | [`2055971A`](https://arcade.vastheman.com/minimaws/softwarelist/nes/mariomisu) |
 | Mighty Bomb Jack | NES-BJ-USA | [`AAC2E75E`](https://arcade.vastheman.com/minimaws/softwarelist/nes/mightybju) |
 | Miracle Piano Teaching System, The | NES-9M-USA | [`92C138E4`](https://arcade.vastheman.com/minimaws/softwarelist/nes/miraclep) |
-| Pipe Dream | NES-4P-USA | [`BCE77871`](https://arcade.vastheman.com/minimaws/softwarelist/nes/pipedrem) |
 | Punch-Out!! | NES-QP-USA | [`B95E9E7F`](https://arcade.vastheman.com/minimaws/softwarelist/nes/punchoutu) |
-| Rescue: The Embassy Mission | NES-HZ-USA | [`63FCC0DD`](https://arcade.vastheman.com/minimaws/softwarelist/nes/rescueu) |
 | RoboCop 2 | NES-2C-USA | [`B4CDF95F`](https://arcade.vastheman.com/minimaws/softwarelist/nes/robocop2ua), [Rev A `990985C0`](https://arcade.vastheman.com/minimaws/softwarelist/nes/robocop2u) |
 | Rollergames | NES-U5-USA | [`AA4997C1`](https://arcade.vastheman.com/minimaws/softwarelist/nes/rollergu) |
 | Sesame Street Countdown | NES-85-USA | [`5CF6A82E`](https://arcade.vastheman.com/minimaws/softwarelist/nes/sesame) |
-| Shooting Range | NES-ZS-USA | [`851EB9BE`](https://arcade.vastheman.com/minimaws/softwarelist/nes/shootrng) |
 | Short Order / Eggsplode! | NES-OR-USA | [`6435C095`](https://arcade.vastheman.com/minimaws/softwarelist/nes/eggsplod) |
 | Simpsons, The: Bart vs. The World | NES-Y9-USA | [`7416903F`](https://arcade.vastheman.com/minimaws/softwarelist/nes/bartvswu) |
 | Sky Kid | NES-SY-USA | [`3322105A`](https://arcade.vastheman.com/minimaws/softwarelist/nes/skykid) |
@@ -89,8 +83,8 @@ python3 tests/catalog_search.py --report "$D/japan.json" --csv "$D/famicom-searc
 ```
 
 [No-Intro](catalog-triage.md) matched the combined chip size and SHA-1 of
-440 NES cases. [MAME](https://github.com/mamedev/mame/blob/f8e4e45120768779b55cdfd682e505f26216baf3/hash/nes.xml)
-matched ordered program and graphics chips for those 440 and 19 more.
+434 NES cases. [MAME](https://github.com/mamedev/mame/blob/f8e4e45120768779b55cdfd682e505f26216baf3/hash/nes.xml)
+matched ordered program and graphics chips for those 434 and 19 more.
 Repeated mappings of the same chip count once. Region, timing and board
 come from the audit. Identical chips may appear under other names or markets.
 MAME credits BootGod for cartridge data, so these sources overlap.

@@ -1,9 +1,33 @@
 # Licensed NES compatibility
 
-The December 31, 2026 run covered **665 of 1,127 catalog configurations**.
+The December 31, 2026 audit covered **671 of 1,127 catalog configurations**.
 Each available case completed a deterministic input and save-state replay.
-**462 configurations were unavailable**. These counts measure test coverage.
+**456 configurations were unavailable**. These counts measure test coverage.
 They cannot establish that every level, peripheral, timing edge or ending works.
+
+## Latest additions
+
+The latest audit repeated the short checks for the entire library. Extended
+replay and two-core figures combine the previous 665 cases with six new
+US cartridges tested on `600c937`. All six reproduced the final save state.
+The table counts sampled pictures whose color boundaries matched within
+two frames. It preserves the original controller timing.
+
+| Game | Short run, either core | Extended, Mesen 2 | Extended, Nestopia |
+| --- | ---: | ---: | ---: |
+| Mad Max | 3/3 | 13/13 | 13/13 |
+| Magmax | 1/3 | 5/13 | 5/13 |
+| Mario Is Missing! | 3/3 | 12/13 | 12/13 |
+| Pipe Dream | 3/3 | 3/13 | 7/13 |
+| Rescue: The Embassy Mission | 2/3 | 12/13 | 12/13 |
+| Shooting Range | 3/3 | 13/13 | 13/13 |
+
+Magmax triggered the [review rule](#visual-disagreements) on extended
+frames 1,740, 2,340, 2,640, 2,940 and 3,240. Both references matched all
+five when given input one frame earlier. Physical timing remains open.
+Mario Is Missing! changed only RAM in the short input check. A longer
+bot run saw 28 distinct pictures and replayed exactly. A separate Zapper
+recording also replayed exactly in Shooting Range.
 
 ## Scope
 
@@ -22,15 +46,15 @@ For its second case the runner builds a temporary header for the other board.
 
 | Measurement | Result |
 | --- | ---: |
-| Distinct payloads replayed | 643 / 1,105 |
-| NTSC configurations replayed | 643 / 749 |
+| Distinct payloads replayed | 649 / 1,105 |
+| NTSC configurations replayed | 649 / 749 |
 | PAL configurations replayed | 22 / 378 |
-| US title labels with at least one revision replayed | 640 / 677 |
+| US title labels with at least one revision replayed | 646 / 677 |
 | Cartridge mapper IDs exercised with catalog games | 17 / 18 |
-| Configurations with a separate two-core comparison | 665 / 665 |
-| Reviewed ending recordings matched | 30 / 30 across 21 games |
+| Configurations with a separate two-core comparison | 671 / 671 |
+| Reviewed ending recordings matched | 33 / 33 across 24 games |
 
-Of 729 local files, 628 matched directly, six repeated identical chips and
+Of 735 local files, 634 matched directly, six repeated identical chips and
 ten contained extra copier data. The latter ten include Donkey Kong
 Classics, which supplies both an NTSC and a PAL case. The recovered chip data
 must match the catalog hash. We also replayed each original file
@@ -39,8 +63,8 @@ cartridge information and run signatures. The other 85 files receive no
 NES catalog credit. Of 22 PAL cases, 21 used timing overrides on shared data.
 The PAL three-game cartridge declares its timing in the NES 2.0 header.
 
-The missing cases comprise **106 NTSC and 356 PAL configurations** covering
-462 distinct payloads. Mappers 37, 47 and 105 passed synthetic bank-switching
+The missing cases comprise **100 NTSC and 356 PAL configurations** covering
+456 distinct payloads. Mappers 37, 47 and 105 passed synthetic bank-switching
 checks. Only mapper 105 lacks a matching local release. Reference cores disagreed on
 some registers for 37 and 105. Hardware measurements are needed to resolve them.
 
@@ -51,18 +75,18 @@ fixed upper banks and the recovered program chip. The original archives
 are never modified.
 
 The [metadata inventory](catalog-triage.md) classifies the remaining files.
-Across the 85 unmatched archives, 24 have at least one complete program
-or graphics region matching a chip in 27 missing cases. Shared graphics
+Across the 85 unmatched archives, 20 have at least one complete program
+or graphics region matching a chip in 22 missing cases. Shared graphics
 can occur in distinct games or regions. These partial matches receive no
 release credit. The [cartridge search](cartridge-search.md) identifies all
-37 uncovered US labels, including 35 retail titles.
+31 uncovered US labels, including 29 retail titles.
 
 ## Hardware and regional coverage
 
 `tests/catalog_boards.py` generates original 6502 diagnostics for the
 136 distinct configurations of mapper, submapper, timing, memory sizes
 and mirroring in this inventory. All 83 NTSC and 53 PAL profiles passed.
-The 462 missing cases involve 97 profiles. Of these, 53 currently have
+The 456 missing cases involve 97 profiles. Of these, 53 currently have
 no matching local game. Tests check such behavior as bank changes,
 name table wiring, RAM selection, graphics memory reads and frame duration.
 They cannot exercise missing game logic, cartridge quirks or peripherals.
@@ -93,15 +117,15 @@ saves the machine, waits 360 frames, restores, applies a controller sequence
 and repeats the active path. Both the end report and the entire serialized
 state must repeat byte for byte.
 
-It compares video and CPU RAM with the idle branch. For 108 cases that
+It compares video and CPU RAM with the idle branch. For 109 cases that
 needed a longer check, the runner predicted alternate controller paths and
 compared a light gun trigger pull with a released gun. It verifies chosen
-predictions against actual execution. 550 cases changed the video and 115
+predictions against actual execution. 555 cases changed the video and 116
 changed RAM alone. A RAM change can be just a controller value stored by
 the game. A response does not establish that the game reached a playable level.
 
 The optional extended run added 3,600 NTSC or 3,000 PAL frames per case,
-**2,380,800 frames** in total before retries. All 665 cases reproduced
+**2,402,400 frames** in total before retries. All 671 cases reproduced
 the final ten nominal seconds from a late snapshot, including the full
 serialized machine state. The script uses ordinary controllers. It can
 leave a game paused, on a menu or waiting for a peripheral.
@@ -113,7 +137,7 @@ Power Pad run finished the Stadium Events 100 m race. The Zapper test hit
 10 of 10 targets in Duck Hunt. The Arkanoid test checked paddle movement,
 launch, prediction and rewind. Paddle conversion time remains approximate.
 
-All 729 local files completed save-state migration checks. All 729
+All 735 local files completed save-state migration checks. All 735
 short and 87 extended input movies replayed exactly. The
 [seeded fuzzers](fuzzing.md) also test state and timing equivalence.
 The [reviewed end scenes](../RESUME.md#reviewed-game-endings)
@@ -129,13 +153,13 @@ stay in the denominator and never earn exact matches.
 
 | Timing | Samples | First reference | Nestopia | Between references |
 | --- | ---: | ---: | ---: | ---: |
-| NTSC with pads | 1,926 | 1,718 Mesen 2 | 1,718 | 1,724 |
+| NTSC with pads | 1,944 | 1,733 Mesen 2 | 1,733 | 1,741 |
 | PAL | 66 | 58 FCEUmm | 59 | 56 |
 
 Stadium Events used a Power Pad. Original Mesen and FCEUmm matched all
 three samples and each other after checking all twelve sensors. Including
-those samples, 1,806 of 1,995 edge maps matched at least one reference,
-1,753 matched both and 123 were solid against both. In 661 of 665 cases at
+those samples, 1,821 of 2,013 edge maps matched at least one reference,
+1,768 matched both and 124 were solid against both. In 667 of 671 cases at
 least one sample matched one reference. Athena had three solid
 pictures. Demon Sword had one solid sample and small differences on two
 others. Battletoads & Double Dragon and Snake Rattle ’n Roll also had
@@ -172,12 +196,12 @@ We selected all five flagged cases and the four cases without an
 exact primary sample for 13 checks apiece on the extended controller
 path. Athena and Snake Rattle ’n Roll each matched at least one
 reference at ten checkpoints. Battletoads & Double Dragon matched at
-five and Demon Sword matched at one. Across the two experiments **665 of 665 available cases**
+five and Demon Sword matched at one. Across the two experiments **671 of 671 available cases**
 had an exact edge match at least once. A single matching picture can be
 a title screen. It says little about sustained agreement.
 
-Of 117 additional samples, 11 met the review rule. Six matched both cores
-with earlier reference input. The other five were Chubby Cherub with
+Of the 117 samples from those nine cases, 11 met the review rule. Six matched
+both cores with earlier reference input. The other five were Chubby Cherub with
 the original copier image. Using catalog chips on the references, Nestopia
 matched all 13 Chubby Cherub samples and Mesen 2 matched five. Ikari
 Warriors II had zero exact matches in the 13 extended samples with original

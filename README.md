@@ -83,12 +83,12 @@ or [explore a library with bots](docs/agents.md#explore-a-library-with-bots).
 | Check | Recorded result |
 | --- | --- |
 | [AccuracyCoin](docs/testing.md#accuracy-checks) | **147/147** hardware diagnostics passed in both CPU modes |
-| [Licensed NES catalog](docs/compatibility.md) | All **665 tested** cartridge configurations completed extended replay (1,127 cataloged) |
+| [Licensed NES catalog](docs/compatibility.md) | All **671 tested** cartridge configurations completed extended replay (1,127 cataloged) |
 | [Game endings](RESUME.md#reviewed-game-endings) | **33 routes across 24 games** reproduced their reviewed ending scenes |
 | [Performance](docs/performance.md#results) | **4,974 FPS** geometric mean across 12 games on an Apple M5 Max with profile-guided optimization, RGB video and 48 kHz audio |
 
 The [playthrough report](docs/top-ten.md) covers all 32 stages of a warpless
 *Super Mario Bros.* run, 990 hits in *Duck Hunt* and recordings that still
-fall out of sync. The catalog run lacked **462 cartridge configurations**. [Physical console timing](docs/speedrunning.md) needs further testing.
+fall out of sync. The catalog run lacked **456 cartridge configurations**. [Physical console timing](docs/speedrunning.md) needs further testing.
 
 [Run the tests](docs/testing.md) · [Read the validation log](RESUME.md) · [Development plan](PLAN.md)
