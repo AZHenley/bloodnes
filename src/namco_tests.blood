@@ -62,6 +62,25 @@ test "Namco counter saturates at 32767 and only writes acknowledge" {
     assert !c.bus.board.irq && !c.bus.board.running
 }
 
+test "Namco interrupt is a level while the enabled counter holds 32767" {
+    let b=cartridge(board_fixture(19)) ?? return assert false
+    let c=power(move b)
+    wr(mut c.bus,0x5000,255)
+    wr(mut c.bus,0x5800,127)
+    assert !c.bus.board.irq
+    wr(mut c.bus,0x5800,255)
+    assert c.bus.board.irq && !c.bus.board.running
+    // Writing the same value again does not acknowledge it.
+    wr(mut c.bus,0x5000,255)
+    assert c.bus.board.irq
+    wr(mut c.bus,0x5000,254)
+    assert !c.bus.board.irq && c.bus.board.running
+    clock_bus(mut c.bus)
+    assert c.bus.board.irq
+    wr(mut c.bus,0x5800,127)
+    assert !c.bus.board.irq
+}
+
 test "Namco PPU pattern and nametable fetches can trade CHR and internal pages" {
     let b=cartridge(board_fixture(19)) ?? return assert false
     let p=display()
