@@ -13,6 +13,7 @@ from zipfile import BadZipFile
 
 from endings import ROOT, cartridges, inputs
 from route_inputs import recording
+from match_inputs import match_stream
 
 HERE = Path(__file__).resolve().parent
 FIELDS = ('frames', 'input_frame', 'polls', 'cycles', 'pc', 'halt',
@@ -67,6 +68,11 @@ def validate(expected, actual, halt=False):
 def play(case, original, rom, args, work, expected):
     if original:
         mode, stream, connected = legacy(original, args.legacy_inputs, args.fetch)
+    elif case['source'] == 'script':
+        stream = match_stream(case['movie'], int(case['frames']))
+        if sha256(stream).hexdigest() != case['input_sha256'] or int(case['trim']):
+            raise ValueError('script checksum or alignment mismatch')
+        mode, connected = 'frames', True
     elif case['source'] == 'r08':
         if not re.fullmatch(r'[A-Za-z0-9_]+\.r08', case['movie']):
             raise ValueError('invalid latch recording name')
@@ -108,7 +114,7 @@ def play(case, original, rom, args, work, expected):
 
 
 def goal_status(cases):
-    return 2 if any(c['status'] in ('review', 'halt', 'miss') for c in cases) else 0
+    return 2 if any(c['status'] in ('review', 'halt', 'miss', 'loss') for c in cases) else 0
 
 
 def main():
@@ -173,6 +179,7 @@ def main():
     unresolved = sum(c['status']=='review' for c in cases.values())
     print(unresolved, 'recordings still need outcome review or resynchronization')
     print(sum(c['status']=='miss' for c in cases.values()), 'recorded target misses')
+    print(sum(c['status']=='loss' for c in cases.values()), 'completed matches lost')
     return goal_status(cases.values()) if args.require_goals else 0
 
 

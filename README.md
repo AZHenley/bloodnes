@@ -26,7 +26,7 @@ player to SDL3. The optional [Mac game library](host/mac/) uses SwiftUI.
 
 **All 646 US retail games we tested** loaded and passed save-state replay
 on desktop and WebAssembly. That covers [646 of 675 titles in our catalog](docs/cartridge-search.md).
-In [longer tests across 336 games](docs/playthroughs.md), **84 games reached
+In [longer tests across 374 games](docs/playthroughs.md), **88 games reached
 a reviewed ending** and **9 more met a match, race or score goal**.
 
 Bloodnes was the only emulator here to pass **all 191 hardware and cartridge
@@ -104,7 +104,7 @@ or [explore a library with bots](docs/agents.md#explore-a-library-with-bots).
 | --- | --- |
 | [AccuracyCoin](docs/testing.md#accuracy-checks) | **147/147** hardware diagnostics passed in both CPU modes |
 | [Licensed NES catalog](docs/compatibility.md) | All **671 tested** cartridge configurations completed extended replay (1,127 cataloged) |
-| [Long playthroughs](docs/playthroughs.md) | **540 recordings** reproduced 18,505 checkpoints over 29.95 million frames, including known misses |
+| [Long playthroughs](docs/playthroughs.md) | **578 recordings** reproduced 19,670 checkpoints over 31.84 million frames, including known misses |
 | [Optimization checks](docs/testing.md#verify-an-optimization) | WebAssembly matched the previous build on **75,000 frames**, **59,898,106 audio samples** and **250 save states** |
 
 The [playthrough report](docs/top-ten.md) covers all 32 stages of a warpless

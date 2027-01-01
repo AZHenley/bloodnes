@@ -1,6 +1,8 @@
 """Fast self-checks for playthrough parsers, measurements and classifications."""
 import csv
 from io import BytesIO
+from hashlib import sha256
+from match_inputs import match_stream, MATCHES
 import json
 from pathlib import Path
 import unittest
@@ -143,8 +145,19 @@ class ControllerTests(unittest.TestCase):
     def test_strict_goals(self):
         goals = [dict(status=s) for s in ('ending', 'result', 'milestone')]
         self.assertEqual(goal_status(goals), 0)
-        for status in ('miss', 'review', 'halt'):
+        for status in ('miss', 'review', 'halt', 'loss'):
             self.assertEqual(goal_status(goals+[dict(status=status)]), 2)
+
+    def test_match_inputs(self):
+        for name in MATCHES:
+            stream = match_stream(name, 4000)
+            self.assertEqual(len(stream), 12000)
+            self.assertFalse(any(stream[::3]) or any(stream[2::3]))
+            self.assertEqual(stream[1::3][300:304], bytes([8, 8, 8, 0]))
+            self.assertEqual(stream[:1800], match_stream(name, 600))
+        for name, frames in (('invalid', 1), ('match001', 0), ('match001', 1000001)):
+            with self.assertRaises(ValueError):
+                match_stream(name, frames)
 
     def test_manifest(self):
         with (HERE/'playthroughs.csv').open() as f:
@@ -156,14 +169,20 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(len(checks), len(cases))
         self.assertEqual(len({row['input_sha256'] for row in cases}),len(cases))
         for r in cases:
-            self.assertRegex(r['route'], r'^(tas|legacy|poll)[0-9]+$')
-            self.assertIn(r['status'], ['ending','result','milestone','miss','review','halt'])
+            self.assertRegex(r['route'], r'^(tas|legacy|poll|match)[0-9]+$')
+            self.assertIn(r['status'], ['ending','result','loss','milestone','miss','review','halt'])
             self.assertIn(r['ram'], ['zero','striped','ones'])
             self.assertIn(r['port2'], ['empty','pad'])
             if r['source']=='legacy':
                 ref = old.pop(r['movie'])
                 for field in ('cart_sha256','input_sha256'):
                     self.assertEqual(r[field], ref[field])
+            elif r['source']=='script':
+                self.assertEqual(r['movie'], r['route'])
+                data = match_stream(r['movie'], int(r['frames']))
+                for field in ('input_sha256', 'stream_sha256'):
+                    self.assertEqual(r[field], sha256(data).hexdigest())
+                self.assertEqual((r['port2'], r['trim']), ('pad', '0'))
             elif r['source']=='r08':
                 self.assertRegex(r['route'], r'^poll[0-9]+$')
                 self.assertRegex(r['movie'], r'^[A-Za-z0-9_]+\.r08$')

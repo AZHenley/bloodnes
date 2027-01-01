@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PRIORITY = ('ending', 'result', 'halt', 'miss', 'milestone', 'review')
+PRIORITY = ('ending', 'result', 'loss', 'halt', 'miss', 'milestone', 'review')
 
 
 def summarize(rows):
@@ -17,6 +17,7 @@ def summarize(rows):
     return (f"We tried {len(rows):,} distinct controller recordings on {len(outcomes):,} games.\n"
             f"We reviewed endings in {counts['ending']} games and match, race or score outcomes "
             f"in {counts['result']} more.\n"
+            f"We finished and lost matches in {counts['loss']} other games.\n"
             f"Another {counts['milestone']} reached a milestone short of a full ending. "
             f"Of the rest, {counts['miss']} missed a target,\n"
             f"{counts['halt']} halted and {counts['review']} still need review.")
