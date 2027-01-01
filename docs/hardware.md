@@ -249,3 +249,10 @@ emphasis use RGB PNGs. Other frames keep the indexed format. Agent
 `image_crc` and the `run` and `replay` video checksums still cover the raw
 palette indices. Use the PNG when comparing tints. See the
 [color tests](../RESUME.md#ntsc-color-emphasis) for calibration limits.
+
+A second PPUADDR write during rendering copies t into v four dots after
+the write cycle begins. When the copy lands on a scroll increment, both
+registers keep the [bitwise AND of the two addresses](https://www.nesdev.org/wiki/PPU_glitches#PPU-internal_bus_conflicts).
+Console recordings of `split_scroll_delay.nes` show the resulting jump to
+the [top of a nametable](https://forums.nesdev.org/viewtopic.php?p=230336#p230336).
+Tests on an [NTSC console](https://forums.nesdev.org/viewtopic.php?p=231274#p231274) confirm the coarse X case.

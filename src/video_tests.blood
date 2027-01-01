@@ -432,6 +432,43 @@ test "a delayed PPUADDR reload keeps the preceding name address low byte across 
     assert freeze(c)==expected
 }
 
+test "a PPUADDR write landing on a scroll increment keeps the AND of both addresses" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.video.mask=8
+    let start=freeze(c)
+    // split_scroll_delay.nes writes $0100-$03A0 at the end of scanline 63.
+    // Consoles show $0100 or $0000 whenever the copy meets dot 256:
+    // https://forums.nesdev.org/viewtopic.php?p=230336#p230336
+    // Of $0101-$011F an NTSC console keeps only $0102 there:
+    // https://forums.nesdev.org/viewtopic.php?p=231274#p231274
+    for target in 0x0100u16..0x03c0 {
+        for first in [251u16,252,253] {
+            assert thaw(mut c,start)
+            c.bus.video.line=63
+            c.bus.video.dot=first
+            c.bus.video.second=true
+            c.bus.video.v=0x70e1
+            c.bus.video.t=target & 0xff00
+            wr(mut c.bus,0x2006,(target & 255).to_u8())
+            clock_bus(mut c.bus)
+            if first==252 { assert c.bus.video.v==target & 0x0102 && c.bus.video.t==c.bus.video.v }
+            else { assert c.bus.video.t==target }
+        }
+    }
+    // Elsewhere only coarse X and the horizontal nametable can conflict.
+    for copy in [8u16,200,248,328,336] {
+        assert thaw(mut c,start)
+        c.bus.video.dot=copy-4
+        c.bus.video.second=true
+        c.bus.video.v=0x2045
+        c.bus.video.t=0x3700
+        wr(mut c.bus,0x2006,0xee)
+        clock_bus(mut c.bus)
+        assert c.bus.video.v==0x33e6 && c.bus.video.t==0x33e6
+    }
+}
+
 test "latched attribute and pattern addresses preserve all six upper pins" {
     let p=display()
     p.v=0x5c70
