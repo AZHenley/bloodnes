@@ -33,6 +33,8 @@ pub fn web_movie(handle: u64, input: [u8]) -> bool {
     let t:Timeline=std.hot.box_take(handle)
     t.live.bus.movie=input.to_vec()
     t.live.bus.movie_at=0
+    // Earlier frames ran without this movie, so a rewind can't return to them.
+    forget(mut t.past)
     std.hot.box_put(handle,move t)
     true
 }
