@@ -74,6 +74,59 @@ test "old copier signatures cannot turn UxROM into GxROM" {
     assert nes2.id==66
 }
 
+// NES 2.0 image with header bytes 4, 5 and 9 and a payload of n bytes.
+fn sized_fixture(id: u8, prg: u8, tiles: u8, upper: u8, n: u64) -> Vec<u8> {
+    let raw=zeros(16+n)
+    raw[0]=78; raw[1]=69; raw[2]=83; raw[3]=26
+    raw[4]=prg; raw[5]=tiles; raw[6]=id<<4; raw[7]=(id & 240) | 8; raw[9]=upper
+    raw
+}
+
+test "NES 2.0 ROM sizes use the upper bits and the exponent form" {
+    let uxrom=cartridge(sized_fixture(2,0,0,1,4194304)) ?? return assert false
+    switch_bank(mut uxrom,0x8000,200,1)
+    assert uxrom.code[0]==200*16384 && uxrom.code[4]==255*16384
+    let cnrom=cartridge(sized_fixture(3,2,0,16,32768+2097152)) ?? return assert false
+    switch_bank(mut cnrom,0x8000,200,1)
+    assert pattern(cnrom,0x1fff)==200*8192+8191
+    // Galaxian has a single 8 KiB program chip, 2^13 * 1.
+    let raw=sized_fixture(0,52,1,15,16384)
+    for i in 0u64..8192 { raw[16+i]=(i>>5).to_u8() }
+    let small=cartridge(raw) ?? return assert false
+    for i in 0u16..1024 { assert program(small,0x8000+i*32)==(i & 255).to_u8() }
+    for n in 0u64..raw.len() { assert cartridge(raw[0..n]) is .None }
+    raw[4]=48
+    assert cartridge(raw) is .None
+    // The largest exponents must fail without an overflow.
+    for low in 0u64..256 {
+        raw[4]=low.to_u8(); raw[5]=255; raw[9]=255
+        assert cartridge(raw) is .None
+        raw[4]=255; raw[5]=low.to_u8()
+        assert cartridge(raw) is .None
+    }
+}
+
+test "MMC2 and MMC4 latches stay inside every pattern chip that loads" {
+    for id in [9u8,10] {
+        // All exponent sizes from 1 KiB to 56 KiB. Only whole 8 KiB steps load.
+        for low in 40u8..56 {
+            let n=((low & 3).to_u64()*2+1)<<(low>>2).to_u64()
+            let .Some(b)=cartridge(sized_fixture(id,2,low,0xf0,32768+n)) else {
+                assert n%8192 != 0
+                continue
+            }
+            assert b.chr.len()==n
+            for bank in 0u8..32 {
+                for i in 0u64..4 { b.bank[i]=bank }
+                for a in [0xfd8u16,0xfe8,0x1fd8,0x1fe8] {
+                    let _=fetch_pattern(mut b,a)
+                    for page in 0u64..8 { assert b.tiles[page]+1024<=n }
+                }
+            }
+        }
+    }
+}
+
 test "CPROM fixes the low pattern table and banks the high half" {
     let b=cartridge(board_fixture(13)) ?? return assert false
     switch_bank(mut b,0x8000,3,1)

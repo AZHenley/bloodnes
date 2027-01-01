@@ -17,6 +17,9 @@ Bloodnes implements 73 mapper IDs. Support varies by board.
 77, 78, 79, 80, 82, 85, 86, 87, 88, 89, 92, 93, 94, 95, 96, 97, 101, 105, 113,
 118, 119, 140, 152, 153, 154, 159, 180, 184, 185, 206, 207, 210 and 232.
 
+Each ROM chip must be a multiple of 8 KiB. That includes the [NES 2.0](https://www.nesdev.org/wiki/NES_2.0)
+sizes that need header byte 9, such as Galaxian's 8 KiB program chip.
+
 ### Board variants and bank switching
 
 [Irem H3001](https://www.nesdev.org/wiki/INES_Mapper_065) implements the

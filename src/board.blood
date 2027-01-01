@@ -272,21 +272,34 @@ fn unrom_windows(raw: [u8], expected: u32) -> Option<Vec<u8>> {
     .Some(prg)
 }
 
+// NES 2.0 adds four upper bits to each ROM size. All four set select
+// 2^E * (2M+1) bytes for other sizes, such as Galaxian's 8 KiB chip.
+fn rom_bytes(low: u8, high: u8, unit: u64) -> u64 {
+    if high<15 { return ((high.to_u64()<<8) | low.to_u64())*unit }
+    // A clamped exponent still exceeds any file and keeps the sums in range.
+    ((low & 3).to_u64()*2+1)<<std.num.min((low>>2).to_u64(),40)
+}
+
 fn cartridge(data: [u8]) -> Option<Board> {
     if data.len() < 16 || le32(data,0) != 0x1A53454E { return .None }
     let f = data[6]
     let v2 = data[7] & 12 == 8
-    if v2 && (data[9] != 0 || (data[8] & 15) != 0) { return .None }
+    if v2 && (data[8] & 15) != 0 { return .None }
     // Some early copier tools signed bytes 7-15. The signature may
     // itself have been partially overwritten by a later tagging tool.
     let signed = !v2 && ((data[7]==68 && data[8]==105 && data[9]==115)
         || (data[7]==80 && data[8]==49 && data[9]==49 && data[10]==78 && data[11]==105))
     let id = if signed { f >> 4 } else { (f >> 4) | (data[7] & 240) }
     let at: u64 = if f & 4 != 0 { 528 } else { 16 }
-    let end = at + data[4].to_u64()*16384
+    let upper = if v2 { data[9] } else { 0 }
+    let prg_bytes=rom_bytes(data[4],upper & 15,16384)
+    let chr_bytes=rom_bytes(data[5],upper>>4,8192)
+    let end = at + prg_bytes
     let tiles=data[5]
-    let stop = end + tiles.to_u64()*8192
-    if at == end || stop > data.len() { return .None }
+    let stop = end + chr_bytes
+    // Bank switching assumes whole 8 KiB steps. The MMC2 latch would read
+    // past the end of a 1 KiB pattern chip.
+    if at == end || stop > data.len() || prg_bytes%8192 != 0 || chr_bytes%8192 != 0 { return .None }
     let fingerprint=std.hash.crc32(data[0..stop])
     let crc=if v2 { 0u32 } else { std.hash.crc32(data[at..stop]) }
     let chr_start=end
@@ -313,9 +326,9 @@ fn cartridge(data: [u8]) -> Option<Board> {
     // CNROM. Limit this fallback to the standard CNROM capacities.
     if signed && id==0 && data[4]<=2 && (tiles==2 || tiles==4) { id=3 }
     match id { 0|1|2|3|4|5|7|9|10|11|13|16|18|19|21|22|23|24|25|26|28|31|32|33|34|37|47|48|64|65|66|67|68|69|70|71|72|73|75|76|77|78|79|80|82|85|86|87|88|89|92|93|94|95|96|97|101|105|113|118|119|140|152|153|154|159|180|184|185|206|207|210|232 => (), _ => return .None }
-    if (id==9 && data[4]<2) || (id==119 && stop==end) { return .None }
+    if (id==9 && prg_bytes<32768) || (id==119 && stop==end) { return .None }
     let sub=if v2 { data[8] >> 4 } else { 0 }
-    if id==77 && tiles==0 { return .None }
+    if id==77 && stop==end { return .None }
     if id==185 {
         if sub==0 { sub=cnrom_pins(if v2 { std.hash.crc32(data[at..stop]) } else { crc }) }
         if sub!=0 && (sub<4 || sub>7) { return .None }
@@ -339,7 +352,7 @@ fn cartridge(data: [u8]) -> Option<Board> {
         if shift>7 { chr_ram=64u64<<shift }
     }
     if id==96 {
-        if tiles!=0 { return .None }
+        if stop!=end { return .None }
         chr_ram=32768
     }
     if id==28 {
@@ -380,6 +393,8 @@ fn cartridge(data: [u8]) -> Option<Board> {
         fingerprint^=0x554e524f
         unrom_windows(data[at..end],captured) ?? return .None
     } else { data[at..end].to_vec() }
+    // Every board maps at least two 8 KiB pages. A lone chip repeats.
+    if prg_bytes==8192 { for i in at..end { prg.push(data[i]) } }
     if !v2 && id==1 && at==16 {
         sub=legacy_mmc1(crc,data[4],tiles)
         // Two known legacy containers repeat both 32 KiB chips four times.
@@ -457,7 +472,7 @@ fn cartridge(data: [u8]) -> Option<Board> {
         pal:if v2 { data[12] & 3 == 1 } else { auto_pal || (!signed && data[9]==1 && le32(data,12)==0) },
         fingerprint, ram_bytes:ram,
         mmc3:id==48 || id==4 || id==37 || id==47 || id==64 || id==118 || id==119, rom_size:stop-chr_start,
-        nina:id==34 && (sub==1 || (sub==0 && data[5]>1)),
+        nina:id==34 && (sub==1 || (sub==0 && chr_bytes>8192)),
         legacy_camerica:id==71 && !v2,
         id, sub,
         battery: f & 2 != 0,
