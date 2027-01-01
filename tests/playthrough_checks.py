@@ -112,6 +112,12 @@ class ControllerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate([failed], [failed])
         validate([failed], [failed], True)
+        after = dict(failed, input_frame=1, frames=2)
+        validate([row, after], [row, after], True)
+        with self.assertRaises(ValueError):
+            validate([failed, after], [failed, after], True)
+        with self.assertRaises(ValueError):
+            validate([row], [row], True)
 
     def test_reference_summary(self):
         frames = ['1800','3600','5400','7200','9000']
@@ -196,7 +202,11 @@ class ControllerTests(unittest.TestCase):
             marks = set(range(1800, last+1, 1800)) | {last}
             if r['status']!='halt':
                 self.assertEqual(last, at+int(r['tail']))
-                marks.update(n for n in (at,at+300,at+900) if n<=last)
+            else:
+                self.assertLessEqual(last, at+int(r['tail']))
+            marks.update(n for n in (at,at+300,at+900) if n<=last)
+            for point in seq:
+                self.assertEqual(point['input_frame'], at if point['frames'] >= at else 0)
             self.assertEqual([v['frames'] for v in seq], sorted(marks))
             for x,y in zip(seq,seq[1:]):
                 self.assertLess(x['cycles'],y['cycles'])

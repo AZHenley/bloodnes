@@ -1,10 +1,10 @@
 # Full-length playthroughs
 
-We tried 578 distinct controller recordings on 374 games.
+We tried 728 distinct controller recordings on 378 games.
 We reviewed endings in 88 games and match, race or score outcomes in 9 more.
 We finished and lost matches in 5 other games.
-Another 2 reached a milestone short of a full ending. Of the rest, 154 missed a target,
-1 halted and 115 still need review.
+Another 3 reached a milestone short of a full ending. Of the rest, 154 missed a target,
+2 halted and 117 still need review.
 We count each game once by its strongest observed outcome. A game with a
 successful route can still have other routes that fail. These are selected
 paths, including tool-assisted shortcuts and glitches.
@@ -154,6 +154,16 @@ A milestone such as the Tetris score cap is distinct from an ending.
   counts as a complete game ending. A separate Fire ’n Ice route
   (tas2160) reached The End at frame 239,400 before the bonus invitation.
   Quattro Adventure (poll051) completed Boomerang Kid only.
+- **Final Fantasy, tas4468.** This [game end glitch](https://tasvideos.org/4468M)
+  uses reset shortly after boot. Its source cartridge SHA-1 differs from
+  the local cataloged US copy. Without a startup adjustment the route
+  stayed at name entry. Adding one neutral frame moved the reset to
+  frame 4. The CPU halted 61 frames after the last input, at frame 5,860.
+  Adding one through four initial idle frames caused the same delay to
+  halt for zero, striped and all-ones RAM. With one extra frame, Nestopia
+  and Mesen 2 stopped changing system RAM at 5,860 through 11,199.
+  FCEUmm continued changing RAM. The cause remains unresolved. This does
+  not establish a crash in normal gameplay.
 - **Treasure Master, tas2635.** The untrimmed recording
   uses one connected pad. The CPU halted on frame 61,141 with PC 41204
   after visible corruption. Repeating with zeroed or striped RAM and

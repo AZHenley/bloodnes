@@ -58,8 +58,8 @@ def validate(expected, actual, halt=False):
     if len(actual) != len(expected):
         raise ValueError(f'{len(actual)} checkpoints, expected {len(expected)}')
     if halt:
-        if not actual or not actual[-1]['halt'] or actual[-1]['input_frame']:
-            raise ValueError('expected recorded CPU halt before end of input')
+        if not actual or not actual[-1]['halt'] or any(r['halt'] for r in actual[:-1]):
+            raise ValueError('expected CPU halt at the final checkpoint')
         return
     if not actual or not actual[-1]['input_frame'] or any(v['halt'] for v in actual):
         raise ValueError('halt or incomplete recording')
