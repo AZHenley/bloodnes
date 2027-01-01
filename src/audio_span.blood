@@ -115,7 +115,9 @@ fn cartridge_tick(mut b: Bus, clocks: u16) {
         mixed_tick(mut b.synth,b.cycles,(61-vrc6_level(b.board.v6)).to_f64()*0.01,0.62)
     } else if b.board.id==19 && namco_audio(b.board) {
         let gain=namco_gain(b.board.sub)
-        let level=if b.board.extra_banks[0] & 64 == 0 { b.board.n163.level } else { 120 }
+        // Only the clock that completes a PCM sample needs the output.
+        let due=b.synth.audible && b.synth.phase+48000>=sample_clock(b.synth)
+        let level=if due && b.board.extra_banks[0] & 64 == 0 { namco_output(b.board.n163) } else { 120.0 }
         mixed_tick(mut b.synth,b.cycles,level.to_f64()*gain/225.0,1.0/(1.0+gain))
     } else if b.board.id==20 {
         mixed_tick(mut b.synth,b.cycles,disk_level(b.board.disk),0.70)
