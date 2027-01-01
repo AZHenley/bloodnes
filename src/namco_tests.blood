@@ -124,3 +124,39 @@ test "Namco internal battery restores all 128 chip bytes without external RAM" {
     assert !load_battery(mut fresh,b.work)
     assert load_battery(mut fresh,bytes) && fresh.n163.ram==b.n163.ram
 }
+
+test "Namco battery saves hold the external RAM and then the chip RAM" {
+    let raw=board_fixture(19)
+    raw[6] |= 2
+    // A legacy header, then NES 2.0 with 8 KiB of battery RAM.
+    for v2 in [false,true] {
+        if v2 { raw[7] |= 8; raw[10]=0x70 }
+        let b=cartridge(raw) ?? return assert false
+        b.work[291]=167
+        for i in 0u64..128 { b.n163.ram[i]=i.to_u8()+1 }
+        let bytes=battery_bytes(b)
+        assert bytes.len()==8320
+        assert bytes[291]==167 && bytes[8192]==1 && bytes[8319]==128
+        let fresh=cartridge(raw) ?? return assert false
+        assert load_battery(mut fresh,bytes) && fresh.work==b.work && fresh.n163.ram==b.n163.ram
+        // Earlier versions saved the external RAM alone.
+        let old=cartridge(raw) ?? return assert false
+        assert load_battery(mut old,b.work) && old.work==b.work && old.n163.ram==zeros(128)
+        assert !load_battery(mut old,bytes[0..8319])
+    }
+}
+
+test "Namco battery boards power on with the sound halted" {
+    let raw=board_fixture(19)
+    for battery in [false,true] {
+        if battery { raw[6] |= 2 }
+        let b=cartridge(raw) ?? return assert false
+        // The top channel moves on by one sample every 15 clocks.
+        b.n163.ram[124]=1
+        cartridge_clocks(mut b,15)
+        assert b.n163.ram[125]==if battery { 0 } else { 1 }
+        switch_bank(mut b,0xe000,0,0)
+        cartridge_clocks(mut b,15)
+        assert b.n163.ram[125]==if battery { 1 } else { 2 }
+    }
+}

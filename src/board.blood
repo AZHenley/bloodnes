@@ -469,6 +469,9 @@ fn cartridge(data: [u8]) -> Option<Board> {
         b.n163.ram=zeros(128)
         b.bank=[0,1,2,3,4,5,6,7]
         if f & 1 == 0 { b.n163.names=[224,224,225,225] }
+        // Battery boards hold the chip in reset until the supply is up, which
+        // halts the sound. Otherwise it would rewrite channel phases in a save.
+        if b.battery { b.extra_banks[0] |= 64 }
     }
     if vrc6(id) {
         if sub!=0 { return .None }
