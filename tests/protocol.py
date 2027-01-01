@@ -138,7 +138,12 @@ def checks(rom):
         for path,want in zip(choices,candidates):
             assert call('restore',slot=3)==saved
             assert nes.run(path,**args)==want
-        assert call('cpu',steps=50000,until=[0,256])['stopped']
+        for moves in ([], [[2,0,0]], [[1,0,0],[1,1,1]], [[1,256,0]]):
+            expect_error(nes,'cpu',steps=100,moves=moves)
+        held = call('cpu',steps=50000,until=[0,256],moves=[[1,129,66]],watch=[1,2])
+        assert held['stopped'] and held['watched']==[129,66]
+        released = call('cpu',steps=50000,until=[0,256],watch=[1,2])
+        assert released['stopped'] and released['watched']==[0,0]
 
 
 if __name__=='__main__':

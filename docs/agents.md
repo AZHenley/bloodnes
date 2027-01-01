@@ -136,6 +136,13 @@ to disk, or shell commands. All numeric inputs are decimal.
 | `dmc_trace` | Predict sample channel activity without advancing the session |
 | `sprites`, `tiles`, `palette` | Inspect OAM, physical nametable rows and palette bytes |
 
+To hold buttons during instruction stepping, supply a single one-frame
+input segment to the native `cpu` command. For example,
+`{"op":"cpu","steps":30000,"pc":41203,"watch":[41203],"moves":[[1,128,"unplugged"]]}`
+holds Right with port two disconnected until the breakpoint or instruction
+limit, even across frame boundaries. The previous inputs are restored on
+return. Repeat the segment on the next call to keep holding it.
+
 The native JSON request `{"op":"pcm","frames":5}` and Python
 `nes.pcm(5)` preview 1–30 frames with inputs held. The result contains
 signed 16-bit mono samples at 48 kHz. The preview leaves the live

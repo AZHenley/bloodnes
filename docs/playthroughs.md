@@ -230,6 +230,14 @@ A milestone such as the Tetris score cap is distinct from an ending.
 
 ## Findings to reproduce
 
+Run `python3 tests/halt_probe.py "$GAMES"` after building to investigate
+the two CPU stops below. Add `--fetch` to download missing controller
+recordings. Each probe replays the final frame, restores the preceding
+snapshot and steps to the suspected instruction with the same buttons
+held. One CPU instruction must reproduce the stop and all 2 KiB of RAM.
+This identifies the stopping instruction. How execution reached it
+remains open.
+
 - **Mega Man, tas2601.** The [game end glitch](https://tasvideos.org/2601M)
   reached the Wily epilogue and the closing credits. The input ends
   after 1,929 frames, so this run leaves most stages untested.
@@ -279,6 +287,8 @@ A milestone such as the Tetris score cap is distinct from an ending.
   Adding one through four initial idle frames caused the same delay to
   halt for zero, striped and all-ones RAM. With one extra frame, Nestopia
   and Mesen 2 stopped changing system RAM at 5,860 through 11,199.
+  All 2,048 bytes agreed with both cores at the stop. Bloodnes executed
+  opcode `$02` at `$DE0F` starting at CPU cycle 174,500,255.
   FCEUmm continued changing RAM. The cause remains unresolved. This does
   not establish a crash in normal gameplay.
 - **Treasure Master, tas2635.** The untrimmed recording
@@ -287,7 +297,10 @@ A milestone such as the Tetris score cap is distinct from an ending.
   connecting or disconnecting pad two gave the same halt frame.
   FCEUmm, Nestopia and Mesen 2 all stopped changing their 2 KiB system RAM
   after the transition to that frame through 69,462. We did not inspect
-  the other CPUs' halt flags. Adding two idle frames reached the title
+  the other CPUs' halt flags. At frame 61,141, 629 RAM bytes differed
+  from Nestopia, 632 from Mesen 2 and 658 from FCEUmm. Bloodnes executed
+  opcode `$02` at `$A0F3` starting at CPU cycle 1,820,778,809.
+  Adding two idle frames reached the title
   screen instead. The underlying cause remains open.
 - **Rambo, tas4216.** The original alignment produced a game over. Adding
   one neutral startup frame reached the final dialogue and The End.

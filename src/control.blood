@@ -234,6 +234,16 @@ fn control(mut t: Timeline, bytes: [u8]) -> str {
         if n<1 || n>1000000 || (q.get_view("pc") is .Some(_) && pc>=65536) {
             return error_reply("invalid CPU budget or breakpoint")
         }
+        // A single controller sample stays asserted for this instruction
+        // window. Keep the original inputs for the next command.
+        let pads=t.live.bus.pads
+        let device=t.live.bus.accessory
+        if q.get_view("moves") is .Some(list) {
+            let budget=1u64
+            let held=plan(list,mut budget) ?? return error_reply("cpu expects a single one-frame input")
+            t.live.bus.pads=[held[0].first,held[0].second]
+            t.live.bus.accessory=held[0].accessory
+        }
         let hit=t.live.cpu.pc.to_u64()==pc
         for _ in 0u64..n {
             if hit || t.live.cpu.halt { break }
@@ -241,6 +251,8 @@ fn control(mut t: Timeline, bytes: [u8]) -> str {
             advance(mut t.live)
             hit=t.live.cpu.pc.to_u64()==pc || triggered(t.live,stop)
         }
+        t.live.bus.pads=pads
+        t.live.bus.accessory=device
         return std.json.encode(report(t.live,watch,hit))
     } else if op=="run" || op=="predict" || op=="sample" {
         let budget:u64=3600
