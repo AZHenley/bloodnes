@@ -25,14 +25,14 @@ def original(stream, trim):
     return bytes(3*trim) + stream if trim > 0 else stream[-trim*3:]
 
 
-def compare_route(case, root, index, hosts, expected, tmp):
+def compare_route(case, root, index, hosts, expected, tmp, same_inputs=False):
     path = root/case['route']
     stream = (path/'inputs.bin').read_bytes()
     if sha256(stream).hexdigest() != case['stream_sha256']:
         raise ValueError('input mismatch')
     trace = [json.loads(line) for line in (path/'trace.jsonl').read_text().splitlines()]
     validate(expected, trace)
-    shift = int(case['trim'])
+    shift = 0 if same_inputs else int(case['trim'])
     data = original(stream, shift)
     wanted = [row['frames'] for row in trace]
     marks = sorted({n+shift+i for n in wanted for i in (-1,0,1)})
@@ -64,6 +64,8 @@ def main():
     p.add_argument('--core', action='append', type=Path, required=True)
     p.add_argument('--include', type=Path, required=True)
     p.add_argument('--output', type=Path, required=True)
+    p.add_argument('--same-inputs', action='store_true',
+                   help='give reference cores the exact Bloodnes stream, including startup adjustments')
     p.add_argument('--jobs', type=int, default=2)
     args = p.parse_args()
     index = cartridges(args.roms)
@@ -84,8 +86,8 @@ def main():
                 return dict(route=key, skipped='latch input, halt or reset')
             with TemporaryDirectory() as tmp:
                 results = compare_route(case, args.captures, index, hosts, checks[key],
-                                        Path(tmp).resolve())
-            return dict(route=key, samples=results)
+                                        Path(tmp).resolve(), args.same_inputs)
+            return dict(route=key, samples=results, same_inputs=args.same_inputs)
 
         with ThreadPoolExecutor(args.jobs) as pool:
             for row in pool.map(check, cases):

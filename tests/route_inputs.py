@@ -311,7 +311,7 @@ def decode(movie, trim, device="pad", *, ignored=()):
 
 
 def shift(data, trim, width=3):
-    if trim not in (-1, 0, 1) or len(data) <= trim*width or any(data[:max(0, trim*width)]):
+    if not -8 <= trim <= 8 or not data or len(data) <= trim*width or any(data[:max(0, trim*width)]):
         raise ValueError('invalid neutral startup trim')
     return bytes(max(0, -trim*width)) + bytes(data[max(0, trim*width):])
 

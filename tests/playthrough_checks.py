@@ -143,6 +143,14 @@ class ControllerTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 decode(bad, 0)
 
+    def test_multiframe_alignment(self):
+        movie = FM2 + b'|0|........|........||\n'*3 + b'|0|.......A|........||\n'
+        self.assertEqual(decode(movie, -3)[0], bytes(18) + bytes([0, 1, 0]))
+        self.assertEqual(decode(movie, 3)[0], bytes([0, 1, 0]))
+        for trim in (-9, 4, 9):
+            with self.assertRaises(ValueError):
+                decode(movie + b'|0|........|........||\n', trim)
+
     def test_power_cycles(self):
         fm = FM2.replace(b'port1 1', b'port1 0') + b'|2|........||\n|2|.......A||'
         self.assertEqual(decode(fm, 0), (bytes([0,0,0,2,1,0]), False))

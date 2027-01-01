@@ -1,10 +1,10 @@
 # Full-length playthroughs
 
 We tried 860 distinct controller recordings on 472 games.
-We reviewed endings in 101 games and match, race or score outcomes in 32 more.
+We reviewed endings in 102 games and match, race or score outcomes in 32 more.
 We finished and lost matches in 6 other games.
 Another 4 reached a milestone short of a full ending. Of the rest, 193 missed a target,
-2 halted and 134 still need review.
+2 halted and 133 still need review.
 We count each game once by its strongest observed outcome. A game with a
 successful route can still have other routes that fail. These are selected
 paths, including tool-assisted shortcuts and glitches.
@@ -50,12 +50,12 @@ The [variant manifest](../tests/variant_routes.csv) reuses 23 of the
 recordings above on 18 additional cartridge payloads. The US checklist
 marks these runs with `variant/`. Run `python3 tests/playthroughs.py "$GAMES"
 --variants --fetch` to compare against their [separate checkpoints](../tests/variant_checks.csv).
-All 802 checkpoints repeated across 1,294,555 frames. Seven runs matched
+All 845 checkpoints repeated across 1,372,558 frames. Seven runs matched
 the original cartridge at every sample. The other 16 have the first
 different sample listed. A difference in one field is enough to flag it.
 
-Jaws reached The End and Rescue completed its mission. Sixteen runs
-missed their target and five still need review. In Golf, the last
+Jaws reached The End, Home Alone showed the arrest and Rescue completed
+its mission. Sixteen runs missed their target and four still need review. In Golf, the last
 controller poll arrived 489 frames earlier on the second copy, which
 was still on hole one. Die Hard missed the rescue.
 
@@ -311,7 +311,9 @@ or stops at a halt. We sample every 1,800 frames, at the final input,
 every generated sample through the checkpoint. The video CRC covers the
 palette index buffer. Controller polls count consumed latch records in
 poll mode only. A trim of 1 removes a neutral startup frame. A trim of
-−1 adds one. For poll recordings, the unit is a controller latch, and
+−1 adds one. Standard pad recordings allow up to eight frames of startup
+adjustment in either direction. Only idle frames may be removed.
+For poll recordings, the unit is a controller latch, and
 the stream hash includes the adjustment. Each latch supplies two pad
 masks regardless of the number of latches per frame. The runner does not adjust timings in the middle of a run.
 
@@ -322,6 +324,15 @@ A missing recording or changed checkpoint returns status 1.
 A milestone such as the Tetris score cap is distinct from an ending.
 
 ## Findings to reproduce
+
+- **Home Alone, tas5109.** The [recording](https://tasvideos.org/5109M)
+  contains 1,074 frames of input. Our original test stopped 1,800 frames
+  later with the building on screen. We tried seven startup alignments,
+  then waited 79,800 frames without touching the controls. Three extra
+  idle frames before input let Kevin survive until the arrest. Both local
+  copies showed the police with the burglars at frame 75,600, and all
+  48 checkpoints were identical across the copies. This checks one
+  hiding strategy through the full timer.
 
 Run `python3 tests/halt_probe.py "$GAMES"` after building to investigate
 the two CPU stops below. Add `--fetch` to download missing controller
@@ -460,9 +471,9 @@ listed under the filename in the route log.
 
 ## Compare independent cores
 
-The [comparison log](route-comparisons.csv) covers 231 recordings across
-190 games. Of 9,462 sampled pictures, 1,418 matched both cores, 2,253
-matched only FCEUmm, 665 matched only Nestopia, 4,972 differed from both
+The [comparison log](route-comparisons.csv) covers 232 recordings across
+191 games. Of 9,510 sampled pictures, 1,418 matched both cores, 2,253
+matched only FCEUmm, 665 matched only Nestopia, 5,020 differed from both
 and 154 were inconclusive. The sample includes 69 missed routes and
 favors recordings with reviewed outcomes. Longer routes contribute more
 samples. These totals do not estimate the percentage of games that work.
@@ -508,6 +519,13 @@ uv run tests/route_compare.py "$GAMES" .cache/battleship --include "$HEADERS" \
   --core "$FCEUMM" --core "$NESTOPIA" --output .cache/battleship-cores.jsonl
 python3 tests/route_evidence.py .cache/battleship-cores.jsonl
 ```
+
+Use `--same-inputs` to give both reference cores the exact stream used
+by Bloodnes, including the startup adjustment. For Home Alone, the
+original stream matched neither core at any checkpoint. With the three
+extra frames, FCEUmm matched six pictures, including all five from
+73,800 through 80,877. Nestopia matched none. The comparison log uses
+the original stream for consistency.
 
 Pass FCEUmm first and Nestopia second. The two binary SHA-256 values for
 the comparison log, in order, were
