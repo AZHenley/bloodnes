@@ -74,7 +74,13 @@ def main():
         folder = Path(tmp)
         encoded = encode(args.player, args.rom, inputs, folder, args.ffmpeg)
         with encoded.open('rb') as src, args.output.open('xb') as dst:
-            shutil.copyfileobj(src, dst)
+            try:
+                shutil.copyfileobj(src, dst)
+                dst.flush()
+            except BaseException:
+                # A cut file still plays and would block the next attempt.
+                args.output.unlink()
+                raise
     if not args.inputs and inputs.exists():
         current = inputs.stat()
         if os.path.samestat(recorded, current) and recorded.st_mtime_ns == current.st_mtime_ns:
