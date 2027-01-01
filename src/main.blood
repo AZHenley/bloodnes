@@ -135,6 +135,10 @@ pub fn main() fails { std.sys.IoError } {
             }
             if polls { machine.bus.movie=data.view_of().to_vec() }
             machine.bus.synth.audible=true
+            // A power cycle restores the configured boot state, including
+            // volatile mapper memory. Only battery-backed bytes survive.
+            let boot=freeze(machine)
+            let previous_cycles=0u64
             let at:u64=0
             let pcm:u32=2166136261
             let samples:u64=0
@@ -144,7 +148,16 @@ pub fn main() fails { std.sys.IoError } {
                         let row=data.view_of()
                         let pos=i*width
                         if row[pos]==1 { reset_button(mut machine) }
-                        else if row[pos]!=0 { return fatal("invalid reset command") }
+                        else if row[pos]==2 {
+                            previous_cycles+=machine.bus.cycles
+                            let save=battery_bytes(machine.bus.board)
+                            if !thaw(mut machine,boot.view_of()) { return fatal("invalid survey boot state") }
+                            if machine.bus.board.battery && !load_battery(mut machine.bus.board,save.view_of()) {
+                                return fatal("invalid survey battery memory")
+                            }
+                            machine.bus.synth.audible=true
+                            if args.len()==8 { machine.bus.accessory=UNPLUGGED }
+                        } else if row[pos]!=0 { return fatal("invalid reset command") }
                         machine.bus.pads=[row[pos+1],0]
                         if mat {
                             if row[pos+3]>15 { return fatal("invalid Power Pad sensors") }
@@ -175,7 +188,7 @@ pub fn main() fails { std.sys.IoError } {
                     let path="${args[6]}/$n.png"
                     if std.sys.Fs.exists(path) ?? true { return fatal("choose an empty survey directory") }
                     std.sys.Fs.write(path,screenshot(machine.bus.video))?
-                    std.sys.Stdio.write_out("{\"frames\":$n,\"input_frame\":$at,\"polls\":${machine.bus.movie_at/2},\"cycles\":${machine.bus.cycles},\"pc\":${machine.cpu.pc},\"halt\":${machine.cpu.halt},\"video\":${std.hash.crc32(machine.bus.video.frame)},\"ram\":${std.hash.crc32(machine.bus.memory)},\"samples\":$samples,\"pcm\":$pcm}\n")?
+                    std.sys.Stdio.write_out("{\"frames\":$n,\"input_frame\":$at,\"polls\":${machine.bus.movie_at/2},\"cycles\":${previous_cycles+machine.bus.cycles},\"pc\":${machine.cpu.pc},\"halt\":${machine.cpu.halt},\"video\":${std.hash.crc32(machine.bus.video.frame)},\"ram\":${std.hash.crc32(machine.bus.memory)},\"samples\":$samples,\"pcm\":$pcm}\n")?
                 }
                 if failed { std.sys.Process.exit(2) }
                 if done { break }

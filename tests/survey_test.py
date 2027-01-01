@@ -34,7 +34,28 @@ def main():
         assert trace == survey('frames', 'b', tail=900)
         survey('frames', 'a', code=1)
         survey('frames', 'wrong', limit=frames-1, code=1)
-        pad.write_bytes(bytes([2, 0, 0])*frames)
+        # A power event restarts CPU, PPU and RAM, preserving the timeline.
+        pad.write_bytes(bytes(3*90))
+        fresh = survey('frames', 'boot', limit=90)[-1]
+        pad.write_bytes(bytes(3*90) + bytes([2,0,0]) + bytes(3*89))
+        reboot = survey('frames', 'reboot', limit=180)[-1]
+        for key in ('pc','ram','video'):
+            assert fresh[key] == reboot[key], key
+        for key in ('frames','samples','cycles'):
+            assert reboot[key] == 2*fresh[key], key
+        # Increment $6000 exactly once per boot and mirror it into $01.
+        # A battery keeps this byte across boots, volatile RAM does not.
+        from zlib import crc32
+        for battery in (0, 2):
+            image = bytearray(probe())
+            image[6] = battery
+            code = bytes.fromhex('ee 00 60 ad 00 60 85 01 4c 08 80')
+            image[16:16+len(code)] = code
+            rom.write_bytes(image)
+            cold = survey('frames', 'battery'+str(battery), limit=180)[-1]
+            assert cold['ram'] == crc32(bytes([0, 2 if battery else 1])+bytes(2046))
+        rom.write_bytes(probe())
+        pad.write_bytes(bytes([3, 0, 0])*frames)
         survey('frames', 'bad', code=1)
         pad.write_bytes(bytes((129, 0))*frames)
         expected = json.loads(subprocess.check_output([exe, 'run', rom, str(frames),
@@ -89,7 +110,7 @@ def main():
                 ('zapper', [0, 0, 0, 0, 2]), ('mat', [0, 0, 0])]):
             pad.write_bytes(bytes(row))
             survey(mode, 'invalid'+str(i), limit=1, code=1)
-    print('Survey checkpoints, output protection, PCM, latch, Four Score, Power Pad, Zapper and timeout tests passed')
+    print('Survey checkpoints, power cycles, battery retention, output protection, PCM, latch, Four Score, Power Pad, Zapper and timeout tests passed')
 
 
 if __name__ == '__main__':

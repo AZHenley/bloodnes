@@ -1,4 +1,7 @@
 route,game,match,recorded_checksum,matching_header,catalog
+tas1346,Mega Man 2,unconfirmed,770d55a19ae91dcaa9560d6aa7321737,,no-intro / Rockman 2 - Dr. Wily no Nazo (Japan).unh
+tas1444,Mega Man 4,unconfirmed,db45eb9413964295adb8d1da961807cc,,no-intro / Mega Man 4 (USA).unh
+tas1649,Mega Man 2,unconfirmed,770d55a19ae91dcaa9560d6aa7321737,,no-intro / Rockman 2 - Dr. Wily no Nazo (Japan).unh
 tas1926,Contra,unconfirmed,d306c54ccfdf5cb4f8ec588f19b3e33d,,no-intro / Contra (Japan).unh
 tas1956,Ghostbusters,unconfirmed,10a63f364fb292ed2d6406f495cfc812,,no-intro / Ghostbusters (Japan).unh
 tas2251,Popeye,unconfirmed,170adb71cbbaa754008345d623eb804c,,no-intro / Popeye (Japan).unh
@@ -6,6 +9,7 @@ tas2498,Cobra Command,unconfirmed,5e0c9c5afb176440fb7bc4e5d33ff882,,no-intro / C
 tas2601,Mega Man,unconfirmed,8d5a61f42d92ee61d05083263a11fca1,,no-intro / Rockman (Japan) (En).unh
 tas2805,Orb 3-D,unconfirmed,7b877704ad1ae092756fde96ce77c34de5ecd204,,
 tas2984,Barbie,unconfirmed,b42fb8cb404c230cef46314f0be4a28445541454,,tosec / Barbie Rev 0 (1991-12)(Hi-Tech Expressions)(US).nes
+tas3010,Mega Man 4,unconfirmed,db45eb9413964295adb8d1da961807cc,,no-intro / Mega Man 4 (USA).unh
 tas3153,Shadow of the Ninja,unconfirmed,7d102af8d8fa4edcdfffda09dd0d03df,,no-intro / Yami no Shigotonin Kage (Japan).unh
 tas3226,Kirby's Adventure,unconfirmed,36ffa102acba11b5c57427d8ac5ad98e,,no-intro / Kirby's Adventure (USA).unh
 tas3290,Hudson Hawk,unconfirmed,456daa7a983d1e215d9e516db7ce5703cdf2d2f4,,tosec / Hudson Hawk (1992-02)(Sony Imagesoft)(US).nes
@@ -16,6 +20,7 @@ tas3514,Platoon,unconfirmed,7a14ee33709175e0c62007f218dbb7db,,no-intro / Platoon
 tas3753,City Connection,unconfirmed,ae1b36836527902467a0a2c1f5c94177fa5d7e79,,tosec / City Connection (1985-09-27)(Jaleco)(JP).nes
 tas3779,"Adventures in the Magic Kingdom, Disney's",header,cc8cb9eebaae9c695be7ee965e3c8d7cf82c6d18,4e45531a081010000000000000000000,tosec / Adventures In The Magic Kingdom (1990-06)(Capcom)(US).nes
 tas3830,Toki,header,aaca3416696b8bfe96fdd53f7c652aef5e10b211,4e45531a082040000000000000000000,tosec / Toki (1991-12)(Taito Software)(US).nes
+tas4006,Mega Man 2,unconfirmed,770d55a19ae91dcaa9560d6aa7321737,,no-intro / Rockman 2 - Dr. Wily no Nazo (Japan).unh
 tas4058,Dr. Mario,unconfirmed,01de1e04c396298358e86468ba96148066688194,,tosec / Dr. Mario Rev PRG0 (1990-07-27)(Nintendo)(JP-US).nes
 tas4094,BurgerTime,unconfirmed,98d432fb86fc1dac95c80180fc3ae51198569091,,tosec / BurgerTime (1987-05)(Data East)(US).nes
 tas4134,"Mutant Virus, The: Crisis in a Computer World",unconfirmed,c301368ae8b92de2dca9ce707bbb150694a157df,,"tosec / Mutant Virus, The - Crisis in a Computer World! (1992-04)(American Softworks)(US).nes"
@@ -24,6 +29,7 @@ tas4254,Dash Galaxy in the Alien Asylum,unconfirmed,a0a70eef5948f05236099a14aeb1
 tas4258,Baseball,header,1bcf4dbe18a5379c115abb50b4ece876347c23f4,4e45531a010100000000000000000000,tosec / Baseball (1985-10)(Nintendo)(US).nes
 tas4261,Mechanized Attack,unconfirmed,7ac704367a42ee41eee838a2cc0a520cbaed77aa,,tosec / Mechanized Attack (1990-06)(SNK)(US).nes
 tas4291,Kid Icarus,unconfirmed,9a857b52042a11d021d596e5ee528585,,
+tas4410,Mega Man 2,unconfirmed,770d55a19ae91dcaa9560d6aa7321737,,no-intro / Rockman 2 - Dr. Wily no Nazo (Japan).unh
 tas4468,Final Fantasy,unconfirmed,834b3732af41018b414d733b296afb8d0aec0131,,tosec / Final Fantasy (1987-12-18)(Square)(JP).nes
 tas4536,Panic Restaurant,unconfirmed,7124b65b810a4e817b9401aa08cd7e8c5cb3029e,,tosec / Wanpaku Kokkun no Gourmet World (1992-04-24)(Capcom)(JP).nes
 tas4547,Tetris 2,header,812bb14f7ec9e49280fc1be9c0853cc5dd973ba1,4e45531a081040000000000000000000,tosec / Tetris 2 (1993-10)(Nintendo)(US).nes
@@ -53,8 +59,10 @@ tas5076,WWF WrestleMania Challenge,unconfirmed,8848dabf75b06560ffd743d83f2f08164
 tas5083,Tecmo World Wrestling,unconfirmed,d42f8fcc9f6e15b4fa67f34430b15c54e14a77bb,,tosec / Tecmo World Wrestling (1990-04)(Tecmo)(US).nes
 tas5084,Caesars Palace,header,a4db0a934551666bd65d0370102717a461316d47,4e45531a080021000000000000000000,tosec / Caesars Palace (1992-12)(Virgin Interactive)(US).nes
 tas5087,Double Dribble,unconfirmed,a4f9ab32f3a971695d2fa34804db0409db216629,,tosec / Double Dribble Rev PRG0 (1987-09)(Konami)(US).nes
+tas5092,Castelian,unconfirmed,af568e157b76a61da9b92b2fd2f219cc6e171c90,,tosec / Kyoro Chan Land (1992-12-11)(Hero)(JP).nes
 tas5099,Wayne Gretzky Hockey,unconfirmed,2470ce28d144f6d1320a81e8f1faeabd07bed462,,tosec / Wayne Gretzky Hockey (1991-01)(THQ)(US).nes
 tas5119,Cyberball,header,926f5b6bfbe158b3e565968c51d95192f55f59df,4e45531a081040000000000000000000,tosec / Cyberball (1991)(Jaleco)(US).nes
+tas5124,WWF WrestleMania,unconfirmed,f721c5e1433975b801ea2b0981ebd862853528fd,,tosec / WWF WrestleMania (1989-01)(Acclaim)(US).nes
 tas5221,"Chessmaster, The",unconfirmed,cddf6f745028b93231364e73e5402fddf090633e,,
 tas5385,Nigel Mansell's World Championship Racing,unconfirmed,bbe5cf2dfa0b5422776a530d6f1b617238a8569f,,tosec / Nigel Mansell's World Championship Racing (1993-10)(GameTek)(US).nes
 tas557,Milon's Secret Castle,unconfirmed,3cc69202fc2b1f4570a5df1210ff0005,,
@@ -64,6 +72,7 @@ tas6235,Wild Gunman,unconfirmed,852c75376bc7a97712e4845190619aa86007a5fc,,tosec 
 tas6368,Lunar Pool,unconfirmed,aa5c574a4743991a3523dfd78a39d782bede262a,,
 tas6595,Best of the Best: Championship Karate,header,8f9ff1e1a22bc921287e90ef618de7ba3cb2fb7c,4e45531a100021000000000000000000,tosec / Best of the Best - Championship Karate (1992-12)(Electro Brain)(US).nes
 tas6736,Commando,unconfirmed,b665b128215f7cf0dcdf91e7ba75fc406885216c,,tosec / Commando (1986-11)(Capcom)(US).nes
+tas6795,"Simpsons, The: Bart vs. The Space Mutants",unconfirmed,b79509e001ebc22e9f7112d31a91ff6d7e335f88,,"tosec / Simpsons, The - Bart vs. the Space Mutants Rev PRG0 (1991-02)(Acclaim)(US).nes"
 tas6863,Beetlejuice,unconfirmed,cd3c92b7c27940c53da8ed11b905048af439942a,,tosec / Beetlejuice (1991-05)(LJN)(US).nes
 tas6908,Kung Fu,unconfirmed,c054a885fb9b00d3f6797a35ba5579f2896a254a,,tosec / Kung Fu (1985-10)(Nintendo)(JP-US).nes
 tas708,Skate or Die 2: The Search for Double Trouble,unconfirmed,9fe054da435e889f2e9b7d27a7eb9e15,,no-intro / Skate or Die 2 - The Search for Double Trouble (USA).unh

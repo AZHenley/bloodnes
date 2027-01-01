@@ -51,7 +51,7 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(decode(movie, 0)[0], bytes(3*256)+bytes([0,1,0]))
 
     def test_fcm_rejects_bad_events(self):
-        for events in ([16], [0x20], [0x20, 5], [0xa2, 1], [0x83]):
+        for events in ([16], [0x20], [0x20, 5], [0xa3, 1], [0x83]):
             with self.subTest(events=events), self.assertRaises(ValueError):
                 decode(fcm(bytes(events)), 0)
         with self.assertRaises(ValueError):
@@ -82,10 +82,37 @@ class ControllerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             decode(bk2(rows, key=b'LogKey:'), 0)
 
+    def test_editor_projects(self):
+        header = FM2+b'length 2\n'
+        tail = b'\x03\0\0\0editor data\n|0|........|........||'
+        binary = header+b'binary 1\n|'+bytes([2,0,0,0,129,64])
+        text = header+b'|2|........|........||\n|0|R......A|.L......||\n'
+        for movie in (text, binary):
+            self.assertEqual(decode(movie+tail, 1), (bytes([0,129,64]), True))
+        single = binary.replace(b'port1 1', b'port1 0').split(b'|')[0]+b'|'
+        self.assertEqual(decode(single+bytes([0,8,2,4])+tail, 0),
+                         (bytes([0,8,0,2,4,0]), False))
+        for bad in (single, single+bytes([0,0,4,0]), binary[:-1],
+                    binary.replace(b'length 2', b'length -1'),
+                    binary.replace(b'length 2', b'length 1\nlength 2'),
+                    binary.replace(b'length 2\n', b''), text[:text.rfind(b'\n|')]):
+            with self.assertRaises(ValueError):
+                decode(bad, 0)
+
+    def test_power_cycles(self):
+        fm = FM2.replace(b'port1 1', b'port1 0') + b'|2|........||\n|2|.......A||'
+        self.assertEqual(decode(fm, 0), (bytes([0,0,0,2,1,0]), False))
+        with self.assertRaises(ValueError):
+            decode(fm.replace(b'A||', b'A|X|'), 0)
+        self.assertEqual(decode(bk2(b'|..|........|\n|P.|........|\n'), 0)[0],
+                         bytes([0,0,0,2,0,0]))
+        self.assertEqual(decode(fcm(bytes([0xa2, 1])), 0)[0],
+                         bytes(3)+bytes([2,0,0])+bytes(6))
+
     def test_unsupported_commands(self):
         inputs = b'|0|........|........||\n|2|........|........||'
-        for movie in (FM2+inputs, FM2.replace(b'palFlag 0', b'palFlag 1')+inputs[:24],
-                      FM2+b'savestate abc\n'+inputs[:24], bk2(b'|..|........|\n|P.|........|\n')):
+        for movie in (FM2+inputs.replace(b'|2|', b'|3|'), FM2.replace(b'palFlag 0', b'palFlag 1')+inputs[:24],
+                      FM2+b'savestate abc\n'+inputs[:24], bk2(b'|..|........|\n|X.|........|\n')):
             with self.assertRaises(ValueError):
                 decode(movie, 0)
         data = BytesIO()

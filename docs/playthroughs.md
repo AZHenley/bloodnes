@@ -1,10 +1,10 @@
 # Full-length playthroughs
 
-We tried 761 distinct controller recordings on 403 games.
-We reviewed endings in 93 games and match, race or score outcomes in 18 more.
+We tried 773 distinct controller recordings on 411 games.
+We reviewed endings in 94 games and match, race or score outcomes in 18 more.
 We finished and lost matches in 6 other games.
-Another 3 reached a milestone short of a full ending. Of the rest, 163 missed a target,
-2 halted and 118 still need review.
+Another 3 reached a milestone short of a full ending. Of the rest, 169 missed a target,
+2 halted and 119 still need review.
 We count each game once by its strongest observed outcome. A game with a
 successful route can still have other routes that fail. These are selected
 paths, including tool-assisted shortcuts and glitches.
@@ -28,27 +28,41 @@ paths, including tool-assisted shortcuts and glitches.
 
 ## Check the recording’s cartridge
 
-We checked the original file identifiers of 74 controller recordings
+We checked the original file identifiers of 83 controller recordings
 flagged for cartridge differences. The [audit](route-cartridges.csv) gives
 the recorded checksum and any exact No-Intro or TOSEC catalog matches.
 On 14 of these recordings, substituting just the 16-byte iNES header in
 memory reproduced the expected checksum with the local game data. These
 entries now say “Different header.” Header fields can affect emulation,
 including mirroring. Tests still use the original local files unchanged.
-For the remaining 60, we could not establish identical game data.
+For the remaining 69, we could not establish identical game data.
 
 With the controller archives and the pinned metadata used by
 [cartridge triage](../tests/catalog_triage.py), regenerate the audit with
 `python3 tests/route_cartridges.py "$GAMES"`.
 
+## Power cycles and editor projects
+
+The first byte of a frame selects normal input (0), reset (1) or power
+cycle (2). At power-off, the survey runner preserves battery-backed bytes
+and restores the original boot state for volatile memory and devices.
+Elapsed cycles, audio samples and frame numbers continue across boots.
+Clu Clu Land (tas2161) exercises three power cycles during a two-player
+game. We still need to verify the stage sequence.
+
+The [FM3 reader](../tests/route_inputs.py) uses the
+[FCEUX frame count](https://fceux.com/web/help/taseditor/FM3format.html)
+to separate the input log from editor data. It reads text or binary pad
+records and ignores project bookmarks, history and snapshots.
+
 ## Four Score, Power Pad and Zapper
 
 The long tests accept a second-port accessory as well as standard
-controllers. The frame stream starts with a reset byte and a controller 1
+controllers. The frame stream starts with an event byte and a controller 1
 mask. Power Pad frames append a 12-bit little-endian sensor mask in two
 bytes. Zapper frames append three bytes for x, y and trigger. During the
 neutral tail the mat is released and the gun points off-screen.
-Four Score frames contain the reset flag and four controller masks in
+Four Score frames contain the event byte and four controller masks in
 player order. A release leaves the adapter connected.
 
 - **Super Team Games.** The four single-player courses each beat Ollie
@@ -287,10 +301,10 @@ A milestone such as the Tetris score cap is distinct from an ending.
 
 ## Compare independent cores
 
-The [comparison log](route-comparisons.csv) covers 201 recordings across
-164 games. Of 7,073 sampled pictures, 1,353 matched both cores, 1,861
-matched only FCEUmm, 565 matched only Nestopia, 3,155 differed from both
-and 139 were inconclusive. The sample includes 61 missed routes and
+The [comparison log](route-comparisons.csv) covers 207 recordings across
+170 games. Of 7,289 sampled pictures, 1,374 matched both cores, 1,882
+matched only FCEUmm, 597 matched only Nestopia, 3,292 differed from both
+and 144 were inconclusive. The sample includes 66 missed routes and
 favors recordings with reviewed outcomes. Longer routes contribute more
 samples. These totals do not estimate the percentage of games that work.
 

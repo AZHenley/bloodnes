@@ -1,4 +1,4 @@
-"""Decode the controller-only subset of archived NES FM2, FCM and BK2 recordings.
+"""Decode the controller-only subset of archived NES FM2, FM3, FCM and BK2 recordings.
 
 Cart and input SHA-256 pins in the route manifest select the actual bytes.
 Reset is applied at the start of its frame, followed by the two pad masks.
@@ -25,8 +25,8 @@ def unpack(raw):
         raise ValueError('oversized controller archive')
     with ZipFile(BytesIO(raw)) as z:
         names = z.namelist()
-        if len(names) != 1 or not names[0].lower().endswith(('.fm2', '.bk2', '.fcm')):
-            raise ValueError('expected one FM2, FCM or BK2')
+        if len(names) != 1 or not names[0].lower().endswith(('.fm2', '.fm3', '.bk2', '.fcm')):
+            raise ValueError('expected one FM2, FM3, FCM or BK2')
         return member(z, names[0])
 
 
@@ -68,8 +68,8 @@ def legacy_events(movie):
         frame = until
         key = op & 31
         if op & 128:
-            if key == 1 and 0 < frame < count:
-                data[frame*3] = 1
+            if key in (1, 2) and 0 < frame < count:
+                data[frame*3] = key
             elif key and not (frame == 0 and key in (1,2)):
                 raise ValueError('unsupported FCM console command')
         elif key < 16:
@@ -168,12 +168,48 @@ def decode(movie, trim, device="pad"):
         if device == 'zapper':
             required = {'port0 1', 'port1 2', 'fourscore 0'}
             two = True
-        if not mark or not required.issubset(header) or 'binary 1' in header or 'palFlag 1' in header:
+        if not mark or not required.issubset(header) or 'palFlag 1' in header:
             raise ValueError('unsupported FM2 controllers or region')
-        lines = (b'|'+body).splitlines()
+        lines = None
     if any(line.lower().startswith(('savestate ', 'startsfromsavestate 1',
                                     'startsfromsaveram 1')) for line in header):
         raise ValueError('requires initial state')
+    if not bk:
+        # FM3 stores the frame count before the input log. Stop there,
+        # without interpreting editor history, bookmarks or save states.
+        lengths = [line[7:] for line in header if line.startswith('length ')]
+        if lengths and (len(lengths) != 1 or not lengths[0].isdecimal()
+                        or not 0 < int(lengths[0]) <= 10000000):
+            raise ValueError('invalid FM3 input length')
+        count = int(lengths[0]) if lengths else None
+        if 'binary 1' in header:
+            if (not count or accessory or 'port2 0' not in header or
+                    'microphone 1' in header):
+                raise ValueError('expected a bounded binary pad recording')
+            width = 3 if two else 2
+            if len(body) < width*count:
+                raise ValueError('truncated binary input')
+            body = body[:width*count]
+            if any(command > 2 for command in body[::width]):
+                raise ValueError('unsupported binary event')
+            data = bytearray(3*count)
+            data[::3] = body[::width]
+            data[0] = 0
+            data[1::3] = body[1::width]
+            if two:
+                data[2::3] = body[2::width]
+            return shift(data, trim), two
+        if count:
+            stream = BytesIO(b'|'+body)
+            def frames():
+                for _ in range(count):
+                    row = stream.readline().rstrip(b'\r\n')
+                    if not row.startswith(b'|'):
+                        raise ValueError('truncated text input')
+                    yield row
+            lines = frames()
+        else:
+            lines = (b'|'+body).splitlines()
     data = bytearray()
     for line in lines:
         if not line or (not bk and line.startswith((b'subtitle ', b'#'))):
@@ -185,6 +221,9 @@ def decode(movie, trim, device="pad"):
             fields.insert(3, b'........')
         if bk and len(fields) == 5 and not two and fields[3:] == [b'', b'']:
             fields.pop()
+        # Older one-pad FM2 files omit the unused expansion field.
+        if not bk and not two and len(fields) == 5 and fields[3:] == [b'', b'']:
+            fields.append(b'')
         width = (7 if bk else 8) if four else ((5 if two else 4) if bk else 6)
         if (len(fields) != width or fields[0] or any(fields[6 if four else 4:]) or
                 (not two and fields[3])):
@@ -203,15 +242,14 @@ def decode(movie, trim, device="pad"):
             if command not in (b'0', b'1', b'2'):
                 raise ValueError('unknown FM2 command')
             power, reset = command == b'2', command == b'1'
-        if power and data:
-            raise ValueError('mid-run power cycle')
         # First-frame power/reset coincides with a cold boot.
+        event = (2 if power else int(reset)) if data else 0
         if four:
-            data.append(int(bool(data) and reset))
+            data.append(event)
             # Four Score BK2 uses A..Right, the reverse of FM2's Right..A.
             data.extend(buttons(pad[::-1] if bk else pad, False) for pad in fields[2:6])
             continue
-        data.extend((int(bool(data) and reset), buttons(fields[2], bk)))
+        data.extend((event, buttons(fields[2], bk)))
         if accessory:
             data.extend(accessory_row(fields[3], device, bk))
         else:
