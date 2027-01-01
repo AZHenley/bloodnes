@@ -69,3 +69,24 @@ test "console LAX immediate loads the operand for every accumulator and operand 
         }
     }
 }
+
+test "snapshot rejects out-of-range palette and frame colors without changing the console" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    let original=freeze(c)
+    let image=c.clone()
+    for tinted in [false,true] {
+        if tinted { image.bus.video.tint=zeros(61440); image.bus.video.tint[0]=7 }
+        image.bus.video.frame[61439]=64
+        assert !thaw(mut c,freeze(image))
+        assert freeze(c)==original
+        image.bus.video.frame[61439]=63
+        image.bus.video.colors[31]=64
+        assert !thaw(mut c,freeze(image))
+        assert freeze(c)==original
+        image.bus.video.colors[31]=63
+        let valid=freeze(image)
+        assert thaw(mut c,valid) && freeze(c)==valid
+        assert thaw(mut c,original)
+    }
+}
