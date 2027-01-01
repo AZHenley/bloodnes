@@ -1,9 +1,9 @@
 # Full-length playthroughs
 
-We tried 513 distinct controller recordings on 310 games.
-We reviewed endings in 81 games and match, race or score outcomes in 9 more.
-Another 2 reached a milestone short of a full ending. Of the rest, 128 missed a target,
-1 halted and 89 still need review.
+We tried 540 distinct controller recordings on 336 games.
+We reviewed endings in 84 games and match, race or score outcomes in 9 more.
+Another 2 reached a milestone short of a full ending. Of the rest, 141 missed a target,
+1 halted and 99 still need review.
 We count each game once by its strongest observed outcome. A game with a
 successful route can still have other routes that fail. These are selected
 paths, including tool-assisted shortcuts and glitches.
@@ -13,6 +13,10 @@ paths, including tool-assisted shortcuts and glitches.
   publications, including earlier versions of current runs. Poll entries
   use the [NES hardware replay archive](https://github.com/alyosha-tas/NES_replay_files/tree/841749f770847cbcb5d3af38c3bb72cec46f2b48).
   The legacy entries use the [original manifest](../tests/endings.json).
+  “Alternate cartridge” flags a recording tried on a local copy of the
+  same title when its original cartridge checksum could not be matched.
+  The manifest pins the actual local payload. A miss can reflect a
+  different program revision, region, initial state or controller timing.
 - [US retail checklist](playthrough-coverage.csv) covers the 675 catalog
   labels and credits only matched game data. Several other tested images fall
   outside this set. Unrouted means a cartridge was available without a
@@ -86,6 +90,13 @@ A missing recording or changed checkpoint returns status 1.
 A milestone such as the Tetris score cap is distinct from an ending.
 
 ## Findings to reproduce
+
+- **Mega Man, tas2601.** The [game end glitch](https://tasvideos.org/2601M)
+  reached the Wily epilogue and the closing credits. The input ends
+  after 1,929 frames, so this run leaves most stages untested.
+- **Gradius, tas711.** The ship cleared the final base and reached the
+  congratulations screen at frame 41,400. The game then started its next
+  loop. We count the first complete trip through all stages once.
 
 - **Uninvited.** The original test (tas1152) missed the ending despite
   matching both reference cores at every sampled picture. A different
