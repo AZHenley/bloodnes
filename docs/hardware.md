@@ -105,6 +105,11 @@ The default gain assumes a 12 dB boost. The analog output, power-on
 contents and debug pins have no hardware validation here. Mixed CHR
 ROM and RAM on this mapper is unsupported.
 
+The Namco 163 plays [one channel at a time](https://www.nesdev.org/wiki/Namco_163_audio#Channel_Update),
+15 CPU cycles each. PCM averages the last eight turns. This cancels the
+rotation of two to four channels and keeps the real 14.9 kHz tone of
+eight channels at about half its level.
+
 [VRC6](https://www.nesdev.org/wiki/VRC6) on 24 and 26 includes PRG,
 CHR and nametable banking, RAM enable, cycle and scanline IRQs and both
 [pulses plus the saw channel](https://www.nesdev.org/wiki/VRC6_audio).
