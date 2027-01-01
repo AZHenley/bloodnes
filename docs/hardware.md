@@ -322,6 +322,10 @@ emphasis use RGB PNGs. Other frames keep the indexed format. Agent
 palette indices. Use the PNG when comparing tints. See the
 [color tests](../RESUME.md#ntsc-color-emphasis) for calibration limits.
 
+PPUDATA reaches palette RAM only while the PPU is not rendering. Colors
+still being uploaded when the [pre-render line](https://www.nesdev.org/wiki/PPU_rendering#Pre-render_scanline_(-1_or_261))
+starts are lost.
+
 A second PPUADDR write during rendering copies t into v four dots after
 the write cycle begins. When the copy lands on a scroll increment, both
 registers keep the [bitwise AND of the two addresses](https://www.nesdev.org/wiki/PPU_glitches#PPU-internal_bus_conflicts).

@@ -584,6 +584,24 @@ test "palette reads bypass the buffer but fetch the underlying nametable" {
     assert c.bus.video.buffer==0xab && c.bus.video.v==0x3f02
 }
 
+test "PPUDATA reaches palette RAM only while the PPU is not rendering" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    for (line,mask,open) in [(8u16,24u8,false),(261,8,false),(8,0,true),(240,24,true),(260,24,true)] {
+        let p=display()
+        p.line=line
+        p.dot=100
+        p.mask=mask
+        p.buffer=0x77
+        p.colors[9]=0x21
+        p.v=0x3f09
+        assert video_read(mut p,7)==(if open { 0x21 } else { 0x77 })
+        video_write(mut p,mut b,7,0x2a)
+        assert p.colors[9]==(if open { 0x2a } else { 0x21 })
+        // The nametable behind the palette never receives the byte.
+        assert p.names[0x709]==0
+    }
+}
+
 test "an indexed PPUDATA store writes after its dummy read" {
     let b=cartridge(board_fixture(0)) ?? return assert false
     let c=power(move b)
@@ -1079,7 +1097,10 @@ test "a cached scanline matches fresh dots through writes, sprite changes and pa
         if step==10 || step==12 || step==14 {
             fast.bus.video.v=if step==10 { 0x2000 } else if step==12 { 0x3f01 } else { 8 }
             let before=fast.bus.video.picture_revision
+            // Palette RAM is only in reach with rendering off.
+            if step==12 { fast.bus.video.mask=0 }
             video_write(mut fast.bus.video,mut fast.bus.board,7,41)
+            fast.bus.video.mask=30
             assert fast.bus.video.picture_revision>before
             fast.bus.video.v=0
         }
