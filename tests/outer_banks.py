@@ -50,7 +50,29 @@ def cartridge(mapper,sub=0):
 
     # The G-101 submapper 1 cartridge uses 128 KiB of each chip.
     count=16 if mapper==75 or (mapper==32 and sub==1) else 32
-    if mapper==32:
+    if mapper==18:
+        for i,bank in enumerate([21,13,26,19,224,85,108,123,213,180,255]):
+            port=(0x8000 if i<3 else 0xa000)+((i if i<3 else i-3)//2)*0x1000
+            port+=((i if i<3 else i-3)%2)*2
+            write(port,bank&15)
+            write(port+1,bank>>4)
+        windows(21,13,26,31)
+        for i,bank in enumerate([19,224,85,108,123,213,180,255]):
+            ppu_read(1024*i,bank)
+        for mode,alias in enumerate(([11,11,13,13],[12,13,12,13],[13]*4,[13]*4)):
+            write(0xf002,mode)
+            nametables(alias)
+    elif mapper==210:
+        for i in range(8):
+            write(0x8000+i*2048,255-i*17)
+            ppu_read(1024*i,255-i*17)
+        write(0xe800,9)
+        write(0xf000,27)
+        for mode,alias in enumerate(([13]*4,[12,13,12,13],[13]*4,[11,11,13,13])):
+            write(0xe000,mode*64+18)
+            windows(18,9,27,31)
+            nametables([11,11,13,13] if sub==1 else alias)
+    elif mapper==32:
         write(0x8000,17)
         write(0xa000,29)
         write(0x9000,0)
@@ -125,7 +147,7 @@ def cartridge(mapper,sub=0):
         page[-6:]=b'\x00\xe1'*3
         program.extend(page)
     tiles=b'' if mapper==105 else b''.join(bytes([i])*1024 for i in range(count*8))
-    nes2=8 if mapper in (32,75) else 0
+    nes2=8 if mapper in (18,32,75,210) else 0
     header=b'NES\x1a'+bytes([count//2,len(tiles)//8192,(mapper&15)<<4,(mapper&240)|nes2,sub<<4])+bytes(7)
     return header+program+tiles,bytes(expected)
 
@@ -143,7 +165,7 @@ def main():
         pads=folder/'idle.bin'
         pads.write_bytes(bytes(12))
         failed=False
-        for mapper,sub in ((37,0),(47,0),(105,0),(32,0),(32,1),(75,0)):
+        for mapper,sub in ((37,0),(47,0),(105,0),(32,0),(32,1),(75,0),(18,0),(210,1),(210,2)):
             data,expected=cartridge(mapper,sub)
             rom=folder/f'board-{mapper}.nes'
             rom.write_bytes(data)

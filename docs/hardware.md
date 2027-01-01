@@ -10,10 +10,10 @@ Use `bin/bloodnes info FILE` to identify the cartridge mapper, the hardware
 that controls which memory the NES can access. See the [compatibility report](compatibility.md)
 for which cartridges have been tested.
 
-Bloodnes implements 42 mapper IDs. Support varies by board.
+Bloodnes implements 44 mapper IDs. Support varies by board.
 
-0, 1, 2, 3, 4, 5, 7, 9, 10, 11, 13, 19, 21, 22, 23, 24, 25, 26, 28, 31,
-32, 34, 37, 47, 64, 66, 69, 71, 75, 78, 79, 87, 101, 105, 113, 118, 119, 140, 180, 184, 206 and 232.
+0, 1, 2, 3, 4, 5, 7, 9, 10, 11, 13, 18, 19, 21, 22, 23, 24, 25, 26, 28, 31,
+32, 34, 37, 47, 64, 66, 69, 71, 75, 78, 79, 87, 101, 105, 113, 118, 119, 140, 180, 184, 206, 210 and 232.
 
 ### Board variants and bank switching
 
@@ -44,6 +44,15 @@ verification is still pending.
 nine documented wiring variants on 21, 22, 23 and 25. Use NES 2.0
 submappers for exact pin selection. Legacy headers combine address
 pairs where ambiguous. See the [VRC checks](../RESUME.md#vrc2-and-vrc4).
+
+[Jaleco SS88006](https://www.nesdev.org/wiki/INES_Mapper_018) supports
+split bank writes, PRG RAM protection and 4, 8, 12 and 16-bit interrupts.
+The separate speech chips are unsupported. [Namco 175 and 340](https://www.nesdev.org/wiki/INES_Mapper_210)
+use mapper 210 submappers 1 and 2. Legacy battery-backed images select
+the 175, including the mirrored 2 KiB save RAM in Family Circuit ’91.
+The 340 switches mirroring through its first PRG selector. All three
+bank and mirroring diagnostics in `tests/outer_banks.py` agreed with
+Mesen 2. Commercial gameplay on these boards remains unverified.
 
 ### Expansion audio
 

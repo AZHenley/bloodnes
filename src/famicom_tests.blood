@@ -1,0 +1,48 @@
+namespace bloodnes
+
+test "Namco 175 gates mirrored RAM without changing hardwired mirroring" {
+    let raw=large_fixture(210,16)
+    raw[7]|=8; raw[8]=16; raw[10]=5
+    let b=cartridge(raw) ?? return assert false
+    assert work_read(b,0x6000,73)==73
+    switch_bank(mut b,0xc7ff,1,0)
+    work_write(mut b,0x6000,44)
+    assert work_read(b,0x7800,0)==44
+    switch_bank(mut b,0xe001,77,0)
+    assert b.mirror==0 && program(b,0x8000)==13
+    switch_bank(mut b,0xc000,0,0)
+    assert work_read(b,0x6000,51)==51
+}
+
+test "SS88006 IRQ borrow preserves inactive bits across save and reload" {
+    let b=cartridge(board_fixture(18)) ?? return assert false
+    let c=power(move b)
+    for i in 0u16..4 { switch_bank(mut c.bus.board,0xe000+i,10+i.to_u8(),0) }
+    for mode in [1u8,3u8,7u8,15u8] {
+        switch_bank(mut c.bus.board,0xfffc,0,0)
+        assert c.bus.board.timer==0xdcba
+        switch_bank(mut c.bus.board,0xf001,mode,0)
+        let mask:u16=match mode { 1 => 65535, 3 => 4095, 7 => 255, _ => 15 }
+        for _ in 0u64..(0xdcba & mask).to_u64() { board_tick(mut c.bus.board) }
+        assert !c.bus.board.irq && c.bus.board.timer & mask == 0
+        let saved=freeze(c)
+        board_tick(mut c.bus.board)
+        assert c.bus.board.irq && c.bus.board.timer==(0xdcba | mask)
+        assert thaw(mut c,saved)
+        board_tick(mut c.bus.board)
+        assert c.bus.board.irq
+        switch_bank(mut c.bus.board,0xf001,0,0)
+        assert !c.bus.board.irq && !c.bus.board.running
+    }
+}
+
+test "Jaleco enables reading and writing separately" {
+    let b=cartridge(board_fixture(18)) ?? return assert false
+    switch_bank(mut b,0x9002,3,0)
+    work_write(mut b,0x6100,12)
+    switch_bank(mut b,0x9ffe,1,0)
+    work_write(mut b,0x6100,45)
+    assert work_read(b,0x6100,9)==12
+    switch_bank(mut b,0x9002,0,0)
+    assert work_read(b,0x6100,9)==9
+}

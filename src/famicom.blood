@@ -1,0 +1,69 @@
+namespace bloodnes
+
+// Three switchable 8 KiB PRG windows, one fixed, and eight 1 KiB CHR
+// windows. Keep only register values in the saved state, as on MMC3.
+fn page8(mut b: Board, slot: u64, page: u64) {
+    let base=page*8192 % b.prg.len()
+    b.code[slot*2]=base
+    b.code[slot*2+1]=base+4096
+}
+
+fn windows_8k(mut b: Board) {
+    for i in 0u64..3 { page8(mut b,i,(b.extra_banks[i] & 63).to_u64()) }
+    page8(mut b,3,b.prg.len()/8192-1)
+    for i in 0u64..8 { b.tiles[i]=b.bank[i].to_u64()*1024 % b.chr.len() }
+}
+
+fn namco210_write(mut b: Board, a: u16, data: u8) {
+    let slot=((a-0x8000)>>11).to_u64()
+    if slot<8 { b.bank[slot]=data }
+    else if slot==8 && b.sub==1 { b.enabled=data & 1 != 0; return }
+    else if slot>=12 && slot<=14 {
+        b.extra_banks[slot-12]=data & 63
+        if slot==12 && b.sub==2 {
+            b.mirror=match data>>6 { 0 => 2, 1 => 1, 2 => 3, _ => 0 }
+        }
+    } else { return }
+    windows_8k(mut b)
+}
+
+fn bank_nibble(old: u8, port: u16, value: u8) -> u8 {
+    if port & 1 == 0 { (old & 240) | (value & 15) }
+    else { (old & 15) | (value<<4) }
+}
+
+fn irq_latch(b: Board) -> u16 { b.latch.to_u16() | (b.counter.to_u16()<<8) }
+
+fn ss88006_write(mut b: Board, a: u16, data: u8) {
+    let port=(((a>>10) & 28) | (a & 3)).to_u64()
+    if port<6 {
+        let i=port/2
+        b.extra_banks[i]=bank_nibble(b.extra_banks[i],a,data) & 63
+    } else if port==6 {
+        b.enabled=data & 1 != 0
+        b.protected=data & 2 == 0
+        return
+    } else if port>=8 && port<24 {
+        let i=(port-8)/2
+        b.bank[i]=bank_nibble(b.bank[i],a,data)
+    } else {
+        match port {
+            24 | 25 => { b.latch=bank_nibble(b.latch,a,data) }
+            26 | 27 => { b.counter=bank_nibble(b.counter,a,data) }
+            28 => { b.timer=irq_latch(b); b.irq=false }
+            29 => { b.control=data; b.running=data & 1 != 0; b.irq=false }
+            30 => { b.mirror=data & 3 }
+            _ => () // External speech chip is separate from the cartridge ROM.
+        }
+        return
+    }
+    windows_8k(mut b)
+}
+
+// Only the selected low bits participate in the borrow chain.
+fn ss88006_tick(mut b: Board) {
+    let mask:u16=if b.control & 8 != 0 { 15 } else if b.control & 4 != 0 { 255 }
+        else if b.control & 2 != 0 { 4095 } else { 65535 }
+    if b.timer & mask == 0 { b.timer |= mask; b.irq=true }
+    else { b.timer-=1 }
+}
