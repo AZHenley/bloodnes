@@ -89,7 +89,7 @@ def main():
         parser.error('expected 1 to 10000000 frames')
     env = dict(os.environ,BLOODNES_TIMING='1')
     if args.dummy:
-        env.update(SDL_VIDEODRIVER='dummy',SDL_AUDIO_DRIVER='dummy',SDL_RENDER_DRIVER='software')
+        env.update(SDL_VIDEO_DRIVER='dummy',SDL_AUDIO_DRIVER='dummy',SDL_RENDER_DRIVER='software')
     for mode in (['play','race'] if args.dummy else ['race']):
         trace, result = measure(mode,args.rom,frames,env)
         if args.dummy and len(trace)!=frames:
