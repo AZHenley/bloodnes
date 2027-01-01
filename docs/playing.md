@@ -58,6 +58,7 @@ the library. These preferences are stored locally.
 - **Video** offers smooth filtering, integer scaling and the info panel.
   Turn off smoothing for sharp pixels.
 - **Volume** adjusts the player from 0 to 100%. Press **M** to mute in game.
+  Sound queues for about 40 ms so that a late frame leaves no gap.
 - **Speed** offers 25%, 50%, 100%, 200%, 400% and Max. Audio pitch follows
   the speed. Max runs without a speed limit and silences audio.
 

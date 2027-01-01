@@ -243,6 +243,20 @@ void bn_flush(void) {
     if (speaker) SDL_ClearAudioStream(speaker);
 }
 
+// The device takes 1,024 samples (21 ms) at a time and a frame makes 17 ms, so
+// a bare queue leaves gaps. After any break, pad with silence to hold 40 ms when
+// the next frame is due. That covers one device block and one late frame. Count
+// wall time, since the speed setting changes how fast the samples drain.
+static void queue_audio(const int16_t *pcm,size_t samples,uint64_t now) {
+    static int16_t quiet[9600];
+    const int ms=96*speeds[rate]/100,bytes=(int)(samples*sizeof(*pcm));
+    const int queued=SDL_GetAudioStreamQueued(speaker);
+    const int pad=(40+(int)((int64_t)(deadline-now)/1000000))*ms-queued-bytes;
+    // SDL's resampler holds on to a few samples of a drained queue.
+    if (queued<2*ms && pad>0) SDL_PutAudioStreamData(speaker,quiet,SDL_min(pad,(int)sizeof quiet));
+    if (queued<100*ms) SDL_PutAudioStreamData(speaker,pcm,bytes);
+}
+
 static void raster(void *raw,int pitch,const uint8_t *pixels,const uint8_t *tint,size_t n,const uint32_t *rgb) {
     for (int y=0;y<240;y++) {
         uint32_t *row=(uint32_t*)((uint8_t*)raw+pitch*y);
@@ -436,12 +450,11 @@ void bn_show(const uint8_t *pixels,const uint8_t *tint,size_t n,const uint32_t *
         fprintf(stderr,"bloodnes-timing %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 " %u %u %d %d\n",
                 sampled,submit,done,deadline,period,pads,fast,presented);
     }
-    if (speaker && !fast && !muted && volume && samples && SDL_GetAudioStreamQueued(speaker)<9600)
-        SDL_PutAudioStreamData(speaker,pcm,(int)(samples*sizeof(*pcm)));
     // Pacing changes wall time only. Keep original periods for the HUD,
     // race traces, audio generation and the emulated hardware.
     deadline+=mode==PLAY && speeds[rate] ? (uint64_t)period*100/speeds[rate] : period;
     Uint64 now=SDL_GetTicksNS();
     if (fast || now>deadline+50000000) deadline=now;
-    else if (deadline>now) SDL_DelayPrecise(deadline-now);
+    if (speaker && !fast && !muted && volume && samples) queue_audio(pcm,samples,now);
+    if (deadline>now) SDL_DelayPrecise(deadline-now);
 }
