@@ -14,6 +14,7 @@ from zipfile import BadZipFile
 from endings import ROOT, cartridges, inputs
 from route_inputs import recording
 from match_inputs import MULTICARTS, mario_menu, TEAM_COURSES, super_team
+from target_inputs import GALLERIES, gallery_stream
 from quiz_inputs import QUIZZES, quiz_stream
 from match_inputs import match_stream, tournament, TRACK_MEETS, wild_gunman
 
@@ -59,10 +60,11 @@ def variant_cases(cases):
             key = row['route']
             base = cases[key]
             if (key in variants or base['cart_sha256'] == row['cart_sha256'] or
-                    base['game'] != row['game'] or base['source'] == 'script' or
+                    base['game'] != row['game'] or
+                    (base['source'] == 'script' and key not in GALLERIES) or
                     not re.fullmatch('[0-9a-f]{64}', row['cart_sha256'])):
                 raise ValueError('invalid variant '+key)
-            variants[key] = dict(base, cart_sha256=row['cart_sha256'], frames=row['frames'],
+            variants[key] = dict(base, input_cart=base['cart_sha256'], cart_sha256=row['cart_sha256'], frames=row['frames'],
                                  status=row['status'], observation=row['observation'],
                                  first_difference=row['first_difference'])
     return variants
@@ -84,7 +86,7 @@ def validate(expected, actual, halt=False):
         raise ValueError('halt or incomplete recording')
 
 
-def play(case, original, rom, args, work, expected):
+def play(case, original, rom, args, work, expected, input_rom=None):
     env = dict(os.environ, BLOODNES_POWER_RAM=case['ram'], BLOODNES_REGION='ntsc',
                BLOODNES_POWER_PALETTE='measured', BLOODNES_LXA='FF')
     if original:
@@ -110,6 +112,8 @@ def play(case, original, rom, args, work, expected):
             stream = wild_gunman()
         elif case['movie'] in TEAM_COURSES:
             stream = super_team(TEAM_COURSES[case['movie']])
+        elif case['movie'] in GALLERIES:
+            stream = gallery_stream(case['movie'], input_rom or rom, env)
         elif case['movie'] in QUIZZES:
             stream = quiz_stream(case['movie'], rom, env)
         elif case['movie'] in TRACK_MEETS:
@@ -211,7 +215,10 @@ def main():
                 if args.output:
                     work = args.output/key
                     work.mkdir()
-                points, frames = play(case, original, rom, args, work, checks[key])
+                # Generate adaptive inputs on the source cartridge. The alternate
+                # copy must receive the identical sequence, even if the game diverges.
+                source = index[case['input_cart']] if 'input_cart' in case and key in GALLERIES else rom
+                points, frames = play(case, original, rom, args, work, checks[key], source)
         except (ValueError, OSError, KeyError, BadZipFile, subprocess.SubprocessError) as e:
             print('FAIL', key, case['game'], str(e), flush=True)
             if args.output:

@@ -1,9 +1,9 @@
 # Full-length playthroughs
 
-We tried 857 distinct controller recordings on 470 games.
-We reviewed endings in 101 games and match, race or score outcomes in 29 more.
+We tried 860 distinct controller recordings on 472 games.
+We reviewed endings in 101 games and match, race or score outcomes in 32 more.
 We finished and lost matches in 6 other games.
-Another 4 reached a milestone short of a full ending. Of the rest, 194 missed a target,
+Another 4 reached a milestone short of a full ending. Of the rest, 193 missed a target,
 2 halted and 134 still need review.
 We count each game once by its strongest observed outcome. A game with a
 successful route can still have other routes that fail. These are selected
@@ -46,18 +46,35 @@ With the controller archives and the pinned metadata used by
 
 ## Same inputs on different copies
 
-The [variant manifest](../tests/variant_routes.csv) reuses 22 of the
-recordings above on 17 additional cartridge payloads. The US checklist
+The [variant manifest](../tests/variant_routes.csv) reuses 23 of the
+recordings above on 18 additional cartridge payloads. The US checklist
 marks these runs with `variant/`. Run `python3 tests/playthroughs.py "$GAMES"
 --variants --fetch` to compare against their [separate checkpoints](../tests/variant_checks.csv).
-All 773 checkpoints repeated across 1,248,035 frames. Seven runs matched
-the original cartridge at every sample. The other 15 have the first
+All 802 checkpoints repeated across 1,294,555 frames. Seven runs matched
+the original cartridge at every sample. The other 16 have the first
 different sample listed. A difference in one field is enough to flag it.
 
-Jaws reached The End and Rescue completed its mission. Fifteen runs
+Jaws reached The End and Rescue completed its mission. Sixteen runs
 missed their target and five still need review. In Golf, the last
 controller poll arrived 489 frames earlier on the second copy, which
 was still on hole one. Die Hard missed the rescue.
+
+### Shooting Range
+
+The [Zapper player](../tests/target_inputs.py) scrolls right while shooting
+pinwheels, then switches to bottles in the bonus stage. It cleared the
+western, haunted house and space stages. The final leaderboard showed
+first place with 28,300 points and a 35% hit ratio. The alternate replay
+uses the same shots, generated on the complete US cartridge.
+
+The second copy (CRC32 `a5313248` over its declared data) has only 16 KiB
+of the 32 KiB of graphics. It also differs in six program bytes. The first
+sampled difference appeared at frame 19,800. In two temporary copies we
+exchanged the program data and kept the header with the graphics. Both
+runs with short graphics showed the same corrupt bonus and space screens
+and ended in Game Over. Both runs with full graphics showed the bottles
+correctly, but the altered program diverged at frame 28,800. Bloodnes
+warns on the incomplete file and leaves it unchanged.
 
 ### A byte that changes the outcome
 
@@ -141,6 +158,16 @@ player order. A release leaves the adapter connected.
 - **The Uncanny X-Men.** The two-player run (tas2172) reached the
   congratulations message after Magneto. R.C. Pro-Am II (tas4909) used
   the fourth controller, reached the second track and ended up paused.
+- **Barker Bill’s Trick Shooting.** The [Zapper player](../tests/target_inputs.py)
+  aimed at the highest balloon in Balloon Saloon. The round display
+  stopped at 99 and the score held at 999,900 through additional hits.
+  After we stopped firing, the leaderboard showed first place with 85%
+  accuracy at frame 256,045.
+- **Hogan’s Alley.** In Game A, the player checks the top row of each
+  target for a gang member’s hat or hair. The score went from 998,000
+  at frame 378,000 to 2,500 at 379,800, with no misses. At 29,000 we
+  stopped firing. The title screen retained 998,000 at frame 396,736.
+  This leaves the earlier miss in Trick Shot, a different mode, open.
 - **Wild Gunman.** Our Game A bot tried different trigger timings in
   the last four duels. It reached 999,900 after 80 wins. The title
   screen confirms the top score at frame 82,036. Moving the sensor off

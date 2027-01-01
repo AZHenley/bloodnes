@@ -10,6 +10,7 @@ import unittest
 from zipfile import ZipFile
 
 from playthroughs import FIELDS, HERE, goal_status, poll_stream, traces, validate
+from target_inputs import GALLERIES, balloon, gangster, pinwheel, bottle
 from quiz_inputs import QUIZZES, keyboard, response
 from route_inputs import archive_url, decode, unpack
 from route_evidence import counts
@@ -302,6 +303,20 @@ class ControllerTests(unittest.TestCase):
         for status in ('miss', 'review', 'halt', 'loss'):
             self.assertEqual(goal_status(goals+[dict(status=status)]), 2)
 
+    def test_target_selection(self):
+        tiles = [dict(tile=228, x=16, y=46)]*4
+        self.assertEqual(pinwheel(tiles), (24, 54))
+        self.assertIsNone(pinwheel(tiles[:-1]))
+        self.assertEqual(bottle([dict(tile=8, x=42, y=67)]), (46, 82))
+        self.assertIsNone(bottle(tiles))
+        balloons = [dict(tile=3, x=65, y=y) for y in (10, 118, 54)]
+        self.assertEqual(balloon(balloons), (65, 58))
+        self.assertIsNone(balloon([dict(tile=3, x=5, y=90)]))
+        civilians = [dict(tile=k, x=60, y=80) for k in (73, 93, 113)]
+        self.assertIsNone(gangster(civilians + [dict(tile=134, x=60, y=92)]))
+        for k in (1, 24, 49):
+            self.assertEqual(gangster(civilians + [dict(tile=k, x=188, y=80)]), (192, 112))
+
     def test_quiz_inputs(self):
         self.assertEqual(response(b"Ab & 1+~ignored\r"), b"Ab & 1+")
         self.assertEqual(response(b"OK\rjunk"), b"OK")
@@ -399,6 +414,11 @@ class ControllerTests(unittest.TestCase):
                 self.assertEqual(len(data), int(r['frames'])*(5 if gun else 4))
                 for field in ('input_sha256', 'stream_sha256'):
                     self.assertEqual(r[field], sha256(data).hexdigest())
+            elif r['route'] in GALLERIES:
+                self.assertEqual((r['source'], r['movie'], r['port2'], r['trim']),
+                                 ('script', r['route'], 'zapper', '0'))
+                self.assertEqual(int(r['frames']), GALLERIES[r['route']][-1])
+                self.assertEqual(r['input_sha256'], r['stream_sha256'])
             elif r['route'] in QUIZZES:
                 self.assertEqual((r['source'], r['movie'], r['port2'], r['trim']),
                                  ('script', r['route'], 'pad', '0'))

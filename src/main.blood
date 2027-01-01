@@ -48,6 +48,9 @@ pub fn main() fails { std.sys.IoError } {
         if board.id==3 && board.fingerprint==0xa085a697 && board.prg.len()==32768 && board.chr.len()==32768 {
             std.sys.Stdio.eprintln("Warning: this Battleship image differs from the verified US cartridge in three program bytes. Recorded inputs can give different results.")
         }
+        if board.id==3 && board.fingerprint==0x19fd383b && board.prg.len()==32768 && board.chr.len()==16384 {
+            std.sys.Stdio.eprintln("Warning: incomplete Shooting Range image. This copy lacks 16 KiB of graphics and has six differing program bytes. Use the 64 KiB cartridge for the bonus and space stages.")
+        }
         let mode=std.os.env("BLOODNES_REGION") ?? "auto"
         if mode=="pal" { board.pal=true }
         else if mode=="ntsc" { board.pal=false }
