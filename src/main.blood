@@ -96,6 +96,9 @@ pub fn main() {
         if !configure_raster(mut machine,dot,odd) {
             return fatal("NTSC startup expects BLOODNES_POWER_DOT=0..340 and BLOODNES_POWER_ODD=0 or 1")
         }
+        let ppu=std.os.env("BLOODNES_POWER_PPU") ?? "ready"
+        if ppu=="reset" { machine.bus.video.flags=HELD }
+        else if ppu!="ready" { return fatal("BLOODNES_POWER_PPU must be ready or reset") }
         if !configure_cpu(mut machine) { return fatal("BLOODNES_LXA must be EE or FF") }
         if args[0]=="latches" {
             if args.len()==5 && args[4]=="--unplugged" { machine.bus.accessory=UNPLUGGED }
