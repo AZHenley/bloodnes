@@ -15,6 +15,14 @@ static void press(SDL_Scancode key) {
     if (!SDL_PushEvent(&event)) exit(5);
 }
 
+// Scroll down one row as a trackpad does, in quarters of a tick.
+static void scroll_down(void) {
+    SDL_Event event={0};
+    event.type=SDL_EVENT_MOUSE_WHEEL;
+    event.wheel.y=-0.25f;
+    for (int i=0;i<4;i++) if (!SDL_PushEvent(&event)) exit(5);
+}
+
 static int visits;
 
 uint32_t bn_editor(const uint8_t *ram,size_t bytes,const uint8_t *base,size_t n,
@@ -89,8 +97,9 @@ static uint32_t check_panel(void) {
         press(SDL_SCANCODE_C);
         press(SDL_SCANCODE_L);
         press(SDL_SCANCODE_G);
-        press(SDL_SCANCODE_7); press(SDL_SCANCODE_F); press(SDL_SCANCODE_F);
+        press(SDL_SCANCODE_7); press(SDL_SCANCODE_F); press(SDL_SCANCODE_E);
         press(SDL_SCANCODE_RETURN);
+        scroll_down(); // From $07FE to $07FF.
         press(SDL_SCANCODE_E);
         press(SDL_SCANCODE_2); press(SDL_SCANCODE_5); press(SDL_SCANCODE_6);
         press(SDL_SCANCODE_RETURN); // Reject 256, stay in entry mode.
