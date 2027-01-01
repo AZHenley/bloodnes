@@ -8,7 +8,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 from agent import Bloodnes
 
 
-BOARDS = (0,1,2,3,4,5,7,9,10,11,13,16,18,19,21,22,23,24,25,26,28,31,32,34,37,47,64,66,69,71,75,78,79,87,101,105,113,118,119,140,153,159,180,184,206,210,232)
+BOARDS = (0,1,2,3,4,5,7,9,10,11,13,16,18,19,21,22,23,24,25,26,28,31,32,34,37,47,64,66,69,70,71,72,75,76,77,78,79,86,87,88,89,92,93,94,95,96,97,101,105,113,118,119,140,152,153,154,159,180,184,185,206,210,232)
 
 
 def probe(mapper=0):
@@ -23,7 +23,7 @@ def probe(mapper=0):
         return b'NES\x1a'+bytes([16,0,144,96])+bytes(8)+page*32
     if mapper in (37,47):
         return b'NES\x1a'+bytes([16,32,(mapper&15)<<4,32])+bytes(8)+page*32+bytes(262144)
-    return b'NES\x1a'+bytes([2,int(mapper==119),(mapper&15)<<4,mapper&240])+bytes(8)+page*4+bytes(8192 if mapper==119 else 0)
+    return b'NES\x1a'+bytes([2,int(mapper in (77,119)),(mapper&15)<<4,mapper&240])+bytes(8)+page*4+bytes(8192 if mapper in (77,119) else 0)
 
 
 def four_score(rom):

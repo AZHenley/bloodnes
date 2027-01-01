@@ -67,3 +67,109 @@ fn ss88006_tick(mut b: Board) {
     if b.timer & mask == 0 { b.timer |= mask; b.irq=true }
     else { b.timer-=1 }
 }
+
+// Namcot 108 variants have distinct CHR address wiring but share the
+// two-port register interface and the same fixed pair of PRG windows.
+fn namcot_variant(id: u8) -> bool { id==76 || id==88 || id==95 || id==154 }
+
+fn namcot_layout(mut b: Board) {
+    let n=b.prg.len()/8192
+    for i in 0u64..2 {
+        page8(mut b,i,(b.bank[6+i] & 15).to_u64())
+        page8(mut b,i+2,n-2+i)
+    }
+    for i in 0u64..8 {
+        let bank=if b.id==76 { (b.bank[2+i/2] & 63).to_u64()*2+i%2 }
+            else if i<4 { (b.bank[i/2] & 62).to_u64()+i%2 }
+            else { (b.bank[i-2] & 63).to_u64() }
+        if b.id==95 {
+            if i<4 { b.name_pages[i]=(bank & 32)<<5 }
+        } else if b.id!=76 && i>=4 { bank |= 64 }
+        b.tiles[i]=bank*1024%b.chr.len()
+    }
+}
+
+fn discrete(id: u8) -> bool {
+    match id { 70|72|77|86|89|92|93|94|96|97|152|185 => true, _ => false }
+}
+
+fn oeka_pages(mut b: Board) {
+    let base=(b.select & 4).to_u64()
+    for i in 0u64..4 {
+        b.tiles[i]=(base+(b.latch & 3).to_u64())*4096+i*1024
+        b.tiles[i+4]=(base+3)*4096+i*1024
+    }
+}
+
+fn discrete_layout(mut b: Board) {
+    let v=b.select.to_u64()
+    let lo:u64=0
+    let hi=b.prg.len()/16384-1
+    let pattern:u64=0
+    match b.id {
+        70 | 152 => {
+            lo=if b.id==70 { v>>4 } else { (v>>4) & 7 }
+            pattern=v & 15
+            if b.id==152 { b.mirror=2+(b.select>>7) }
+        }
+        72 | 92 => {
+            if b.id==72 { lo=v & 7 } else { hi=v & 15 }
+            pattern=(b.bank[0] & 15).to_u64()
+        }
+        77 => { lo=(v & 15)*2; hi=lo+1; b.mirror=4 }
+        86 => { lo=((v>>4) & 3)*2; hi=lo+1; pattern=(v & 3) | ((v>>4) & 4) }
+        89 => { lo=(v>>4) & 7; pattern=(v & 7) | ((v>>4) & 8); b.mirror=2+((b.select>>3) & 1) }
+        93 => { lo=(v>>4) & 7 }
+        94 => { lo=(v>>2) & 7 }
+        96 => { lo=(v & 3)*2; hi=lo+1; b.mirror=1 }
+        97 => { lo=hi; hi=v & 31; b.mirror=b.select>>7 }
+        _ => ()
+    }
+    for i in 0u64..2 {
+        page8(mut b,i,lo*2+i)
+        page8(mut b,i+2,hi*2+i)
+    }
+    if b.id==96 { oeka_pages(mut b); return }
+    for i in 0u64..8 {
+        if b.id==77 {
+            b.tiles[i]=if i<2 { ((v>>4)*2048+i*1024)%b.rom_size } else { b.rom_size+(i-2)*1024 }
+        } else { b.tiles[i]=(pattern*8192+i*1024)%b.chr.len() }
+    }
+}
+
+fn discrete_write(mut b: Board, a: u16, data: u8) {
+    if b.id==86 {
+        if a & 0x7000 != 0x6000 { return }
+        b.select=data
+    } else if a<0x8000 { return }
+    else if b.id==97 {
+        if a>=0xc000 { return }
+        b.select=data
+    } else {
+        let value=data & program(b,a)
+        if b.id==72 || b.id==92 {
+            let rising=value & ~b.control
+            if rising & 128 != 0 { b.select=value & 15 }
+            if rising & 64 != 0 { b.bank[0]=value & 15 }
+            b.control=value
+        } else if b.id==185 {
+            b.enabled=if b.sub>=4 { value & 3 == b.sub-4 } else { value & 15 != 0 && value!=0x13 }
+            return
+        } else {
+            b.select=value
+            if b.id==93 { b.enabled=value & 1 != 0 }
+        }
+    }
+    discrete_layout(mut b)
+}
+
+// Cataloged chip-select wiring for legacy 8 KiB CNROM images.
+fn cnrom_pins(crc: u32) -> u8 {
+    match crc {
+        0x0f05ff0a => 4,
+        0x9c521240 | 0xcf0c9d97 => 5,
+        0x87d7caf0 | 0x892cbbc2 | 0x87da4bd0 => 6,
+        0x74f0a89f | 0xa8a9b982 => 7,
+        _ => 0,
+    }
+}

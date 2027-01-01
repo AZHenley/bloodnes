@@ -10,10 +10,12 @@ Use `bin/bloodnes info FILE` to identify the cartridge mapper, the hardware
 that controls which memory the NES can access. See the [compatibility report](compatibility.md)
 for which cartridges have been tested.
 
-Bloodnes implements 47 mapper IDs. Support varies by board.
+Bloodnes implements 63 mapper IDs. Support varies by board.
 
-0, 1, 2, 3, 4, 5, 7, 9, 10, 11, 13, 16, 18, 19, 21, 22, 23, 24, 25, 26, 28, 31,
-32, 34, 37, 47, 64, 66, 69, 71, 75, 78, 79, 87, 101, 105, 113, 118, 119, 140, 153, 159, 180, 184, 206, 210 and 232.
+0, 1, 2, 3, 4, 5, 7, 9, 10, 11, 13, 16, 18, 19, 21, 22, 23, 24, 25, 26, 28,
+31, 32, 34, 37, 47, 64, 66, 69, 70, 71, 72, 75, 76, 77, 78, 79, 86, 87, 88,
+89, 92, 93, 94, 95, 96, 97, 101, 105, 113, 118, 119, 140, 152, 153, 154, 159,
+180, 184, 185, 206, 210 and 232.
 
 ### Board variants and bank switching
 
@@ -63,6 +65,19 @@ the first selector. Mapper 159 uses the 128-byte X24C01 protocol and
 mapper 16 supports the 256-byte 24C02. Serial state survives snapshots.
 Writes commit immediately without modeling the chip's programming delay.
 Datach requires a separate barcode interface and is unsupported.
+
+Namcot 108 boards (76, 88, 95 and 154) vary in pattern bank size,
+pattern address lines and single-screen control. [Mapper 95](https://www.nesdev.org/wiki/INES_Mapper_095)
+drives nametable selection with CHR A15. Mapper 77 combines a switchable
+pattern ROM window, 6 KiB of pattern RAM and four-screen nametables.
+Mapper 96 follows nametable address transitions for Oeka Kids graphics.
+Tablet input is separate and unsupported. Jaleco 72 and 92 latch on
+rising control bits. External recorded speech is unsupported.
+
+For [mapper 185](https://www.nesdev.org/wiki/CNROM), NES 2.0 submappers
+4–7 specify chip select pins. The legacy fallback recognizes the eight
+catalog payloads, then estimates the pins for unknown images. Disabled
+pattern reads approximate an undriven bus with the low address byte.
 
 ### Expansion audio
 

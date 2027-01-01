@@ -92,7 +92,7 @@ fn nametable(b: Board, a: u16) -> u64 {
         let shift=((a>>10) & 3).to_u8()*2
         return offset | (((b.m5.names>>shift) & 3).to_u64()<<10)
     }
-    if b.id==118 || b.id==19 || vrc6(b.id) { return offset | b.name_pages[((a>>10) & 3).to_u64()] }
+    if b.id==95 || b.id==118 || b.id==19 || vrc6(b.id) { return offset | b.name_pages[((a>>10) & 3).to_u64()] }
     offset | match b.mirror {
         0 => (a.to_u64()>>1) & 1024,
         1 => a.to_u64() & 1024,
@@ -151,6 +151,7 @@ fn pattern(b: Board, a: u16) -> u64 {
 
 // MMC2/4 switch banks after the triggering read, including CPU PPUDATA.
 fn fetch_pattern(mut b: Board, a: u16) -> u8 {
+    if (b.id==185 || b.id==93) && !b.enabled { return (a & 255).to_u8() }
     let data=b.chr[pattern(b,a)]
     if (b.id==9 || b.id==10) && (a & 0x0fc0)==0x0fc0 {
         if b.id==9 && a<4096 && a & 7 != 0 { return data }
@@ -169,6 +170,12 @@ fn fetch_pattern(mut b: Board, a: u16) -> u8 {
 }
 
 fn address_line(mut b: Board, address: u16, stamp: u64) {
+    if b.id==96 {
+        let active=address & 0x3000 == 0x2000
+        if active && !b.high { b.latch=((address>>8) & 3).to_u8(); oeka_pages(mut b) }
+        b.high=active
+        return
+    }
     if !b.mmc3 { return }
     let high = address & 4096 != 0
     if b.high == high { return }
@@ -394,7 +401,7 @@ fn video_write(mut p: Video, mut b: Board, reg: u16, v: u8) {
             else {
                 let at=pattern(b,a)
                 if at>=b.chr.len() { p.names[at-b.chr.len()]=v }
-                else if at>=b.rom_size {
+                else if at>=b.rom_size && (b.id!=93 || b.enabled) {
                     if b.chr[at]!=v { p.picture_revision+=1 }
                     b.chr[at]=v
                 }
@@ -477,7 +484,7 @@ fn shift_background(mut p: Video, mut b: Board, signal: bool, latch: u16) {
     p.pixels=(p.pixels<<4) | 2
     let phase=p.dot & 7
     let v=p.v
-    if phase==1 && signal { address_line(mut b,0,p.ticks) }
+    if phase==1 && signal { address_line(mut b,0x2000 | (v & 0xfff),p.ticks) }
     else if phase==2 {
         if b.id==5 { mmc5_tile(mut p,b,latch) }
         else { p.tile=name_read(p,b,fetch_address(v,latch)) }
@@ -546,7 +553,7 @@ fn sprite_address(p: Video, y: u8, index: u16, style: u8) -> u16 {
 @overflow(wrap)
 fn object_cycle(mut p: Video, mut b: Board, latch: u16) {
     let phase=p.dot & 7
-    if phase==1 { address_line(mut b,0,p.ticks); return }
+    if phase==1 { address_line(mut b,0x2000,p.ticks); return }
     if phase!=5 && phase!=6 && phase!=0 { return }
     let slot=((p.dot-257)>>3).to_u8()
     let shifted=p.frozen || p.oam_row!=0

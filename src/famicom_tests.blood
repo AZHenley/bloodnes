@@ -139,3 +139,41 @@ test "Bandai WRAM board switches the full 256 KiB region and keeps CHR RAM fixed
     work_write(mut b,0x6123,23)
     assert work_read(b,0x6123,0)==23
 }
+
+test "Oeka Kids latches on entry, not on consecutive nametable addresses" {
+    let b=cartridge(board_fixture(96)) ?? return assert false
+    address_line(mut b,0x2200,0)
+    address_line(mut b,0x23c0,1)
+    assert b.tiles[0]==8192 && b.tiles[4]==12288
+    address_line(mut b,0x3000,2)
+    address_line(mut b,0x2100,3)
+    assert b.tiles[0]==4096
+    b.prg[13]=255
+    switch_bank(mut b,0x800d,4,0)
+    assert b.tiles[0]==20480 && b.tiles[4]==28672
+}
+
+test "CNROM chip selects block pattern reads until the wired bank is active" {
+    for sub in 4u8..8 {
+        let raw=large_fixture(185,1)
+        raw[7]|=8; raw[8]=sub<<4; raw[16]=255; raw[16+262144+9]=77
+        let b=cartridge(raw) ?? return assert false
+        for i in 0u8..4 {
+            switch_bank(mut b,0x8000,i,0)
+            assert fetch_pattern(mut b,9)==(if i==sub-4 { 77 } else { 9 })
+        }
+    }
+}
+
+test "Jaleco strobes latch on rising edges after ROM bus conflicts" {
+    let b=cartridge(large_fixture(72,16)) ?? return assert false
+    b.prg[0]=0x82
+    switch_bank(mut b,0x8000,0x87,0)
+    assert program(b,0x8000)==4
+    b.prg[4*8192+1]=255
+    switch_bank(mut b,0x8001,0x81,0)
+    assert program(b,0x8000)==4
+    switch_bank(mut b,0x8001,0,0)
+    switch_bank(mut b,0x8001,0x81,0)
+    assert program(b,0x8000)==2
+}
