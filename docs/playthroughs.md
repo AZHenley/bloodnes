@@ -1,10 +1,10 @@
 # Full-length playthroughs
 
 We tried 888 distinct controller recordings on 493 games.
-We reviewed endings in 111 games and match, race or score outcomes in 44 more.
+We reviewed endings in 113 games and match, race or score outcomes in 44 more.
 Other completed matches included 1 draw and 31 losses.
-Another 4 reached a milestone short of a full ending. Of the rest, 186 missed a target,
-2 halted and 114 still need review.
+Another 4 reached a milestone short of a full ending. Of the rest, 185 missed a target,
+2 halted and 113 still need review.
 We count each game once by its strongest observed outcome. A game with a
 successful route can still have other routes that fail. These are selected
 paths, including tool-assisted shortcuts and glitches.
@@ -644,19 +644,32 @@ listed under the filename in the route log.
 
 ## Compare independent cores
 
-The [comparison log](route-comparisons.csv) covers 275 recordings across
-231 games. Of 11,415 sampled pictures, 1,517 matched both cores, 2,301
-matched only FCEUmm, 910 matched only Nestopia, 6,524 differed from both
+The [comparison log](route-comparisons.csv) covers 277 recordings across
+233 games. Of 11,470 sampled pictures, 1,517 matched both cores, 2,342
+matched only FCEUmm, 910 matched only Nestopia, 6,538 differed from both
 and 163 were inconclusive. The sample includes 68 missed routes and
 favors recordings with reviewed outcomes. Longer routes contribute more
 samples. These totals do not estimate the percentage of games that work.
 
-Two extra idle frames at startup led to endings in Faxanadu and
-Bonk’s Adventure. Nestopia matched 52 of 53 pictures in Faxanadu,
+Legacy of the Wizard reached the dragon fight, the return home and the
+cast credits after skipping three idle frames at startup. FCEUmm matched
+all 41 pictures with the original recording and Nestopia matched none.
+With the same three frames removed on both references, FCEUmm matched
+only the first two pictures and Nestopia matched the first.
+
+Overlord showed Congratulations at frame 15,166 and fireworks over the
+city. The replay used striped startup RAM and skipped two idle frames.
+Neither reference matched any of the 14 pictures at either timing.
+
+Faxanadu reached the ending with and without two extra idle frames.
+The road scene at frame 83,518 in the original run matched frame 83,520
+in the delayed run. Both returned to the title screen before the last
+sample. Nestopia matched 52 of 53 pictures in the delayed run,
 including the restored landscape. The other sample was inconclusive.
 FCEUmm matched none at the original timing and 42 with identical inputs.
-In Bonk’s Adventure, neither reference matched the crown scene or the
-credits at either timing. The ending repeated on Bloodnes.
+Bonk’s Adventure reached the ending with two extra idle frames.
+Neither reference matched the crown scene or the credits at either
+timing. The ending repeated on Bloodnes.
 
 We also checked who won. Tennis showed a double fault and You Lost.
 In Nobunaga’s Ambition the command unit fell before Thanks for Playing.
