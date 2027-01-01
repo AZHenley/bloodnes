@@ -226,8 +226,11 @@ uint32_t bn_accessory(void) {
     float x,y,px,py;
     SDL_MouseButtonFlags held=SDL_GetMouseState(&x,&y);
     if (paddle) {
-        if (SDL_GetMouseFocus()!=window || !SDL_RenderCoordinatesFromWindow(renderer,x,y,&px,&py))
-            return (1u<<20) | 72;
+        // SDL keeps the pointer at the edge where it left the window. Hold the
+        // middle only until the pointer first enters.
+        static bool entered;
+        entered|=SDL_GetMouseFocus()==window;
+        if (!entered || !SDL_RenderCoordinatesFromWindow(renderer,x,y,&px,&py)) return (1u<<20) | 72;
         unsigned position=px<=0 ? 0 : px>=255 ? 144 : (unsigned)(px*144/255+0.5f);
         return (1u<<20) | ((held & SDL_BUTTON_LMASK) ? 256u : 0) | position;
     }
