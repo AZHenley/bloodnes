@@ -2,7 +2,7 @@
 import csv
 from io import BytesIO
 from hashlib import sha256
-from match_inputs import match_stream, MATCHES, tournament, TRACK_MEETS, wild_gunman
+from match_inputs import MULTICARTS, mario_menu, match_stream, MATCHES, tournament, TRACK_MEETS, wild_gunman
 import json
 from pathlib import Path
 import unittest
@@ -212,7 +212,7 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(len(checks), len(cases))
         self.assertEqual(len({row['input_sha256'] for row in cases}),len(cases))
         for r in cases:
-            self.assertRegex(r['route'], r'^(?:(tas|legacy|poll|match|track|duel)[0-9]+|duckgame)$')
+            self.assertRegex(r['route'], r'^(?:(tas|legacy|poll|match|track|duel|warp|duck)[0-9]+|duckgame)$')
             self.assertIn(r['status'], ['ending','result','loss','milestone','miss','review','halt'])
             self.assertIn(r['ram'], ['zero','striped','ones'])
             self.assertIn(r['port2'], ['empty','pad','mat','zapper','four-score'])
@@ -220,6 +220,21 @@ class ControllerTests(unittest.TestCase):
                 ref = old.pop(r['movie'])
                 for field in ('cart_sha256','input_sha256'):
                     self.assertEqual(r[field], ref[field])
+            elif r['route'] in ('warp2', 'warp3'):
+                size = int(r['route'][-1])
+                wait, cart = MULTICARTS[size]
+                self.assertEqual((r['movie'], r['source'], r['port2'], r['cart_sha256']),
+                                 (r['route'], 'script', 'pad', cart))
+                self.assertEqual(len(mario_menu(size, b'')), (wait+1)*3)
+                self.assertEqual(int(r['frames']), 17867+wait+1)
+                self.assertEqual(r['input_sha256'], r['stream_sha256'])
+            elif r['route'] in ('duck2', 'duck3'):
+                from record_duck import COMBOS
+                size = int(r['route'][-1])
+                self.assertEqual((r['movie'], r['source'], r['port2'], r['cart_sha256']),
+                                 (r['route'], 'script', 'zapper', MULTICARTS[size][1]))
+                self.assertEqual(int(r['frames']), COMBOS[size][-2])
+                self.assertEqual(r['input_sha256'], r['stream_sha256'])
             elif r['route']=='duckgame':
                 self.assertEqual((r['movie'], r['source'], r['port2'], r['frames']),
                                  ('duckgame', 'script', 'zapper', '341329'))

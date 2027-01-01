@@ -16,6 +16,7 @@ from struct import pack
 from endings import cartridges
 from lightgun import HITS, aim
 from protocol import Bloodnes
+from match_inputs import MULTICARTS
 from agent import moves
 
 CART = '7026334a7e8742b61b450f4b3b182922c6a69fc723d7cd19c83db365f15e45ba'
@@ -61,11 +62,25 @@ def append_inputs(data, steps):
             data.extend(bytes((0, pad, x, y, trigger))*n)
 
 
-def recording(rom, env):
+# Round 99 shot digest and one hit on the round-zero kill screen.
+# Values are wait, aim x/y, displayed score, return frame and title CRC.
+COMBOS = {
+    2: ('eb4f0fba31df9941f4fd5731e17c602b5502decfedcad9595591481f0e3c9da0',
+        733, 30, 140, 625000, 341624, 2888878694),
+    3: ('fc269c907caf9fa7a407ad5a0568b941936aadc2dd9fde807d70c3b4812470ed',
+        1651, 28, 141, 686800, 342890, 2703436858),
+}
+
+
+def recording(rom, env, size=None):
     """Regenerate only the committed steps, omitting lookahead and restores."""
     data = bytearray()
     with Bloodnes(rom, env=env) as nes:
-        play(nes, data=data)
+        if size is not None:
+            menu = [aim(MULTICARTS[size][0]), aim(1, p1='Select'), aim(90), aim(1, p1='Start')]
+            nes.run(menu)
+            append_inputs(data, menu)
+        play(nes, data=data, size=size)
     return bytes(data)
 
 
@@ -92,40 +107,55 @@ def finish(nes, replay=None, data=None):
     print('PASS 990/990 then round 0, one hit, Game Over and title at frame 341329')
 
 
-def play(nes, replay=None, data=None):
+def play_round(nes, n, points, interval):
+    steps = [aim(150,120,100), aim(4,120,100,True,'Start'), aim(660,120,100)] if n==1 else [aim(552)]
+    nes.run(steps)
+    if score(nes)!=points:
+        raise ValueError(f'unexpected starting score in round {n}')
+    value = 500 if n<=5 else 800 if n<=10 else 1000
+    for hits in range(1,11):
+        for _ in range(1040//interval):
+            point = lead(nes)
+            if point:
+                shot = [aim(5,*point,True),aim(12,*point)]
+                if nes.predict([shot],watch=[HITS])[0]['watched']==[hits]:
+                    if nes.run(shot,watch=[HITS])['watched']!=[hits]:
+                        raise ValueError(f'prediction failed in round {n} on shot {hits}')
+                    steps.extend(shot)
+                    break
+            wait = aim(interval)
+            nes.run([wait])
+            steps.append(wait)
+        else:
+            return None
+        steps.append(aim(188))
+        state = nes.run(steps[-1:])
+        total = score(nes)
+        if (total-points)%1000000 not in (value,2*value,3*value):
+            raise ValueError(f'unexpected award in round {n} on shot {hits}')
+        points = total
+    points = (points+perfect(n))%1000000
+    ram = nes.ram()
+    if ram[ROUND]!=int(str(n),16) or ram[0xc2]!=min(n,20) or ram[HITS]!=10:
+        raise ValueError(f'unexpected round or hit count after round {n}')
+    return steps, state, ram, points
+
+
+def play(nes, replay=None, data=None, size=None):
     digest = sha256()
     points = 0
     for n in range(1,100):
-        steps = [aim(150,120,100), aim(4,120,100,True,'Start'), aim(660,120,100)] if n==1 else [aim(552)]
-        nes.run(steps)
-        if score(nes)!=points:
-            raise ValueError(f'unexpected starting score in round {n}')
-        value = 500 if n<=5 else 800 if n<=10 else 1000
-        for hits in range(1,11):
-            for _ in range(80):
-                point = lead(nes)
-                if point:
-                    shot = [aim(5,*point,True),aim(12,*point)]
-                    if nes.predict([shot],watch=[HITS])[0]['watched']==[hits]:
-                        if nes.run(shot,watch=[HITS])['watched']!=[hits]:
-                            raise ValueError(f'prediction failed in round {n} on shot {hits}')
-                        steps.extend(shot)
-                        break
-                wait = aim(8 if n in FAST else 13)
-                nes.run([wait])
-                steps.append(wait)
-            else:
-                raise ValueError(f'no target in round {n} for shot {hits}')
-            steps.append(aim(188))
-            state = nes.run(steps[-1:])
-            total = score(nes)
-            if (total-points)%1000000 not in (value,2*value,3*value):
-                raise ValueError(f'unexpected award in round {n} on shot {hits}')
-            points = total
-        points = (points+perfect(n))%1000000
-        ram = nes.ram()
-        if ram[ROUND]!=int(str(n),16) or ram[0xc2]!=min(n,20) or ram[HITS]!=10:
-            raise ValueError(f'unexpected round or hit count after round {n}')
+        # Boot menus affect duck paths. A miss can be caused by the
+        # previous shot, so retry the whole round with a different cadence.
+        nes.request('save', slot=1)
+        for interval in dict.fromkeys([8 if n in FAST else 13, 8, 11, 6, 9, 5, 7, 4, 3, 2, 1]):
+            result = play_round(nes, n, points, interval)
+            if result is not None:
+                steps, state, ram, points = result
+                break
+            nes.request('restore', slot=1)
+        else:
+            raise ValueError(f'no perfect route for round {n}')
         append_inputs(data, steps)
         for step in steps:
             gun = step['zapper']
@@ -139,6 +169,22 @@ def play(nes, replay=None, data=None):
                 raise ValueError(f'linear replay differed at round {n}')
         if n%10==0 or n==99:
             print(n,state['frame'],ram[0xc4:0xc7].hex(),digest.hexdigest(),flush=True)
+    if size is not None:
+        trace, wait, x, y, total, frame, title = COMBOS[size]
+        if digest.hexdigest() != trace:
+            raise ValueError('combination cartridge shot timeline changed')
+        steps = [aim(wait), aim(5,x,y,True), aim(12,x,y)]
+        hit = nes.run(steps, watch=[ROUND,HITS])
+        if hit['watched'] != [0,1] or score(nes) != total:
+            raise ValueError('round-zero shot missed')
+        # The agent accepts at most 3600 frames per command.
+        for _ in range(2):
+            state = nes.run([aim(2250)])
+            steps.append(aim(2250))
+        if state['jammed'] or state['frame'] != frame or state['image_crc'] != title:
+            raise ValueError('unexpected return to title')
+        append_inputs(data, steps)
+        return
     if digest.hexdigest()!=TRACE:
         raise ValueError('shot timeline or round scores changed')
     finish(nes,replay,data)

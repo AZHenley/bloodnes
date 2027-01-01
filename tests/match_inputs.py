@@ -37,6 +37,7 @@ def match_stream(name, frames):
 # the length of the celebration change the wait between races.
 TRACK_MEETS = {
     'track001': (637, 2447, 5067, 6727, 9227, 10767, 13147, 14537, 16827, 18127, 20357, 21567),
+    'track003': (952, 2792, 5292, 6952, 9392, 10902, 13252, 14672, 16842, 18142, 20312, 21522),
     'track002': (637, 2447, 4887, 6577, 8927, 10437, 12787, 14177, 16377, 17707, 19877, 21117),
 }
 
@@ -44,7 +45,14 @@ TRACK_MEETS = {
 def tournament(name):
     """Power Pad tournament, six opponents with two events each."""
     # Four bytes per frame. Reset, controller 1, then 12 sensors little-endian.
-    stream = bytearray(20*4)
+    if name == 'track003':
+        # Choose World Class Track Meet on the three-game cartridge.
+        stream = bytearray(100*4)
+        stream.extend((bytes([0, 4, 0, 0]) + bytes(90*4))*2)
+        stream.extend((0, 8, 0, 0))
+        stream.extend(bytes(52*4))
+    else:
+        stream = bytearray(20*4)
     stream.extend((0, 8, 0, 0))
     left, right, both, off = (bytes((0, 0, mask, 0)) for mask in (1, 2, 3, 0))
     sprint = (right + off*2 + left + off*2)*100
@@ -78,3 +86,16 @@ def wild_gunman():
     for t in shots:
         data[5*t+4:5*(t+5):5] = bytes([1])*5
     return bytes(data)
+
+
+# The two menu animations accept Start at different times.
+MULTICARTS = {
+    2: (500, '94ab6aad0b0770fa87d1d213c902816b1e928dd1b8d7626f32e122b5d1103c6b'),
+    3: (100, '26977a6c51a6f1e1af895b8863e8e7d57c5321621f29cf58ebfbf85163a999dd'),
+}
+
+
+def mario_menu(size, stream):
+    """Launch Super Mario Bros. from a combination cartridge."""
+    wait, _ = MULTICARTS[size]
+    return bytes(wait*3) + bytes([0, 8, 0]) + stream

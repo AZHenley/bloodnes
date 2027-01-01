@@ -1,7 +1,7 @@
 # Full-length playthroughs
 
-We tried 752 distinct controller recordings on 400 games.
-We reviewed endings in 91 games and match, race or score outcomes in 15 more.
+We tried 757 distinct controller recordings on 402 games.
+We reviewed endings in 93 games and match, race or score outcomes in 15 more.
 We finished and lost matches in 5 other games.
 Another 3 reached a milestone short of a full ending. Of the rest, 163 missed a target,
 2 halted and 121 still need review.
@@ -67,6 +67,24 @@ python3 tests/playthroughs.py "$GAMES" --route duckgame --route duel002
 python3 tests/record_duck.py "$GAMES" --repeat
 ```
 
+## Combination cartridges
+
+The two Mario combination cartridges each count as a separate catalog
+release. Both reached the rescue on the same warp route as standalone
+Super Mario Bros. (legacy12), after different menu waits. Final RAM and
+picture checks matched standalone. On each release all 13 sampled
+pictures matched FCEUmm. None matched Nestopia at the sampled timings.
+World Class Track Meet also won its full tournament on the three-game
+cartridge.
+
+Duck Hunt Game A hit all 990 ducks through round 99 on both cartridges,
+then scored a hit in round zero and returned to the title. The two-game
+cartridge showed 625,000 and the three-game cartridge showed 686,800.
+The bot initially missed the tenth duck in rounds 48 and 32 respectively.
+Retrying the last shot failed even at one-frame intervals. Retrying the
+whole round with a different search interval worked. Each final recording
+runs straight through without restoring a saved state.
+
 ## Scripted matches
 
 [Five controller scripts](../tests/match_inputs.py) play single matches
@@ -101,6 +119,22 @@ We tried alternate inputs with two pads, a Power Pad or a Zapper. 32 showed
 responsive, changing output, 10 ended with repeated pictures and one halted.
 Replaying these choices reproduced all 43 traces including the halt.
 
+We also tried longer, branching controller tests on the 334 files without a
+selected recording at the 400-game checkpoint. The bot evaluated 100,200
+candidate inputs. All 334 files ran for 36,350 frames without a CPU halt.
+Replaying just the selected inputs from power-on matched all 6,680 sampled
+CPU, picture and RAM checks over 12,140,900 frames. The bot tried different
+menu and movement timings on the 27 files with at most two distinct pictures.
+22 then showed more variety. All 27 repeated their new traces, including the
+five with just one sampled picture. These trials do not establish that the
+bot reached gameplay or that the output matches hardware.
+
+On the five remaining files, slower menu inputs reached the level in
+Indiana Jones and the Temple of Doom, the map in Romance of the Three
+Kingdoms II and a shapes activity in Sesame Street 123. Super Team Games
+started its obstacle race with Power Pad sensors 5 and 6. The fifth file
+was the incomplete combination cartridge described below.
+
 **Super Spike V’Ball / Nintendo World Cup.** An incomplete local copy
 (CRC32 `69da7649` without header) identifies as mapper 4 and contains
 only 128 KiB each of program and graphics data. Pressing Start on both
@@ -118,6 +152,12 @@ python3 tests/library_soak.py "$GAMES" .cache/library --jobs 6
 python3 tests/library_soak.py "$GAMES" .cache/library --investigate
 python3 tests/explore.py "$GAMES" --replay .cache/library/probes.jsonl --output .cache/library/replay.jsonl
 python3 tests/multicart_replay.py "$GAMES"
+# Skip cartridge payloads that already have selected long routes.
+python3 tests/library_scout.py "$GAMES" .cache/scout
+python3 tests/library_scout.py "$GAMES" .cache/scout --verify
+python3 tests/library_scout.py "$GAMES" .cache/retry --retry-static .cache/scout
+python3 tests/library_scout.py "$GAMES" .cache/retry --verify
+python3 tests/library_scout_test.py
 ```
 
 ## Reproduce a route
@@ -225,10 +265,10 @@ A milestone such as the Tetris score cap is distinct from an ending.
 
 ## Compare independent cores
 
-The [comparison log](route-comparisons.csv) covers 169 recordings across
-132 games. Of 6,264 sampled pictures, 1,280 matched both cores, 1,753
-matched only FCEUmm, 402 matched only Nestopia, 2,709 differed from both
-and 120 were inconclusive. The sample includes 61 missed routes and
+The [comparison log](route-comparisons.csv) covers 187 recordings across
+150 games. Of 6,805 sampled pictures, 1,329 matched both cores, 1,845
+matched only FCEUmm, 486 matched only Nestopia, 3,007 differed from both
+and 138 were inconclusive. The sample includes 61 missed routes and
 favors recordings with reviewed outcomes. Longer routes contribute more
 samples. These totals do not estimate the percentage of games that work.
 

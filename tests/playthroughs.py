@@ -13,7 +13,7 @@ from zipfile import BadZipFile
 
 from endings import ROOT, cartridges, inputs
 from route_inputs import recording
-from match_inputs import match_stream, tournament, TRACK_MEETS, wild_gunman
+from match_inputs import MULTICARTS, mario_menu, match_stream, tournament, TRACK_MEETS, wild_gunman
 
 HERE = Path(__file__).resolve().parent
 FIELDS = ('frames', 'input_frame', 'polls', 'cycles', 'pc', 'halt',
@@ -71,11 +71,22 @@ def play(case, original, rom, args, work, expected):
     if original:
         mode, stream, connected = legacy(original, args.legacy_inputs, args.fetch)
     elif case['source'] == 'script':
-        if case['movie'] == 'duckgame':
+        if case['movie'] in ('warp2', 'warp3'):
+            size = int(case['movie'][-1])
+            if case['cart_sha256'] != MULTICARTS[size][1]:
+                raise ValueError('unexpected Mario cartridge')
+            # Same warp rescue as legacy12, including the original checksum.
+            base = next(r for r in json.loads((HERE/'endings.json').read_text())
+                        if r['movie'] == '1715.zip')
+            _, stream, _ = legacy(base, args.legacy_inputs, args.fetch)
+            stream = mario_menu(size, stream)
+        elif case['movie'] in ('duckgame', 'duck2', 'duck3'):
             import record_duck
-            if case['cart_sha256'] != record_duck.CART:
+            size = None if case['movie'] == 'duckgame' else int(case['movie'][-1])
+            digest = record_duck.CART if size is None else MULTICARTS[size][1]
+            if case['cart_sha256'] != digest:
                 raise ValueError('unexpected Duck Hunt cartridge')
-            stream = record_duck.recording(rom, env)
+            stream = record_duck.recording(rom, env, size)
         elif case['movie'] == 'duel002':
             stream = wild_gunman()
         elif case['movie'] in TRACK_MEETS:
