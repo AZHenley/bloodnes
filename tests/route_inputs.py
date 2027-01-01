@@ -39,7 +39,7 @@ def buttons(data, bizhawk):
 
 
 
-def legacy_events(movie):
+def legacy_events(movie, four=False, ignored=()):
     """FCM v2. Read only timestamped controller changes, ignoring state data."""
     def word(i):
         return int.from_bytes(movie[i:i+4], 'little')
@@ -49,7 +49,9 @@ def legacy_events(movie):
     if start < 52 or start + size > len(movie) or not 0 < count <= 10000000:
         raise ValueError('invalid event extent')
     pos, end, frame, state = start, start+size, 0, 0
-    data = bytearray(3*count)
+    width = 5 if four else 3
+    data = bytearray(width*count)
+    skipped = []
     while pos < end:
         op = movie[pos]
         pos += 1
@@ -63,21 +65,27 @@ def legacy_events(movie):
         until = frame + delay
         if pos > end or until > count:
             raise ValueError('FCM event outside movie')
-        data[3*frame+1:3*until:3] = bytes([state & 255])*delay
-        data[3*frame+2:3*until:3] = bytes([state >> 8])*delay
+        for i in range(1, width):
+            data[width*frame+i:width*until:width] = bytes([state >> (8*(i-1)) & 255])*delay
         frame = until
         key = op & 31
         if op & 128:
             if key in (1, 2) and 0 < frame < count:
-                data[frame*3] = key
+                data[frame*width] = key
             elif key and not (frame == 0 and key in (1,2)):
-                raise ValueError('unsupported FCM console command')
-        elif key < 16:
+                # FCEUX's oldmovie converter keeps only reset and power.
+                # Allow other events solely for explicitly pinned conversions.
+                if (frame, key) not in ignored:
+                    raise ValueError('unsupported FCM console command')
+                skipped.append((frame, key))
+        elif key < 8*(width-1):
             state ^= 1 << key
         else:
             raise ValueError('expected two standard pads')
-    data[3*frame+1::3] = bytes([state & 255])*(count-frame)
-    data[3*frame+2::3] = bytes([state >> 8])*(count-frame)
+    if tuple(skipped) != ignored:
+        raise ValueError('unexpected FCM event history')
+    for i in range(1, width):
+        data[width*frame+i::width] = bytes([state >> (8*(i-1)) & 255])*(count-frame)
     return data
 
 
@@ -111,17 +119,23 @@ def accessory_row(field, device, bk):
     return bytes([int(x), int(y), trigger])
 
 
-def decode(movie, trim, device="pad"):
+FCM_CONVERSIONS = {
+    '2164': ((26495, 24), (144888, 26)),
+    '686': ((20351, 7), (27437, 7)),
+}
+
+
+def decode(movie, trim, device="pad", *, ignored=()):
     """Return reset, pad 1 and pad 2 bytes per frame, plus port 2 topology."""
     if device != 'pad' and device not in PORT2_KEYS:
         raise ValueError('unknown accessory')
     accessory = device != 'pad'
     four = device == 'four-score'
     if movie.startswith(b'FCM\x1a'):
-        if accessory:
+        if accessory and not four:
             raise ValueError('expected standard controllers')
-        data = legacy_events(movie)
-        return shift(data, trim), True
+        data = legacy_events(movie, four, ignored)
+        return shift(data, trim, 5 if four else 3), True
     bk = movie.startswith(b'PK')
     if bk:
         with ZipFile(BytesIO(movie)) as z:
@@ -183,10 +197,15 @@ def decode(movie, trim, device="pad"):
             raise ValueError('invalid FM3 input length')
         count = int(lengths[0]) if lengths else None
         if 'binary 1' in header:
-            if (not count or accessory or 'port2 0' not in header or
+            if (accessory or 'port2 0' not in header or
                     'microphone 1' in header):
                 raise ValueError('expected a bounded binary pad recording')
             width = 3 if two else 2
+            if count is None:
+                # Standalone binary FM2 has no editor data after the last frame.
+                count, extra = divmod(len(body), width)
+                if extra or not 0 < count <= 10000000:
+                    raise ValueError('invalid binary FM2 extent')
             if len(body) < width*count:
                 raise ValueError('truncated binary input')
             body = body[:width*count]
@@ -267,21 +286,26 @@ def decode(movie, trim, device="pad"):
     return shift(data, trim), two
 
 
-def shift(data, trim):
-    if trim not in (-1, 0, 1) or len(data) <= trim*3 or any(data[:max(0, trim*3)]):
+def shift(data, trim, width=3):
+    if trim not in (-1, 0, 1) or len(data) <= trim*width or any(data[:max(0, trim*width)]):
         raise ValueError('invalid neutral startup trim')
-    return bytes(max(0, -trim*3)) + bytes(data[max(0, trim*3):])
+    return bytes(max(0, -trim*width)) + bytes(data[max(0, trim*width):])
+
+
+def archive_url(number):
+    if not re.fullmatch('s?[0-9]+', number):
+        raise ValueError('expected a TASVideos publication or submission ID')
+    key = number[1:]+'S' if number.startswith('s') else number+'M'
+    return f'https://tasvideos.org/{key}?handler=Download'
 
 
 def recording(case, folder, fetch):
     number = case['movie']
-    if not re.fullmatch('[0-9]+', number):
-        raise ValueError('expected numeric TASVideos publication ID')
+    url = archive_url(number)
     path = Path(folder)/(number+'.zip')
     if path.exists():
         raw = path.read_bytes()
     elif fetch:
-        url = f'https://tasvideos.org/{number}M?handler=Download'
         raw = subprocess.check_output(['curl', '-fsSL', '--max-time', '60',
                                        '--max-filesize', str(LIMIT), url])
     else:
@@ -290,7 +314,7 @@ def recording(case, folder, fetch):
     if sha256(movie).hexdigest() != case['input_sha256']:
         raise ValueError('controller checksum mismatch')
     device = case['port2'] if case['port2'] in PORT2_KEYS else 'pad'
-    data, two = decode(movie, int(case['trim']), device)
+    data, two = decode(movie, int(case['trim']), device, ignored=FCM_CONVERSIONS.get(number, ()))
     if not path.exists():
         path.write_bytes(raw)
     return data, two

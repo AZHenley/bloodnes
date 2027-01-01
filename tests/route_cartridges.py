@@ -82,7 +82,7 @@ def main():
         for row in csv.DictReader(file):
             if not row['observation'].startswith(('Alternate cartridge.', 'Different header.')):
                 continue
-            if not row['movie'].isdigit() or row['source'] != 'tasvideos':
+            if not re.fullmatch('s?[0-9]+', row['movie']) or row['source'] != 'tasvideos':
                 raise ValueError('invalid movie ID')
             raw = unpack((args.inputs/(row['movie']+'.zip')).read_bytes())
             if sha256(raw).hexdigest() != row['input_sha256']:

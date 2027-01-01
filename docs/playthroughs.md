@@ -1,17 +1,20 @@
 # Full-length playthroughs
 
-We tried 786 distinct controller recordings on 417 games.
-We reviewed endings in 96 games and match, race or score outcomes in 19 more.
+We tried 837 distinct controller recordings on 455 games.
+We reviewed endings in 100 games and match, race or score outcomes in 22 more.
 We finished and lost matches in 6 other games.
-Another 3 reached a milestone short of a full ending. Of the rest, 172 missed a target,
-2 halted and 119 still need review.
+Another 5 reached a milestone short of a full ending. Of the rest, 189 missed a target,
+2 halted and 131 still need review.
 We count each game once by its strongest observed outcome. A game with a
 successful route can still have other routes that fail. These are selected
 paths, including tool-assisted shortcuts and glitches.
 
 - [Route log](../tests/playthroughs.csv) lists the observation, settings and
   cartridge and controller hashes. Numeric movie IDs refer to TASVideos
-  publications, including earlier versions of current runs. Poll entries
+  publications, including earlier versions of current runs. An `s` prefix
+  means a submission, including cancelled or rejected attempts. For example,
+  `sub4550` uses [submission 4550](https://tasvideos.org/4550S). We record
+  only what we observed locally. Poll entries
   use the [NES hardware replay archive](https://github.com/alyosha-tas/NES_replay_files/tree/841749f770847cbcb5d3af38c3bb72cec46f2b48).
   The legacy entries use the [original manifest](../tests/endings.json).
   “Alternate cartridge” flags a recording tried on a local copy of the
@@ -50,6 +53,15 @@ Elapsed cycles, audio samples and frame numbers continue across boots.
 Clu Clu Land (tas2161) exercises three power cycles during a two-player
 game. We still need to verify the stage sequence.
 
+The FCM reader supports all four controller masks. Two conversions
+follow the [FCEUX importer](https://github.com/TASEmulators/fceux/blob/master/src/oldmovie.cpp)
+in keeping reset and power commands. For Air Fortress we skipped commands
+24 and 26 at offsets 26,495 and 144,888. For Totally Rad we skipped
+command 7 at offsets 20,351 and 27,437. The reader requires those exact
+event sequences and rejects unknown commands elsewhere. Both attempts
+missed their targets.
+
+Standalone binary FM2 recordings must contain a whole number of frames.
 The [FM3 reader](../tests/route_inputs.py) uses the
 [FCEUX frame count](https://fceux.com/web/help/taseditor/FM3format.html)
 to separate the input log from editor data. It reads text or binary pad
@@ -311,15 +323,32 @@ remains open.
 - **Clash at Demonhead, tas2069.** The recording needed a longer neutral
   tail to reveal The End. The Terminator showed its mission success message
   before returning to the title. A final screenshot alone missed both.
+- **Yo! Noid, tas1321.** The opponent conceded at 70,156. The closing
+  scene followed, then the title returned. Frames 79,200, 81,000 and
+  82,156 showed garbled graphics. All three color-boundary maps also
+  appeared in a separate FCEUmm run with one extra startup frame and
+  only the first two pads connected. The recorded run uses Four Score
+  with one frame of controller four input. The cause remains open.
+- **Flying Warriors and Power Punch II.** These submissions use shortcuts
+  to display ending dialogue without playing the campaign. Neither
+  counts as a completed game.
+- **Stack-Up, sub3069.** Direct mode reached the 9,999 point limit.
+  This checks the on-screen score only. A physical R.O.B. was not connected.
 
 ## Compare independent cores
 
-The [comparison log](route-comparisons.csv) covers 215 recordings across
-176 games. Of 7,476 sampled pictures, 1,412 matched both cores, 1,969
-matched only FCEUmm, 608 matched only Nestopia, 3,339 differed from both
+The [comparison log](route-comparisons.csv) covers 223 recordings across
+183 games. Of 7,657 sampled pictures, 1,412 matched both cores, 1,985
+matched only FCEUmm, 650 matched only Nestopia, 3,462 differed from both
 and 148 were inconclusive. The sample includes 69 missed routes and
 favors recordings with reviewed outcomes. Longer routes contribute more
 samples. These totals do not estimate the percentage of games that work.
+
+Othello matched FCEUmm at all six samples, including a 13–0 victory.
+Nestopia matched all 18 samples of Snoopy’s gold medal run and all
+16 of WWF King of the Ring, including the championship belt. Both
+Rad Racer II recordings reached credits despite diverging from the
+two references at most sampled frames.
 
 James Bond Jr. reached The End at frame 70,899 and the final picture
 matched FCEUmm. Rollerblade Racer showed the first-place trophy and

@@ -10,7 +10,7 @@ import unittest
 from zipfile import ZipFile
 
 from playthroughs import FIELDS, HERE, goal_status, poll_stream, traces, validate
-from route_inputs import decode, unpack
+from route_inputs import archive_url, decode, unpack
 from route_evidence import counts
 from route_cartridges import identify, recorded_hash
 from playthrough_report import summarize
@@ -49,6 +49,30 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(decode(movie, 0)[0], bytes([0,2,0]*2+[1,0,0,0,0,0]))
         movie = fcm(bytes([0x20, 0, 1]), 257)
         self.assertEqual(decode(movie, 0)[0], bytes(3*256)+bytes([0,1,0]))
+
+    def test_four_score_fcm(self):
+        movie = fcm(bytes([0x30, 1, 31, 0xa1, 1, 16, 0x3f, 1]))
+        self.assertEqual(decode(movie, 1, 'four-score'),
+                         (bytes([0,0,0,1,128, 1,0,0,0,128, 0,0,0,0,0]), True))
+        with self.assertRaises(ValueError):
+            decode(movie, 0)
+        with self.assertRaises(ValueError):
+            decode(movie, 0, 'zapper')
+
+    def test_fcm_conversion(self):
+        movie = fcm(bytes([0xa7, 2, 1]))
+        self.assertEqual(decode(movie, 0, ignored=((2,7),))[0],
+                         bytes(6)+bytes([0,2,0]*2))
+        for events in ((), ((1,7),), ((2,7),(3,7))):
+            with self.assertRaises(ValueError):
+                decode(movie, 0, ignored=events)
+
+    def test_archive_names(self):
+        for key, url in [('12', '12M'), ('s12', '12S')]:
+            self.assertEqual(archive_url(key), f'https://tasvideos.org/{url}?handler=Download')
+        for name in ('s', '../12', '12S', '', 's1.zip'):
+            with self.assertRaises(ValueError):
+                archive_url(name)
 
     def test_fcm_rejects_bad_events(self):
         for events in ([16], [0x20], [0x20, 5], [0xa3, 1], [0x83]):
@@ -92,10 +116,12 @@ class ControllerTests(unittest.TestCase):
         single = binary.replace(b'port1 1', b'port1 0').split(b'|')[0]+b'|'
         self.assertEqual(decode(single+bytes([0,8,2,4])+tail, 0),
                          (bytes([0,8,0,2,4,0]), False))
-        for bad in (single, single+bytes([0,0,4,0]), binary[:-1],
+        plain = binary.replace(b'length 2\n', b'')
+        self.assertEqual(decode(plain, 1), (bytes([0,129,64]), True))
+        for bad in (plain[:-1], plain+tail, single, single+bytes([0,0,4,0]), binary[:-1],
                     binary.replace(b'length 2', b'length -1'),
                     binary.replace(b'length 2', b'length 1\nlength 2'),
-                    binary.replace(b'length 2\n', b''), text[:text.rfind(b'\n|')]):
+                    text[:text.rfind(b'\n|')]):
             with self.assertRaises(ValueError):
                 decode(bad, 0)
 
@@ -267,7 +293,7 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(len(checks), len(cases))
         self.assertEqual(len({row['input_sha256'] for row in cases}),len(cases))
         for r in cases:
-            self.assertRegex(r['route'], r'^(?:(tas|legacy|poll|match|track|duel|warp|duck)[0-9]+|duckgame)$')
+            self.assertRegex(r['route'], r'^(?:(tas|sub|legacy|poll|match|track|duel|warp|duck)[0-9]+|duckgame)$')
             self.assertIn(r['status'], ['ending','result','loss','milestone','miss','review','halt'])
             self.assertIn(r['ram'], ['zero','striped','ones'])
             self.assertIn(r['port2'], ['empty','pad','mat','zapper','four-score'])
@@ -320,7 +346,8 @@ class ControllerTests(unittest.TestCase):
                 self.assertRegex(r['movie'], r'^[A-Za-z0-9_]+\.r08$')
             else:
                 self.assertEqual(r['source'], 'tasvideos')
-                self.assertEqual(r['route'], 'tas'+r['movie'])
+                movie = r['movie']
+                self.assertEqual(r['route'], 'sub'+movie[1:] if movie.startswith('s') else 'tas'+movie)
             seq = checks[r['route']]
             validate(seq, seq, r['status']=='halt')
             last = seq[-1]['frames']
