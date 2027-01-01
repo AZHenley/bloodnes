@@ -54,6 +54,8 @@ struct Slot: Identifiable {
     @Published var root: URL?
     @Published var games: [Game] = []
     @Published var selected: String? { didSet {
+        // Play in the sidebar menu selects its game again. Keep the slot chosen for it.
+        guard selected != oldValue else { return }
         if let selected { prefs.set(selected, forKey: "selected") }
         readSlots()
     }}
@@ -107,6 +109,7 @@ struct Slot: Identifiable {
                 prefs.set(folder.path, forKey: "folder")
                 let last = prefs.string(forKey: "selected")
                 selected = list.first(where: { $0.id == last })?.id ?? list.first?.id
+                readSlots()
             } catch { self.error = error.localizedDescription }
         }
     }
