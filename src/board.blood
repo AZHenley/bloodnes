@@ -279,7 +279,8 @@ fn cartridge(data: [u8]) -> Option<Board> {
     if v2 && (data[9] != 0 || (data[8] & 15) != 0) { return .None }
     // Some early copier tools signed bytes 7-15. The signature may
     // itself have been partially overwritten by a later tagging tool.
-    let signed = !v2 && ((data[7]==68 && data[8]==105 && data[9]==115)
+    // iNES leaves bits 2 and 3 of byte 7 clear, so other values are text.
+    let signed = !v2 && (data[7] & 12 != 0
         || (data[7]==80 && data[8]==49 && data[9]==49 && data[10]==78 && data[11]==105))
     let id = if signed { f >> 4 } else { (f >> 4) | (data[7] & 240) }
     let at: u64 = if f & 4 != 0 { 528 } else { 16 }

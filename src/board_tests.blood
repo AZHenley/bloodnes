@@ -61,9 +61,11 @@ test "MMC3 invert puts selected PRG at C000 and fixed page at 8000" {
 
 test "old copier signatures cannot turn UxROM into GxROM" {
     let raw=board_fixture(2)
-    for i in 0u64..9 { raw[7+i]="DiskDude!".byte(i) }
-    let old=cartridge(raw) ?? return assert false
-    assert old.id==2
+    for text in ["demiforce","MyDump1.0","P11Ni\0\0\0\0","DiskDude!"] {
+        for i in 0u64..9 { raw[7+i]=text.byte(i) }
+        let old=cartridge(raw) ?? return assert false
+        assert old.id==2
+    }
     raw[7]=64
     let modern=cartridge(raw) ?? return assert false
     assert modern.id==66

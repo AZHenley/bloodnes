@@ -116,7 +116,7 @@ def recovered_payload(data):
     if not entry:
         return None
     mapper,pages,count,start,length,crc=entry
-    signed=data[7:10]==b'Dis' or data[7:12]==b'P11Ni'
+    signed=data[7]&12 or data[7:12]==b'P11Ni'
     declared=data[6]>>4 | (0 if signed else data[7]&240)
     if (declared,data[4],data[5])!=(mapper,pages,count):
         return None
