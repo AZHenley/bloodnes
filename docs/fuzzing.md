@@ -3,8 +3,17 @@
 ## Instruction and frame timing
 
 `tests/timing_fuzz.py` builds a temporary copy of Bloodnes and generates
-small original 6502 programs. The programs vary rendering, interrupts,
-object and sample transfers, register reads, wait loops and expansion sound.
+two small original 6502 programs per seed. The mixed program varies
+rendering, interrupts, object and sample transfers, register reads, wait
+loops and expansion sound on 13 mapper IDs. The interrupt program moves the
+IRQ line next to taken branches, `$4015` reads and sample fetches. It runs
+on every board in `tests/protocol.py` except mapper 96, and every cartridge
+counter takes part. The runner also lines up the frame IRQ with a sample
+fetch and shortens the 375 second NES-EVENT timer, because short programs
+rarely reach either. A failing cartridge may therefore pass when you run it
+alone. Mapper 96 latches a CHR bank from nametable addresses. Ordinary clocks
+skip those of sprite fetches, so its latch differs from the per-dot reference.
+
 The test runs each program with both normal frame execution and a reference
 path that steps instructions and clocks the hardware individually. It checks
 the complete serialized machine state, audio samples and intermediate
@@ -27,6 +36,23 @@ Seed zero detected a state and PCM difference on the first frame. Both
 execution paths share device logic and instruction semantics, so they can
 agree on a hardware error. Repeat a failing seed with `--cases 1`, retaining
 the original frame count and region.
+
+Those counts predate the interrupt programs. A seed still generates the same
+mixed program. These four runs compared 329,728 frames from 34,816 programs,
+half of each kind. All passed.
+
+```sh
+python3 tests/timing_fuzz.py --seed 230000 --cases 8192 --frames 6 --jobs 5
+python3 tests/timing_fuzz.py --seed 240000 --cases 8192 --frames 6 --jobs 5 --pal
+python3 tests/timing_fuzz.py --seed 250000 --cases 512 --frames 65 --jobs 5
+python3 tests/timing_fuzz.py --seed 251000 --cases 512 --frames 65 --jobs 5 --pal
+```
+
+The interrupt programs cover two planned spans that outlived a change of the
+IRQ line. A taken branch put back an older sample, and a `$4015` read stalled
+by a sample fetch left the span running. Before those fixes the first 1,024
+seeds failed 53 interrupt programs on NTSC and 21 on PAL, at six frames each.
+No mixed program failed.
 
 ## Gameplay, snapshots and rewind
 
@@ -82,7 +108,8 @@ The low-level interface preserves all 256 values for debugging and replay.
 ## Focus on one cartridge board
 
 The optional `--mapper` flag fixes the board while retaining seed-based program
-generation. The original mixed-board seed schedule stays unchanged. For G-101
+generation. It accepts every board listed above. The original mixed-board seed
+schedule stays unchanged. For G-101
 even seeds select normal wiring and odd seeds select the Major League variant.
 Both boards run from a fixed final program bank, with independent data in
 switchable banks. The generated code includes writes to bank registers during
