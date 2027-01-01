@@ -273,6 +273,7 @@ fn clock_devices(mut b: Bus, line: u16, d: u16, delayed: bool) {
         sample_interrupts(mut b)
         let pending=b.video.port
         b.video.port=0
+        release_control(mut b.video,pending)
         port_dots(mut b.video,mut b.board,pending,b.video.pending_mask,pins)
         b.video.pending_mask=0
     } else if line<240 && d>=1 && d<=253 {
@@ -550,6 +551,7 @@ fn wr(mut b: Bus, a: u16, value: u8) {
         // write. Preserve the previous transition across an RMW pair.
         let port=b.video.port
         b.video.port=0
+        release_control(mut b.video,port)
         let mask=b.video.mask
         let pending=b.video.pending_mask
         let next=0u16

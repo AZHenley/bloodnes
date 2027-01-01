@@ -442,6 +442,35 @@ test "latched attribute and pattern addresses preserve all six upper pins" {
     assert fetch_address(background_bus(p,8),NO_LATCH)==0x1b4d
 }
 
+test "a PPUCTRL write switches pattern tables once the CPU releases the register" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.video.mask=10
+    for i in 0u64..4 { c.bus.video.colors[i]=i.to_u8() }
+    // Table 0 draws color 1 and table 1 draws color 2. A tile whose low
+    // plane comes from table 0 and high plane from table 1 draws color 3.
+    for i in 0u64..8 {
+        c.bus.board.chr[i]=255
+        c.bus.board.chr[4096+8+i]=255
+    }
+    let start=freeze(c)
+    // The tile fetched on dots 9-16 reads its planes on dots 14 and 16.
+    // Visual 2C02 gives these colors at all four CPU and PPU alignments.
+    let seen:[u8;8]=[2,2,3,3,1,1,1,1]
+    for first in 9u16..17 {
+        assert thaw(mut c,start)
+        c.bus.video.dot=first%3+3
+        while c.bus.video.dot<first { clock_bus(mut c.bus) }
+        wr(mut c.bus,0x2000,16)
+        let held=freeze(c)
+        assert thaw(mut c,held)
+        while c.bus.video.dot<33 { clock_bus(mut c.bus) }
+        sync_video(mut c.bus)
+        assert c.bus.video.control==16 && c.bus.video.port==0
+        assert c.bus.video.frame[24]==seen[(first-9).to_u64()]
+    }
+}
+
 test "PPUDATA refills from a concurrent name fetch four dots after the CPU read" {
     let b=cartridge(board_fixture(0)) ?? return assert false
     let c=power(move b)

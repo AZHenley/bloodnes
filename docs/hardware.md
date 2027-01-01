@@ -242,6 +242,11 @@ power-on phase of the console used for the recording.
 
 ## Video
 
+A PPUCTRL write changes the nametable and NMI bits at once. The pattern
+table and sprite size bits pass a second latch and reach the fetches four
+dots after the write cycle begins. The timing follows the `bkg_pat_out`,
+`spr_pat_out` and `spr_size_out` nodes of the [Visual 2C02](https://www.nesdev.org/wiki/Visual_2C02).
+
 Bloodnes tracks NTSC [color emphasis](https://www.nesdev.org/wiki/Colour_emphasis)
 per pixel, including changes within a scanline. Desktop video, PNG
 captures and Zapper sensing share the same display colors. Frames with
