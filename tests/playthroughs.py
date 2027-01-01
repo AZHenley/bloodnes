@@ -86,13 +86,37 @@ def validate(expected, actual, halt=False):
         raise ValueError('halt or incomplete recording')
 
 
+def saved_script(case, folder):
+    """Reuse controller bytes from an earlier survey, never its emulator state."""
+    if folder is None:
+        return None
+    key = case['route']
+    if not re.fullmatch('[a-z]+[0-9]*', key):
+        raise ValueError('invalid script route')
+    path = folder/key/'inputs.bin'
+    if not path.is_file():
+        return None
+    stream = path.read_bytes()
+    if sha256(stream).hexdigest() != case['stream_sha256']:
+        raise ValueError('saved controller stream checksum mismatch')
+    return stream
+
+
 def play(case, original, rom, args, work, expected, input_rom=None):
     env = dict(os.environ, BLOODNES_POWER_RAM=case['ram'], BLOODNES_REGION='ntsc',
                BLOODNES_POWER_PALETTE='measured', BLOODNES_LXA='FF')
     if original:
         mode, stream, connected = legacy(original, args.legacy_inputs, args.fetch)
     elif case['source'] == 'script':
-        if case['movie'] in ('warp2', 'warp3'):
+        cached = saved_script(case, args.reuse_scripts)
+        if cached is not None:
+            stream = cached
+        elif case['movie'] == 'match130':
+            import pinball
+            if case['cart_sha256'] != pinball.CART:
+                raise ValueError('unexpected Pinball cartridge')
+            stream = pinball.recording(rom, env)
+        elif case['movie'] in ('warp2', 'warp3'):
             size = int(case['movie'][-1])
             if case['cart_sha256'] != MULTICARTS[size][1]:
                 raise ValueError('unexpected Mario cartridge')
@@ -122,7 +146,7 @@ def play(case, original, rom, args, work, expected, input_rom=None):
             stream = match_stream(case['movie'], int(case['frames']))
         if sha256(stream).hexdigest() != case['input_sha256'] or int(case['trim']):
             raise ValueError('script checksum or alignment mismatch')
-        mode, connected = 'frames', True
+        mode, connected = 'frames', case['movie'] != 'match130'
     elif case['source'] == 'r08':
         if not re.fullmatch(r'[A-Za-z0-9_]+\.r08', case['movie']):
             raise ValueError('invalid latch recording name')
@@ -179,6 +203,8 @@ def main():
     p.add_argument('--output', type=Path, help='new directory for pictures, traces and failures')
     p.add_argument('--route', action='append', help='restrict to a route ID (repeatable)')
     p.add_argument('--jobs', type=int, default=4)
+    p.add_argument('--reuse-scripts', type=Path, metavar='CAPTURES',
+                   help='reuse verified script inputs from an earlier --output folder')
     p.add_argument('--variants', action='store_true',
                    help='use alternate cartridges with their own checkpoints')
     p.add_argument('--require-goals', action='store_true', help='also fail on unresolved goals')

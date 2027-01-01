@@ -311,6 +311,32 @@ class ControllerTests(unittest.TestCase):
         for status in ('miss', 'review', 'halt', 'loss'):
             self.assertEqual(goal_status(goals+[dict(status=status)]), 2)
 
+    def test_saved_script(self):
+        from playthroughs import saved_script
+        from tempfile import TemporaryDirectory
+        data = bytes([0, 16, 0])
+        case = dict(route='match130', stream_sha256=sha256(data).hexdigest())
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self.assertIsNone(saved_script(case, folder))
+            self.assertIsNone(saved_script(case, None))
+            path = folder/'match130'/'inputs.bin'
+            path.parent.mkdir()
+            path.write_bytes(data)
+            self.assertEqual(saved_script(case, folder), data)
+            path.write_bytes(data + b'0')
+            with self.assertRaises(ValueError):
+                saved_script(case, folder)
+            with self.assertRaises(ValueError):
+                saved_script(dict(case, route='../match130'), folder)
+
+    def test_flipper_controls(self):
+        import pinball
+        self.assertEqual(pinball.points([9, 8, 7, 6, 5, 4, 2]), 987654)
+        self.assertEqual(pinball.moves(bytes([0, 17, 17, 16])),
+                         [[1, 0, 'unplugged'], [2, 17, 'unplugged'], [1, 16, 'unplugged']])
+        self.assertEqual(len(pinball.START + pinball.LAUNCH), 379)
+
     def test_target_selection(self):
         tiles = [dict(tile=228, x=16, y=46)]*4
         self.assertEqual(pinwheel(tiles), (24, 54))
@@ -422,6 +448,13 @@ class ControllerTests(unittest.TestCase):
                 self.assertEqual(len(data), int(r['frames'])*(5 if gun else 4))
                 for field in ('input_sha256', 'stream_sha256'):
                     self.assertEqual(r[field], sha256(data).hexdigest())
+            elif r['route'] == 'match130':
+                import pinball
+                self.assertEqual((r['source'], r['movie'], r['port2'], r['trim']),
+                                 ('script', r['route'], 'empty', '0'))
+                self.assertEqual(r['cart_sha256'], pinball.CART)
+                self.assertEqual(int(r['frames']), pinball.FINISH)
+                self.assertEqual(r['input_sha256'], r['stream_sha256'])
             elif r['route'] in GALLERIES:
                 self.assertEqual((r['source'], r['movie'], r['port2'], r['trim']),
                                  ('script', r['route'], 'zapper', '0'))

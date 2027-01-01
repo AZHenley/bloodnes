@@ -1,10 +1,10 @@
 # Full-length playthroughs
 
-We tried 860 distinct controller recordings on 472 games.
-We reviewed endings in 102 games and match, race or score outcomes in 35 more.
+We tried 861 distinct controller recordings on 472 games.
+We reviewed endings in 102 games and match, race or score outcomes in 36 more.
 We finished and lost matches in 7 other games.
 Another 4 reached a milestone short of a full ending. Of the rest, 193 missed a target,
-2 halted and 129 still need review.
+2 halted and 128 still need review.
 We count each game once by its strongest observed outcome. A game with a
 successful route can still have other routes that fail. These are selected
 paths, including tool-assisted shortcuts and glitches.
@@ -129,6 +129,26 @@ The score changed from 9,998,800 to 10,880 across maze 836. It showed
 1,979,920 at frame 2,782,447, after 999 clears. We count this as a
 score result because play continues. Reproduce the controller-only run
 with `python3 tests/pacman_maze.py "$GAMES" --fetch`.
+
+## Pinball Game A
+
+We used [the million-point challenge](https://tasvideos.org/7229M) as
+the goal. The published input went to a demo here, so we built a
+[flipper bot](../tests/pinball.py). When the ball approaches the flippers
+the bot compares eight possible moves over 66 frames, plays the first
+32 frames of its choice and checks again. It can rewind a bad shot
+during the search. Generating the inputs takes several minutes.
+
+A fresh replay with controller input alone changed the six player digits
+at `$100–$105` from 999,920 to 20 on frame 331,556. The reserve at
+`$151` stayed at two balls. By frame 332,666 the player had 3,060
+points on the display and the separate top score still read 999,920.
+We count this as a score goal. Game A continued after the rollover.
+
+```sh
+python3 tests/playthroughs.py "$GAMES" --route match130 --output .cache/flippers
+python3 tests/pinball.py "$GAMES" .cache/flippers/match130/inputs.bin
+```
 
 ## Power cycles and editor projects
 
@@ -317,6 +337,17 @@ The optional fetch flag downloads checksum-pinned controller recordings only.
 Use a new output folder for each run. Without an output folder the runner
 discards images and inputs after verification.
 
+For a faster repeat of an agent run, pass its previous output folder
+to `--reuse-scripts`. The runner checks the controller file against the
+recorded SHA-256, starts the cartridge from power-on and verifies every
+checkpoint. Missing scripts are regenerated. Changed inputs fail the test.
+Leave this option off to exercise the bot’s decision making again.
+
+```sh
+python3 tests/playthroughs.py "$GAMES" --route match110 --output .cache/junior
+python3 tests/playthroughs.py "$GAMES" --route match110 --reuse-scripts .cache/junior
+```
+
 ```sh
 python3 tests/playthrough_report.py
 python3 tests/survey_test.py
@@ -492,12 +523,16 @@ listed under the filename in the route log.
 
 ## Compare independent cores
 
-The [comparison log](route-comparisons.csv) covers 234 recordings across
-193 games. Of 9,620 sampled pictures, 1,418 matched both cores, 2,253
-matched only FCEUmm, 687 matched only Nestopia, 5,108 differed from both
+The [comparison log](route-comparisons.csv) covers 235 recordings across
+193 games. Of 9,809 sampled pictures, 1,418 matched both cores, 2,253
+matched only FCEUmm, 695 matched only Nestopia, 5,289 differed from both
 and 154 were inconclusive. The sample includes 69 missed routes and
 favors recordings with reviewed outcomes. Longer routes contribute more
 samples. These totals do not estimate the percentage of games that work.
+
+Pinball's score rollover reproduced on Bloodnes at all 189 checkpoints.
+Only the first eight pictures agreed with Nestopia. FCEUmm matched none.
+The independent runs do not confirm the rollover.
 
 Classic Concentration showed a win with 14 seconds remaining at frame
 7,804 and awarded the car. Nestopia matched both the win message and
