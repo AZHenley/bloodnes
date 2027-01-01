@@ -1,8 +1,8 @@
 # Full-length playthroughs
 
-We tried 872 distinct controller recordings on 479 games.
+We tried 874 distinct controller recordings on 481 games.
 We reviewed endings in 102 games and match, race or score outcomes in 36 more.
-Other completed matches included 1 draw and 17 losses.
+Other completed matches included 1 draw and 19 losses.
 Another 4 reached a milestone short of a full ending. Of the rest, 192 missed a target,
 2 halted and 125 still need review.
 We count each game once by its strongest observed outcome. A game with a
@@ -257,7 +257,7 @@ runs straight through without restoring a saved state.
 
 ## Scripted matches
 
-[Fifteen controller scripts](../tests/match_inputs.py) play sports games
+[Seventeen controller scripts](../tests/match_inputs.py) play sports games
 from power-on. These tests use the normal game controls. They confirm
 the menus, play and postgame transition on the specific path tested.
 Holding the pad neutral from frame 3,600 changed the picture at frame
@@ -275,6 +275,8 @@ can verify the postgame transition even if the bot lost badly.
 | Wayne Gretzky Hockey | Final score, Chicago 1–1 Boston after overtime | 101,700 |
 | Tecmo Super Bowl | Final team statistics, Bills 0–66 Colts | 68,400 |
 | Cyberball | End of period six, Crush 0–26 Invasion | 151,200 |
+| Magic Johnson’s Fast Break | Fourth-quarter statistics, 0–250 | 88,200 |
+| Hoops | Jammer beat Mr. Doc in a game to ten | 14,610 |
 | Ultimate Basketball | New York 0–42 Los Angeles | 45,000 |
 | NFL | Bills 0–88 Falcons, prompt to play again | 205,200 |
 | NES Play Action Football | San Francisco wins against Los Angeles | 363,600 |
@@ -563,9 +565,9 @@ listed under the filename in the route log.
 
 ## Compare independent cores
 
-The [comparison log](route-comparisons.csv) covers 246 recordings across
-204 games. Of 10,698 sampled pictures, 1,420 matched both cores, 2,253
-matched only FCEUmm, 738 matched only Nestopia, 6,125 differed from both
+The [comparison log](route-comparisons.csv) covers 248 recordings across
+206 games. Of 10,763 sampled pictures, 1,420 matched both cores, 2,253
+matched only FCEUmm, 738 matched only Nestopia, 6,190 differed from both
 and 162 were inconclusive. The sample includes 69 missed routes and
 favors recordings with reviewed outcomes. Longer routes contribute more
 samples. These totals do not estimate the percentage of games that work.

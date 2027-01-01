@@ -21,6 +21,8 @@ MATCHES = {
     'match021': (6, 3),  # NES Play Action Football
     'match025': (3, 1),  # R.B.I. Baseball
     'match032': (7, 2),  # WCW World Championship Wrestling
+    'match132': (3, 0),  # Magic Johnson's Fast Break
+    'match133': (5, 1),  # Hoops
 }
 
 
@@ -43,17 +45,21 @@ def match_stream(name, frames):
         for n, pad in ((8, direction|1), (12, direction), (6, direction|2),
                        (10, 0), (12, 17), (12, 0)):
             loop.extend(bytes([pad])*n)
+    # Preserve the opening menu and first play when trying a different
+    # cadence. In particular, rapid changes can prevent the football snap.
+    cycle = None
+    if name in ('match017', 'match132'):
+        cycle = bytes([129])*6 + bytes([128])*42 + bytes(312)
+    elif name == 'match019':
+        cycle = bytes([65])*6 + bytes([64])*42 + bytes(17) + bytes([2])*6 + bytes(169)
+    elif name == 'match133':
+        cycle = loop
+    split = min(3600, frames) if cycle else frames
     stream = bytearray(3*frames)
-    stream[1::3] = (intro + loop*(frames//len(loop)+1))[:frames]
-    # Rapid button changes can keep cycling defenders and prevent the snap.
-    # Leave several seconds of neutral input between plays.
-    if name in ('match017', 'match019') and frames > 3600:
-        if name == 'match017':
-            cycle = bytes([129])*6 + bytes([128])*42 + bytes(312)
-        else:
-            cycle = bytes([65])*6 + bytes([64])*42 + bytes(17) + bytes([2])*6 + bytes(169)
-        count = frames - 3600
-        stream[10801::3] = (cycle*(count//len(cycle)+1))[:count]
+    stream[1:3*split:3] = (intro + loop*(split//len(loop)+1))[:split]
+    if split < frames:
+        count = frames - split
+        stream[3*split+1::3] = (cycle*(count//len(cycle)+1))[:count]
     return bytes(stream)
 
 
