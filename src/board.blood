@@ -18,6 +18,7 @@ struct Board {
     work: Vec<u8>
     code: [u64; 8] = [0,0,0,0,0,0,0,0]
     nina: bool = false
+    legacy_camerica: bool = false
     mmc3: bool = false
     rom_size: u64 = 0
     ram_bytes: u64 = 8192
@@ -417,6 +418,7 @@ fn cartridge(data: [u8]) -> Option<Board> {
         fingerprint, ram_bytes:ram,
         mmc3:id==4 || id==37 || id==47 || id==64 || id==118 || id==119, rom_size:stop-chr_start,
         nina:id==34 && (sub==1 || (sub==0 && data[5]>1)),
+        legacy_camerica:id==71 && !v2,
         id, sub,
         battery: f & 2 != 0,
         mirror: if f & 8 != 0 { 4 } else { f & 1 },
@@ -600,12 +602,14 @@ fn switch_bank(mut b: Board, a: u16, data: u8, cycle: u64) {
             b.bank[0]=if b.sub==1 { ((data & 8)<<1) | ((data & 16)>>1) } else { data & 24 }
         } else { b.select=data & 3 }
     } else if b.id == 1 || b.id==105 {
-        if cycle == b.last + 1 { return }
+        // Consecutive writes inhibit the D0 shift, never the D7 reset.
+        let consecutive=cycle==b.last+1
         b.last = cycle
         if data & 128 != 0 {
             b.control |= 12
             b.serial = 16
         } else {
+            if consecutive { return }
             let full = b.serial & 1 != 0
             b.serial = (b.serial >> 1) | ((data & 1)<<4)
             if !full { return }
@@ -663,7 +667,12 @@ fn switch_bank(mut b: Board, a: u16, data: u8, cycle: u64) {
             _ => { b.armed = true }
         }
     } else if b.id == 71 && a < 0xC000 {
-        if a >> 12 == 9 { b.mirror = 2 + ((data >> 4) & 1) }
+        // BF9097 (Fire Hawk) decodes $8000-$9FFF. Older headers
+        // can't distinguish it from fixed boards that write $8000.
+        if (b.sub==1 && a<0xa000) || (b.legacy_camerica && a>>12==9) {
+            b.mirror=2+((data>>4) & 1)
+        }
+        return
     } else {
         let conflict=b.id==78 || (b.id==180 && b.sub!=1) ||
             (b.sub==2 && (b.id==2 || b.id==3 || b.id==7))

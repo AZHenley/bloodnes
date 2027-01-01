@@ -22,7 +22,7 @@ test "UxROM pins the last bank and wraps out of range selects" {
     }
 }
 
-test "MMC1 commits on the fifth write and ignores the second RMW cycle" {
+test "MMC1 commits on the fifth write and ignores the second RMW data bit" {
     let b = cartridge(board_fixture(1)) ?? return assert false
     for i in 0u64..5 {
         assert program(b,32768) == 0
@@ -30,6 +30,26 @@ test "MMC1 commits on the fifth write and ignores the second RMW cycle" {
         switch_bank(mut b,0xe000,1,11+i*3)
     }
     assert program(b,32768) == 4
+}
+
+test "MMC1 accepts a reset on either write of a CPU read-modify-write" {
+    // Shinsenden rotates carry into D7 with RRA. Bill & Ted increments
+    // $FF, so the reset comes first and the trailing $00 must be ignored.
+    for op in [0x7fu8,0xeeu8] {
+        let raw=board_fixture(1)
+        raw[17]=if op==0x7f { 0 } else { 255 }
+        let b=cartridge(raw) ?? return assert false
+        b.control=0
+        layout(mut b)
+        let c=power(move b)
+        c.cpu.pc=0; c.cpu.p|=1
+        c.bus.memory[0]=op; c.bus.memory[1]=1; c.bus.memory[2]=0x80
+        assert peek(c.bus,0xc000)==2
+        advance(mut c)
+        assert peek(c.bus,0xc000)==6 && c.bus.board.serial==16
+        event_write(mut c.bus.board,0xe000,2)
+        assert peek(c.bus,0x8000)==4
+    }
 }
 
 test "MMC3 invert puts selected PRG at C000 and fixed page at 8000" {
@@ -95,6 +115,36 @@ test "NINA-03 and HES decode expansion writes with A8 set" {
         assert program(b,0x8000)==4
         assert (b.mirror==1)==(id==113)
     }
+}
+
+test "Camerica Fire Hawk decodes both 4 KiB halves of its one-screen register" {
+    let raw=board_fixture(71)
+    raw[7]|=8; raw[8]=16
+    let b=cartridge(raw) ?? return assert false
+    switch_bank(mut b,0x8000,0x10,1)
+    for a in [0x2000u16,0x2400u16,0x2800u16,0x2c00u16] { assert nametable(b,a)==1024 }
+    switch_bank(mut b,0x8fff,0xef,2)
+    assert nametable(b,0x2fff)==1023
+    switch_bank(mut b,0x9fff,0x10,3)
+    switch_bank(mut b,0xa000,0,4)
+    switch_bank(mut b,0xbfff,0,5)
+    assert nametable(b,0x2000)==1024 && program(b,0x8000)==0
+    switch_bank(mut b,0xc000,2,6)
+    assert nametable(b,0x2000)==1024 && program(b,0x8000)==4 && program(b,0xc000)==6
+}
+
+test "Camerica fixed wiring and legacy Fire Hawk detection stay distinct" {
+    let raw=board_fixture(71)
+    raw[6]|=1; raw[7]|=8
+    let fixed=cartridge(raw) ?? return assert false
+    switch_bank(mut fixed,0x9000,0x10,1)
+    assert nametable(fixed,0x2000)==0 && nametable(fixed,0x2400)==1024
+    raw[7]&=247
+    let old=cartridge(raw) ?? return assert false
+    switch_bank(mut old,0x8000,0,1)
+    assert nametable(old,0x2400)==1024
+    switch_bank(mut old,0x9000,0x10,2)
+    assert nametable(old,0x2000)==1024 && nametable(old,0x2400)==1024
 }
 
 test "Quattro fixed page follows the outer bank" {
