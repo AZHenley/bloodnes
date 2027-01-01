@@ -516,6 +516,28 @@ test "the OAM row copy at rendering start moves one secondary OAM byte" {
     assert secondary(p,1,0)==72
 }
 
+test "empty 8x16 sprite slots set the right MMC2 and MMC4 latch" {
+    for id in [9u8,10] {
+        for line in 0u16..16 {
+            let board=cartridge(board_fixture(id)) ?? return assert false
+            let c=power(move board)
+            let _=fetch_pattern(mut c.bus.board,0x1fd8)
+            c.bus.video.mask=30
+            c.bus.video.control=32
+            c.bus.video.line=line+64
+            c.bus.video.dot=258
+            for i in 0u64..256 { c.bus.video.oam[i]=240 }
+            let slow=c.clone()
+            c.bus.batch=true
+            for _ in 0..27 { clock_bus(mut c.bus); clock_bus(mut slow.bus) }
+            sync_video(mut c.bus)
+            assert freeze(c)==freeze(slow)
+            // Vertical flip puts tile $FE on the lines with bit three set.
+            assert c.bus.board.graphics[1]==(if line>=7 && line<15 { 3 } else { 2 })
+        }
+    }
+}
+
 test "an empty pre-render slot clocks MMC3 even with a stale out-of-range Y" {
     let b=cartridge(board_fixture(4)) ?? return assert false
     let p=display()

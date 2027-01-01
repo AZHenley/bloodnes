@@ -292,7 +292,7 @@ fn clock_devices(mut b: Bus, line: u16, d: u16, delayed: bool) {
             b.video.pointer=0
             if d>=262 && d<=264 { start_patterns(mut b.video) }
             let slot=(d-257)>>3
-            if slot<object_slots(b.video).to_u16() {
+            if slot<object_slots(b.video,b.board).to_u16() {
                 let fetch=d+(d & 1)
                 for at in [fetch,fetch+2] {
                     if at<=d+2 && (at & 7 == 6 || at & 7 == 0) {
