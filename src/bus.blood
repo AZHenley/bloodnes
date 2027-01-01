@@ -90,11 +90,14 @@ fn hold_sample(mut b: Bus, level: bool) {
     if b.sampled!=level { b.sampled=level; b.stable_until=0 }
 }
 
-fn apply_render_mask(mut p: Video, next: u16) {
+fn apply_render_mask(mut p: Video, mut b: Board, next: u16) {
     let mask=(next & 255).to_u8()
     if p.mask & 24 != 0 && mask & 24 == 0 { pause_objects(mut p) }
     if p.mask & 24 == 0 && mask & 24 != 0 { resume_objects(mut p) }
     p.mask=mask
+    // The address pins carry v while rendering is off and the current
+    // fetch while it is on. The switch can move A12 by itself.
+    address_line(mut b,if rendering(p) { rendering_bus(p,p.dot+(p.dot & 1)) } else { p.v },p.ticks)
 }
 
 fn sync_video(mut b: Bus) {
@@ -311,7 +314,7 @@ fn clock_devices(mut b: Bus, line: u16, d: u16, delayed: bool) {
         }
         b.video.dot=d+3
         b.video.ticks+=3
-    } else if line>=240 && line<261 && d<=337 && (line!=241 || d>1) {
+    } else if line>=240 && line<261 && d<=337 && (line>241 || d>1) {
         sample_interrupts(mut b)
         if b.batch && (b.board.id!=5 || b.board.timer==0) { plan_clocks(mut b,340-d) }
         b.video.ticks+=3

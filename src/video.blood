@@ -760,6 +760,9 @@ fn dot_latched(mut p: Video, mut b: Board, latch: u16) {
             let mask=if p.pending_mask==0 { p.mask } else { (p.pending_mask & 255).to_u8() }
             p.odd_skip=p.last_line==261 && mask & 24 != 0 && ((p.frames & 1 == 1) != p.odd_origin)
         }
+    } else if p.line==240 && d==1 {
+        // The picture is complete. The address pins return to v.
+        address_line(mut b,p.v,p.ticks)
     } else if p.line>=265 && d!=0 && d & 1 == 0 {
         // PAL refreshes dynamic OAM during the extra vblank lines.
         p.pointer+=1
@@ -1051,7 +1054,7 @@ fn port_dots(mut p: Video, mut b: Board, pending: u8, mask: u16, pins: u16) {
             dot(mut p,mut b)
         }
     } else { dot(mut p,mut b) }
-    if mask!=0 { apply_render_mask(mut p,mask) }
+    if mask!=0 { apply_render_mask(mut p,mut b,mask) }
     if pending & RELOAD_V != 0 {
         // A data dot sees the old latched low byte and the new high
         // address pins. The following fetch gets a complete new address.
@@ -1059,6 +1062,8 @@ fn port_dots(mut p: Video, mut b: Board, pending: u8, mask: u16, pins: u16) {
             latch=background_bus(p,p.dot) & 255
         }
         p.v=p.t
+        // The write can finish just after the picture.
+        if !rendering(p) { address_line(mut b,p.v,p.ticks) }
     }
     dot_latched(mut p,mut b,latch)
 }
