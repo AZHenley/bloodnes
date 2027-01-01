@@ -260,6 +260,12 @@ after seven clocks. Save states retain the alignment. The setting that
 reproduces a recording can be ambiguous and does not establish the
 power-on phase of the console used for the recording.
 
+## Zapper
+
+The [Zapper](https://www.nesdev.org/wiki/Zapper) reads a full white, light
+gray or dark gray field as lit for 26, 24 or 19 scanlines, as measured on a
+CRT. A target with fewer lit rows reads lit for less time.
+
 ## Video
 
 Bloodnes tracks NTSC [color emphasis](https://www.nesdev.org/wiki/Colour_emphasis)
