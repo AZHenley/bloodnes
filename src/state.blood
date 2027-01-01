@@ -5,8 +5,8 @@ const STATE_LIMIT:u64=800000
 // retain the existing wire format and size.
 const TINT_FLAG:u32=0x54494e54
 const ODD_FLAG:u32=0x4f444400
-// Set while a controller movie is loaded. The host keeps the movie itself,
-// but the position in it belongs to the frame that a state describes.
+// Set while a controller movie is loaded. The host keeps the movie itself, but
+// the position and the cycle of the last pair belong to the frame of the state.
 const MOVIE_FLAG:u32=0x4d4f5649
 
 fn timing_schema(c: Console) -> u32 {
@@ -42,7 +42,10 @@ fn freeze(c: Console) -> Vec<u8> {
     if c.bus.board.id==19 { pack_Namco(mut w,c.bus.board.n163) }
     if vrc6(c.bus.board.id) { pack_Vrc6Sound(mut w,c.bus.board.v6) }
     if c.bus.paddle.limit!=0 { pack_Paddle(mut w,c.bus.paddle) }
-    if c.bus.movie.len()!=0 { w.push_u64_le(c.bus.movie_at) }
+    if c.bus.movie.len()!=0 {
+        w.push_u64_le(c.bus.movie_at)
+        w.push_u64_le(c.bus.movie_cycle)
+    }
     w.push_bytes(c.bus.video.tint[0..])
     let sum=std.hash.crc32(w.view_of())
     w.push_u32_le(sum)
@@ -191,6 +194,7 @@ fn restore_payload(mut c: Console, payload: [u8], tint: [u8], mask: u8, paddle: 
     // States without a position, including every older one, leave the movie where it is.
     if movie {
         copy.bus.movie_at=r.u64_le() ?? return false
+        copy.bus.movie_cycle=r.u64_le() ?? return false
         if copy.bus.movie_at & 1 != 0 || copy.bus.movie_at>67108864 { return false }
     }
     if r.remaining()!=0 || copy.bus.video.pending_mask>511 || copy.bus.dma>256 || copy.bus.cycles>=0x4000000000000000 ||

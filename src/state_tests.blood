@@ -107,6 +107,7 @@ test "rewind and import return a loaded movie to its position" {
     c.bus.movie=[1,2,3,4,5,6]
     latch_pads(mut c)
     assert c.bus.pads==[1,2] && c.bus.movie_at==2
+    let cycle=c.bus.movie_cycle
     for tinted in [false,true] {
         // The optional flags combine, so try the movie alone and with the others.
         if tinted { c.bus.video.tint=zeros(61440) }
@@ -116,9 +117,9 @@ test "rewind and import return a loaded movie to its position" {
         let saved=freeze(c)
         for _ in 0..8 { advance(mut c) }
         latch_pads(mut c)
-        assert c.bus.pads==[3,4] && c.bus.movie_at==4
+        assert c.bus.pads==[3,4] && c.bus.movie_at==4 && c.bus.movie_cycle>cycle
         let later=freeze(c)
-        assert rewind(mut past,mut c,1) && c.bus.movie_at==2
+        assert rewind(mut past,mut c,1) && c.bus.movie_at==2 && c.bus.movie_cycle==cycle
         latch_pads(mut c)
         assert c.bus.pads==[3,4]
         assert thaw(mut c,later) && c.bus.movie_at==4
@@ -127,7 +128,7 @@ test "rewind and import return a loaded movie to its position" {
     }
     // States made without a movie keep their format and say nothing about its
     // position. Going back to one leaves a console that can still be saved.
-    assert plain.len()+8==freeze(c).len()-61440
+    assert plain.len()+16==freeze(c).len()-61440
     assert thaw(mut c,plain) && c.bus.movie_at==2
     let mine=freeze(c)
     assert thaw(mut c,mine) && freeze(c)==mine
