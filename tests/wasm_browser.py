@@ -17,12 +17,21 @@ from endings import ROOT, cartridges, inputs
 from record_smb1 import DIGEST, WATCH
 
 
+# Stand in for a 44.1 kHz audio device. A rate that the page asks for still wins.
+DEVICE = """const Context=AudioContext;
+window.AudioContext=class extends Context {
+  constructor(options) { super({sampleRate:44100,...options}); window.sound=this; }
+};"""
+
+
 def controls(page,cart):
     page.wait_for_function("document.querySelector('#status').textContent==='Ready'")
     page.screenshot(path=ROOT/'.cache/web/ready.png')
     page.locator('#file').set_input_files(cart)
     page.wait_for_function("document.querySelector('#status').textContent==='Playing'")
     page.wait_for_function("document.querySelector('#fps').textContent.includes('.')")
+    # At any other rate each frame is resampled alone and the sound breaks at the joins.
+    assert page.evaluate('sound.sampleRate')==48000
     page.keyboard.press('Space')
     def frame():
         return int(page.locator('#frame').inner_text().split()[1])
@@ -85,6 +94,7 @@ def run(args):
         page=browser.new_page(viewport=dict(width=1152,height=830))
         errors=[]
         page.on('pageerror',lambda e:errors.append(str(e)))
+        page.add_init_script(DEVICE)
         page.goto(f'http://127.0.0.1:{server.server_port}/')
         controls(page,cart)
         for name,digest in DIGEST.items():
