@@ -90,3 +90,27 @@ test "snapshot rejects out-of-range palette and frame colors without changing th
         assert thaw(mut c,original)
     }
 }
+
+test "kept sprite bytes follow the tint, paddle, parity and cartridge state" {
+    for id in [0u8,16,19,24] {
+        let b=cartridge(board_fixture(id)) ?? return assert false
+        let c=power(move b)
+        let plain=freeze(c)
+        for mode in 0u8..8 {
+            let image=c.clone()
+            if mode & 1 != 0 { image.bus.video.tint=zeros(61440); image.bus.video.tint[0]=1 }
+            if mode & 2 != 0 { image.bus.paddle.limit=300 }
+            image.bus.video.odd_origin=mode & 4 != 0
+            let before=freeze(image)
+            video_write(mut image.bus.video,mut image.bus.board,4,77)
+            let saved=freeze(image)
+            assert saved.len()==before.len()+33
+            assert thaw(mut c,saved) && c.bus.video.kept.len()==33 && freeze(c)==saved
+            assert c.bus.video.odd_origin==(mode & 4 != 0)
+            // Snapshots without the extra bytes still load and drop them.
+            assert thaw(mut c,plain) && c.bus.video.kept.len()==0 && freeze(c)==plain
+            image.bus.video.kept[32]=9
+            assert !thaw(mut c,freeze(image)) && freeze(c)==plain
+        }
+    }
+}

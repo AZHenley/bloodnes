@@ -14,7 +14,7 @@ SKIP = {
     'Mmc5': 'ram_bytes pages backgrounds'.split(),
     # CLI movie recording and playback is separate from the agent and desktop snapshot APIs.
     'Bus': ['paddle', 'movie', 'recording', 'movie_at', 'movie_cycle', 'accessory', 'batch', 'queued', 'stable_until', 'audio_at', 'audio_due'],
-    'Video': ['odd_origin', 'last_line', 'tint', 'picture_revision', 'oam_revision', 'rows', 'row_objects'],
+    'Video': ['odd_origin', 'last_line', 'tint', 'picture_revision', 'oam_revision', 'rows', 'row_objects', 'kept'],
     'Synth': ['pal', 'pcm', 'audible'],
     'Registers': ['lxa_mask'],
 }

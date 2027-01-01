@@ -242,6 +242,9 @@ power-on phase of the console used for the recording.
 
 ## Video
 
+Sprite fetches use the copies that evaluation made in secondary OAM. A
+write to OAM in blanking reaches the picture at the next evaluation.
+
 Bloodnes tracks NTSC [color emphasis](https://www.nesdev.org/wiki/Colour_emphasis)
 per pixel, including changes within a scanline. Desktop video, PNG
 captures and Zapper sensing share the same display colors. Frames with
