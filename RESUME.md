@@ -615,6 +615,15 @@ bytes. They cannot verify within-instruction transitions or analog output.
 `tests/diagnostic_checks.py` exercises malformed checksums and a deliberate
 fault in each trace. A failed probe makes the suite exit nonzero.
 
+The eleven `test_apu_2` programs on the NESdev
+[test ROM list](https://www.nesdev.org/wiki/Emulator_tests) write $4017 around
+a half-frame step and count length clocks. From power-on, all eleven now print
+`TEST PASSED`. Programs 1, 2, 5, 6 and 11 failed while a write taking effect
+on the cycle after a step counted as a second clock. After Reset, 2 and 6 pass
+or fail depending on the CPU phase. On an
+[NES](https://forums.nesdev.org/viewtopic.php?t=11174) they also did both, and
+1, 3, 4, 5 and 7 to 10 passed. The thread has no result for 11.
+
 ## Cross-core accuracy
 
 `tests/coin_compare.py` used the same pinned AccuracyCoin, two neutral
