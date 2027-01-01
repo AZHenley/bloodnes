@@ -93,7 +93,45 @@ def bowling_stream():
     return bytes(stream)
 
 
+def foreman_stream():
+    """Win the three-round opening bout against Luciano from power-on."""
+    buttons = bytearray(300)
+    buttons.extend((bytes([8])*3 + bytes(117))*9)
+    # Each character selects 120 frames of controller input. Digits give
+    # the interval between alternating A and B punches. L and D combine
+    # punches with left and down. G holds down without punching.
+    patterns = {}
+    for key, direction, interval in (
+        ('2', 0, 2), ('3', 0, 3), ('4', 0, 4), ('5', 0, 5),
+        ('7', 0, 7), ('L', 64, 3), ('D', 32, 4),
+    ):
+        cycle = b''.join(bytes([direction | punch])*2 + bytes([direction])*(interval-2)
+                         for punch in (1, 2))
+        patterns[key] = (cycle*(120//len(cycle)+1))[:120]
+    patterns['G'] = bytes([32])*120
+    # Start advances the round summaries and toggles a pause in round 3.
+    segments = (
+        '43L333LD2L43733L3D3L52L33L33L33GG33333',
+        '333L333L3333DL52444LLL3D3DD33L33GGG33333',
+        '333L333L33LL33333', '33333', '333333LL373L4333333',
+    )
+    for index, segment in enumerate(segments):
+        if index:
+            buttons.extend(bytes(89))
+        buttons.extend(b''.join(patterns[key] for key in segment))
+        buttons.append(8)
+    # Stop on the last Start press. The neutral tail reveals the decision.
+    stream = bytearray(3*len(buttons))
+    stream[1::3] = buttons
+    return bytes(stream)
+
+
 def match_stream(name, frames):
+    if name == 'match148':
+        data = foreman_stream()
+        if len(data) != 3*frames:
+            raise ValueError('expected a full Foreman opening bout')
+        return data
     if name == 'match147':
         data = bowling_stream()
         if len(data) != 3*frames:

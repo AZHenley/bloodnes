@@ -377,6 +377,16 @@ class ControllerTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 match_stream(name, frames)
 
+    def test_foreman_opener(self):
+        stream = match_stream('match148', 16021)
+        self.assertFalse(any(stream[::3]) or any(stream[2::3]))
+        buttons = stream[1::3]
+        self.assertEqual(buttons[:1380], match_stream('match136', 1380)[1::3])
+        self.assertEqual([i for i, pad in enumerate(buttons) if i >= 1380 and pad == 8],
+                         [5940, 10830, 12960, 13650, 16020])
+        with self.assertRaises(ValueError):
+            match_stream('match148', 16020)
+
     def test_perfect_bowling_inputs(self):
         stream = match_stream('match147', 13783)
         self.assertFalse(any(stream[::3]) or any(stream[2::3]))
