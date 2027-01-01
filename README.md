@@ -26,8 +26,8 @@ player to SDL3. The optional [Mac game library](host/mac/) uses SwiftUI.
 
 **All 649 US retail games we tested** loaded and passed save-state replay
 on desktop and WebAssembly. That covers [649 of 675 titles in our catalog](docs/cartridge-search.md).
-In [longer tests across 493 games](docs/playthroughs.md), **102 games reached
-a reviewed ending** and **37 more met a match, race or score goal**.
+In [longer tests across 493 games](docs/playthroughs.md), **103 games reached
+a reviewed ending** and **38 more met a match, race or score goal**.
 
 Bloodnes was the only emulator here to pass **all 191 hardware and cartridge
 checks**. Across [50 games](tests/speed_games.csv), it delivered **88% more

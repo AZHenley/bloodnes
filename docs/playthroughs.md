@@ -1,10 +1,10 @@
 # Full-length playthroughs
 
 We tried 886 distinct controller recordings on 493 games.
-We reviewed endings in 102 games and match, race or score outcomes in 37 more.
+We reviewed endings in 103 games and match, race or score outcomes in 38 more.
 Other completed matches included 1 draw and 30 losses.
 Another 4 reached a milestone short of a full ending. Of the rest, 192 missed a target,
-2 halted and 125 still need review.
+2 halted and 123 still need review.
 We count each game once by its strongest observed outcome. A game with a
 successful route can still have other routes that fail. These are selected
 paths, including tool-assisted shortcuts and glitches.
@@ -400,7 +400,10 @@ was the incomplete combination cartridge described below.
 only 128 KiB each of program and graphics data. Pressing Start on both
 pads for two frames after 350 idle frames halted the CPU at frame 370.
 FCEUmm, Nestopia and Mesen 2 stopped changing system RAM around the same
-time. Bloodnes warns on the affected file. The [mapper 47 board](https://www.nesdev.org/wiki/INES_Mapper_047)
+time. A second test waited 325 frames, held Start on pad one for four
+frames and released it for 180. The incomplete copy halted at frame 346
+on both runs. The complete US cartridge reached frame 509 without a halt.
+Bloodnes warns on the affected file. The [mapper 47 board](https://www.nesdev.org/wiki/INES_Mapper_047)
 uses twice as much data. The catalog image (CRC32 `407d6ffd`) passed
 the same input, a first serve in volleyball and a ball movement test in soccer.
 
@@ -613,12 +616,19 @@ listed under the filename in the route log.
 
 ## Compare independent cores
 
-The [comparison log](route-comparisons.csv) covers 260 recordings across
-218 games. Of 11,110 sampled pictures, 1,475 matched both cores, 2,265
+The [comparison log](route-comparisons.csv) covers 263 recordings across
+220 games. Of 11,157 sampled pictures, 1,515 matched both cores, 2,272
 matched only FCEUmm, 839 matched only Nestopia, 6,369 differed from both
 and 162 were inconclusive. The sample includes 69 missed routes and
 favors recordings with reviewed outcomes. Longer routes contribute more
 samples. These totals do not estimate the percentage of games that work.
+
+Both Hydlide recordings reached the rescue and the Congratulations
+message after Varalys. FCEUmm and Nestopia matched the picture edges at
+all 39 samples across the two routes, including the endings at frames
+20,527 and 36,438. Ring King showed Player 1 winning the tournament final
+against B. Sothpa with four hits and no misses. FCEUmm matched all eight
+samples. Nestopia matched only the title screen at frame 5,400.
 
 Pinball's score rollover reproduced on Bloodnes at all 189 checkpoints.
 Only the first eight pictures agreed with Nestopia. FCEUmm matched none.
