@@ -21,6 +21,38 @@ paths, including tool-assisted shortcuts and glitches.
   cumulative audio checks. These baselines come from Bloodnes itself.
   They help detect regressions. They cannot independently prove hardware accuracy.
 
+## Whole-library controller tests
+
+In a separate pass, all 735 local game files ran for 18,000 frames each
+without a CPU halt. They contained 734 distinct payloads excluding the
+16-byte header. The test simulates two Start taps per segment, then mixes
+movement, jumps, repeated firing and menu selections. A controller script
+can miss a prompt or pause a game. These files receive no completion credit.
+
+43 files showed only one or two distinct pictures at ten sampled checkpoints.
+We tried alternate inputs with two pads, a Power Pad or a Zapper. 32 showed
+responsive, changing output, 10 ended with repeated pictures and one halted.
+Replaying these choices reproduced all 43 traces including the halt.
+
+**Super Spike V’Ball / Nintendo World Cup.** An incomplete local copy
+(CRC32 `69da7649` without header) identifies as mapper 4 and contains
+only 128 KiB each of program and graphics data. Pressing Start on both
+pads for two frames after 350 idle frames halted the CPU at frame 370.
+FCEUmm, Nestopia and Mesen 2 stopped changing system RAM around the same
+time. Bloodnes warns on the affected file. The [mapper 47 board](https://www.nesdev.org/wiki/INES_Mapper_047)
+uses twice as much data. The catalog image (CRC32 `407d6ffd`) passed
+the same input, a first serve in volleyball and a ball movement test in soccer.
+
+Use a new output directory. Investigation and replay return a nonzero status
+on a halt. See `report.csv` and `probes.jsonl` in the local output directory.
+
+```sh
+python3 tests/library_soak.py "$GAMES" .cache/library --jobs 6
+python3 tests/library_soak.py "$GAMES" .cache/library --investigate
+python3 tests/explore.py "$GAMES" --replay .cache/library/probes.jsonl --output .cache/library/replay.jsonl
+python3 tests/multicart_replay.py "$GAMES"
+```
+
 ## Reproduce a route
 
 Build with `./dev build`. Set `GAMES` to your cartridge directory.

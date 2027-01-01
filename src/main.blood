@@ -38,6 +38,11 @@ pub fn main() fails { std.sys.IoError } {
         let bytes = std.sys.Fs.read(args[1])?
         let data = unpack(move bytes) ?? return fatal("invalid or unsupported ZIP")
         let board = cartridge(data) ?? return fatal("invalid header, unsupported mapper or truncated data")
+        // This legacy image contains only the soccer half of the QJ board.
+        // Keep it runnable for diagnostics without overriding its MMC3 header.
+        if board.fingerprint==0x43497edb && board.id==4 && board.prg.len()==131072 && board.chr.len()==131072 {
+            std.sys.Stdio.eprintln("Warning: incomplete Super Spike V'Ball / Nintendo World Cup image. Use the 512 KiB mapper 47 release. This copy may freeze after Start.")
+        }
         let mode=std.os.env("BLOODNES_REGION") ?? "auto"
         if mode=="pal" { board.pal=true }
         else if mode=="ntsc" { board.pal=false }
