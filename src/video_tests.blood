@@ -1121,3 +1121,16 @@ test "PPUMASK blanks the video output while the last two fetch dots finish" {
         assert thaw(mut c,state)
     }
 }
+
+test "first scanline includes backdrop pixels emitted during CPU startup" {
+    for pal in [false,true] {
+        let b=cartridge(board_fixture(0)) ?? return assert false
+        b.pal=pal
+        let c=power(move b)
+        let start=if pal { 21u64 } else { 20u64 }
+        assert c.bus.video.frame[start-1]==POWER_COLORS[0]
+        assert c.bus.video.frame[start]==0
+        clock_bus(mut c.bus)
+        assert c.bus.video.frame[start]==POWER_COLORS[0]
+    }
+}

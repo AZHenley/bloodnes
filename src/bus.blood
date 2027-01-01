@@ -637,6 +637,9 @@ fn power(move board: Board) -> Console {
     let video=display()
     let pal=board.pal
     if pal { video.last_line=311; video.dot=22; video.ticks=22 }
+    // CPU startup already consumed seven clocks. Dot zero has no
+    // pixel. The remaining dots output the backdrop with rendering off.
+    for i in 0u64..video.dot.to_u64()-1 { video.frame[i]=video.colors[0] }
     Console { cpu: Registers { pc:start },bus:Bus { board, synth:Synth {pcm:[],pal,countdown:if pal { 398 } else { 428 }}, video, memory:zeros(2048) } }
 }
 

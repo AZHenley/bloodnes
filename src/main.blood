@@ -75,7 +75,10 @@ pub fn main() fails { std.sys.IoError } {
             for i in 0u64..2048 { machine.bus.memory[i]=255 }
         } else if ram!="zero" { return fatal("BLOODNES_POWER_RAM must be zero, striped or ones") }
         let palette=std.os.env("BLOODNES_POWER_PALETTE") ?? "measured"
-        if palette=="zero" { machine.bus.video.colors=zeros(32) }
+        if palette=="zero" {
+            machine.bus.video.colors=zeros(32)
+            machine.bus.video.frame=zeros(61440)
+        }
         else if palette!="measured" { return fatal("BLOODNES_POWER_PALETTE must be measured or zero") }
         if !configure_cpu(mut machine) { return fatal("BLOODNES_LXA must be EE or FF") }
         if args[0]=="latches" {
