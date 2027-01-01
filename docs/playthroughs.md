@@ -315,8 +315,19 @@ patterns from the same save state every 120 frames, using the fighters’
 remaining energy and hit counters to choose a continuation. Replaying
 the selected inputs from power-on gave Foreman 173 hits to Luciano’s 56
 and a win by decision. Both reference cores matched all 13 pictures
-from the win and all eight from the loss. The win covers the opening
-bout only.
+from the win and all eight from the loss. This comparison covers the
+opening bout only.
+
+A separate local recording continued through the championship. Foreman
+won 14 bouts and lost four on the way to the belt. The search shortened
+its decision window to 54 frames for the last fight. Replaying the
+selected controller inputs from power-on reached “The End” at frame
+232,477, then returned to the title screen. All three Bloodnes replays
+agreed at 134 checkpoints through frame 234,277, including 1,800 idle
+frames. The controller stream has SHA-256
+`c5fc141e24ddf2069d8c7e607748003c8bb34c02cc55e51fbf2a76e2a03b6904`.
+This career is outside the indexed totals pending a reproducible public
+input generator and independent comparison.
 
 In Championship Bowling the original recording knocked down eight pins on
 the first roll. Starting from the same menu selections, we searched for
