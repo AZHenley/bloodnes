@@ -88,13 +88,16 @@ def main():
         timeout=play(data*2,2)
         assert not timeout['complete'] and not timeout['halt'] and timeout['polls']==3
         assert timeout['frames']==1 and 0<result['last_cycle']<timeout['last_cycle']<1000
+        # The report names the frame of the last pair, not the last frame.
+        late=play(data*2,2,'5')
+        assert late['frames']==5 and late['input_frame']==1,late
         play(b'',1)
         play(b'x',1)
         play(data,1,'0')
         image[16]=2
         rom.write_bytes(image)
         jam=play(data,2)
-        assert jam['halt'] and not jam['complete'] and jam['polls']==0
+        assert jam['halt'] and not jam['complete'] and jam['polls']==jam['input_frame']==0
     print('PASS latch capture, unplugged port, poll-based controller playback, neutral tail, budget, invalid inputs and halt')
 
 
