@@ -29,6 +29,9 @@ def recorded_hash(raw):
             header = member(archive, 'Header.txt', limit=1024*1024)
         match = re.search(rb'^(?:SHA1|MD5) ([a-fA-F0-9]+)\s*$', header, re.M)
         return match[1].decode().lower() if match else ''
+    match = re.search(rb'^romChecksum 0x([0-9A-Fa-f]{32})\s*$', raw.split(b'\n|', 1)[0], re.M)
+    if match:
+        return match[1].decode().lower()
     match = re.search(rb'^romChecksum base64:(\S+)', raw.split(b'\n|', 1)[0], re.M)
     return base64.b64decode(match[1], validate=True).hex() if match else ''
 

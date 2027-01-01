@@ -1,7 +1,7 @@
 game,status,routes
 10-Yard Fight,loss,match000
 1942,unrouted,
-1943: The Battle of Midway,miss,sub4603 sub4604
+1943: The Battle of Midway,miss,sub336 sub4603 sub4604 sub973
 "3-D Battles of Worldrunner, The",review,tas3690
 720°,unrouted,
 8 Eyes,ending,legacy05 tas1158
@@ -43,7 +43,7 @@ Back to the Future,miss,tas5002
 Back to the Future II & III,miss,tas2169
 Bad Dudes,miss,tas1244
 Bad News Baseball,unrouted,
-Bad Street Brawler,unrouted,
+Bad Street Brawler,miss,sub703
 Balloon Fight,review,poll035 tas2944 tas4850
 Bandai Golf: Challenge Pebble Beach,unrouted,
 Bandit Kings of Ancient China,unrouted,
@@ -93,7 +93,7 @@ Bubble Bobble: Part 2,unrouted,
 Bucky O'Hare,miss,tas472 tas991
 "Bugs Bunny Birthday Blowout, The",ending,legacy25 tas3249
 "Bugs Bunny Crazy Castle, The",ending,tas1813 tas1845
-Bump 'n' Jump,unrouted,
+Bump 'n' Jump,miss,sub4023
 Burai Fighter,unrouted,
 BurgerTime,miss,tas4094
 Cabal,miss,sub912 sub913
@@ -248,7 +248,7 @@ Gremlins 2: The New Batch,miss,tas1325 tas225 tas232 tas3002
 Guerrilla War,miss,tas1069 tas771
 Gumshoe,miss,tas2189
 Gun Nac,unrouted,
-Gun.Smoke,unrouted,
+Gun.Smoke,miss,sub36
 Gyromite,miss,tas2135
 Gyruss,unrouted,
 Harlem Globetrotters,unrouted,
@@ -258,7 +258,7 @@ Heavy Shreddin',review,tas2183 tas4897
 "Heroes of the Lance, Advanced Dungeons & Dragons",ending,tas2181 tas4147 tas4196 tas4252
 High Speed,review,tas1228
 "Hillsfar, Advanced Dungeons & Dragons",unrouted,
-Hogan's Alley,unrouted,
+Hogan's Alley,miss,sub2059
 Hollywood Squares,miss,tas4915
 Home Alone,review,tas5109
 Home Alone 2: Lost in New York,miss,tas5356
@@ -414,11 +414,11 @@ Nobunaga's Ambition II,unrouted,
 North & South,review,tas3591
 Operation Wolf: Take no Prisoners,unrouted,
 Orb 3-D,miss,tas2805
-Othello,result,sub4550
+Othello,result,sub4550 sub5935
 Overlord,review,tas4239
 P.O.W.: Prisoners of War,miss,tas5498
-Pac-Man,milestone,sub8149 sub8240
-Palamedes,unrouted,
+Pac-Man,milestone,sub8149 sub8152 sub8240
+Palamedes,miss,sub5104
 Panic Restaurant,review,tas1040 tas4536
 Paperboy,miss,tas749
 Paperboy 2,unrouted,
@@ -460,13 +460,13 @@ Rambo,ending,tas4216
 Rampage,review,tas4959
 Rampart,unrouted,
 "Ren & Stimpy Show, The: Buckeroo$!",unrouted,
-Renegade,unrouted,
+Renegade,ending,sub10019
 Rescue: The Embassy Mission,result,tas5027
 Ring King,review,sub366
 River City Ransom,review,tas1013 tas2539 tas2553 tas4344 tas944
 RoadBlasters,review,tas7148
 Robin Hood: Prince of Thieves,miss,sub1524
-Robo Warrior,unrouted,
+Robo Warrior,review,sub5411
 RoboCop,review,tas2846
 RoboCop 2,unavailable,
 RoboCop 3,miss,tas1178
@@ -594,7 +594,7 @@ Time Lord,review,poll020 tas4610
 Times of Lore,unrouted,
 Tiny Toon Adventures,miss,poll011 tas1575 tas4354 tas4611 tas990
 Tiny Toon Adventures 2: Trouble in Wackyland,miss,poll024 tas2154 tas2433
-Tiny Toon Adventures: Cartoon Workshop,unrouted,
+Tiny Toon Adventures: Cartoon Workshop,review,sub8009
 To The Earth,unrouted,
 Toki,review,tas3830
 Tom & Jerry,ending,tas1043 tas785
@@ -626,7 +626,7 @@ Urban Champion,miss,poll041 tas1394 tas1706 tas1859 tas3345
 Vegas Dream,review,tas3176
 Vice: Project Doom,miss,tas1466 tas3133 tas3305
 Videomation,review,sub4249
-Volleyball,unrouted,
+Volleyball,review,sub7993
 Wacky Races,review,tas4953
 Wall Street Kid,ending,tas4844
 Wario's Woods,unrouted,

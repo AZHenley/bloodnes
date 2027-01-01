@@ -1,4 +1,4 @@
-"""Decode the controller-only subset of archived NES FM2, FM3, FCM and BK2 recordings.
+"""Decode the controller-only subset of archived NES FM2, FM3, FMV, FCM and BK2 recordings.
 
 Cart and input SHA-256 pins in the route manifest select the actual bytes.
 Reset is applied at the start of its frame, followed by the two pad masks.
@@ -25,8 +25,8 @@ def unpack(raw):
         raise ValueError('oversized controller archive')
     with ZipFile(BytesIO(raw)) as z:
         names = z.namelist()
-        if len(names) != 1 or not names[0].lower().endswith(('.fm2', '.fm3', '.bk2', '.fcm')):
-            raise ValueError('expected one FM2, FM3, FCM or BK2')
+        if len(names) != 1 or not names[0].lower().endswith(('.fm2', '.fm3', '.bk2', '.fcm', '.fmv')):
+            raise ValueError('expected one FM2, FM3, FMV, FCM or BK2')
         return member(z, names[0])
 
 
@@ -119,6 +119,26 @@ def accessory_row(field, device, bk):
     return bytes([int(x), int(y), trigger])
 
 
+FMV_BUTTONS = bytes(sum(((value >> bit) & 1) << target
+                        for bit, target in enumerate((7, 6, 4, 5, 1, 0, 2, 3)))
+                    for value in range(256))
+
+
+def famtasia(movie, trim):
+    if len(movie) <= 144 or movie[4] or movie[5] not in (128, 192):
+        raise ValueError('expected reset-based FMV with one or two pads')
+    two = movie[5] == 192
+    width = 2 if two else 1
+    count, extra = divmod(len(movie)-144, width)
+    if extra or count > 10000000:
+        raise ValueError('invalid FMV extent')
+    data = bytearray(3*count)
+    data[1::3] = movie[144::width].translate(FMV_BUTTONS)
+    if two:
+        data[2::3] = movie[145::width].translate(FMV_BUTTONS)
+    return shift(data, trim), two
+
+
 FCM_CONVERSIONS = {
     '2164': ((26495, 24), (144888, 26)),
     '686': ((20351, 7), (27437, 7)),
@@ -131,6 +151,10 @@ def decode(movie, trim, device="pad", *, ignored=()):
         raise ValueError('unknown accessory')
     accessory = device != 'pad'
     four = device == 'four-score'
+    if movie.startswith(b'FMV\x1a'):
+        if accessory:
+            raise ValueError('expected standard controllers')
+        return famtasia(movie, trim)
     if movie.startswith(b'FCM\x1a'):
         if accessory and not four:
             raise ValueError('expected standard controllers')

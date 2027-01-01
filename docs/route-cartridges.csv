@@ -1,4 +1,13 @@
 route,game,match,recorded_checksum,matching_header,catalog
+sub10019,Renegade,unconfirmed,8ecba145b7130443b21eb1f509386e6fb15caf78,,no-intro / Renegade (USA).nes
+sub4023,Bump 'n' Jump,unconfirmed,6c4d78ee84fec1d53798167927b65d3a,,no-intro / Buggy Popper (Japan) (En).unh
+sub5104,Palamedes,unconfirmed,889f77385d42ed0be04c3a36b556838ac5dae85d,,tosec / Palamedes (1990-07-06)(Hot B)(JP).nes
+sub5411,Robo Warrior,unconfirmed,4176f78d7f1ee1d54771d37293514775176d01f8,,tosec / Bomber King (1987-08-07)(Hudson)(JP).nes
+sub5935,Othello,unconfirmed,67bc6642d9c8001b116eaac646282f25d42fda09,,tosec / Family Computer Othello (1986-11-13)(Kawada)(JP).nes
+sub7993,Volleyball,unconfirmed,dca8c5e5072a813aa96547e12bc8c44d7a156987,,tosec / Volleyball (1987-03)(Nintendo).nes
+sub8009,Tiny Toon Adventures: Cartoon Workshop,header,22cc2037f62032a6d1fad62b2d1645a4f53fe957,4e45531a081040000000000000000000,tosec / Tiny Toon Adventures - Cartoon Workshop (1992-12)(Konami)(US).nes
+sub8152,Pac-Man,unconfirmed,727176933c25de055e7daa92e8b943f67cae4d9b,,tosec / Pac-Man (1988)(Tengen)(US).nes
+sub973,1943: The Battle of Midway,unrecorded,00000000000000000000000000000000,,
 tas1346,Mega Man 2,unconfirmed,770d55a19ae91dcaa9560d6aa7321737,,no-intro / Rockman 2 - Dr. Wily no Nazo (Japan).unh
 tas1444,Mega Man 4,unconfirmed,db45eb9413964295adb8d1da961807cc,,no-intro / Mega Man 4 (USA).unh
 tas1649,Mega Man 2,unconfirmed,770d55a19ae91dcaa9560d6aa7321737,,no-intro / Rockman 2 - Dr. Wily no Nazo (Japan).unh

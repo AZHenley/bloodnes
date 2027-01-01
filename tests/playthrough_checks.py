@@ -38,6 +38,22 @@ def fcm(events, frames=4):
 
 
 class ControllerTests(unittest.TestCase):
+    def test_famtasia(self):
+        header = b'FMV\x1a'+bytes([0, 128])+bytes(138)
+        two = header[:5]+bytes([192])+header[6:]
+        data, connected = decode(header+bytes([0,1,2,4,8,16,32,64,128]), 1)
+        self.assertFalse(connected)
+        self.assertEqual(data[1::3], bytes([128,64,16,32,2,1,4,8]))
+        self.assertFalse(any(data[::3]+data[2::3]))
+        self.assertEqual(decode(two+bytes([3,48]), 0), (bytes([0,192,3]), True))
+        for bad in (header, two+b'x', header[:4]+bytes([128,128])+bytes(140),
+                    header[:5]+bytes([160])+bytes(140)):
+            with self.assertRaises(ValueError):
+                decode(bad, 0)
+        digest = b'0123456789ABCDEF'*2
+        self.assertEqual(recorded_hash(FM2+b'romChecksum 0x'+digest+b'\r\n'),
+                         digest.decode().lower())
+
     def test_fcm(self):
         # Cold reset and A at boot, then player two holds Right from frame 3.
         movie = fcm(bytes([0x81, 0, 0x2f, 2, 0xa0, 2]))

@@ -1,10 +1,10 @@
 # Full-length playthroughs
 
-We tried 837 distinct controller recordings on 455 games.
-We reviewed endings in 100 games and match, race or score outcomes in 22 more.
+We tried 850 distinct controller recordings on 464 games.
+We reviewed endings in 101 games and match, race or score outcomes in 22 more.
 We finished and lost matches in 6 other games.
-Another 5 reached a milestone short of a full ending. Of the rest, 189 missed a target,
-2 halted and 131 still need review.
+Another 5 reached a milestone short of a full ending. Of the rest, 194 missed a target,
+2 halted and 134 still need review.
 We count each game once by its strongest observed outcome. A game with a
 successful route can still have other routes that fail. These are selected
 paths, including tool-assisted shortcuts and glitches.
@@ -31,14 +31,14 @@ paths, including tool-assisted shortcuts and glitches.
 
 ## Check the recording’s cartridge
 
-We checked the original file identifiers of 88 controller recordings
+We checked the cartridge metadata of 97 controller recordings
 flagged for cartridge differences. The [audit](route-cartridges.csv) gives
 the recorded checksum and any exact No-Intro or TOSEC catalog matches.
-On 14 of these recordings, substituting just the 16-byte iNES header in
+On 15 of these recordings, substituting just the 16-byte iNES header in
 memory reproduced the expected checksum with the local game data. These
 entries now say “Different header.” Header fields can affect emulation,
 including mirroring. Tests still use the original local files unchanged.
-For the remaining 74, we could not establish identical game data.
+We could not confirm 81 others. One recording of 1943 has an all-zero checksum.
 
 With the controller archives and the pinned metadata used by
 [cartridge triage](../tests/catalog_triage.py), regenerate the audit with
@@ -60,6 +60,12 @@ in keeping reset and power commands. For Air Fortress we skipped commands
 command 7 at offsets 20,351 and 27,437. The reader requires those exact
 event sequences and rejects unknown commands elsewhere. Both attempts
 missed their targets.
+
+The [Famtasia FMV format](https://tasvideos.org/EmulatorResources/Famtasia/FMV)
+has no cartridge checksum. We accept reset-based recordings with one or two
+pads and pin the local game and the input archive separately. A trial of
+74 historical recordings did not produce a verified ending. The manifest
+includes the attempts for Bad Street Brawler, Gun.Smoke and 1943.
 
 Standalone binary FM2 recordings must contain a whole number of frames.
 The [FM3 reader](../tests/route_inputs.py) uses the
@@ -337,12 +343,15 @@ remains open.
 
 ## Compare independent cores
 
-The [comparison log](route-comparisons.csv) covers 223 recordings across
-183 games. Of 7,657 sampled pictures, 1,412 matched both cores, 1,985
-matched only FCEUmm, 650 matched only Nestopia, 3,462 differed from both
-and 148 were inconclusive. The sample includes 69 missed routes and
+The [comparison log](route-comparisons.csv) covers 224 recordings across
+184 games. Of 7,673 sampled pictures, 1,412 matched both cores, 1,985
+matched only FCEUmm, 665 matched only Nestopia, 3,462 differed from both
+and 149 were inconclusive. The sample includes 69 missed routes and
 favors recordings with reviewed outcomes. Longer routes contribute more
 samples. These totals do not estimate the percentage of games that work.
+
+Renegade reached The End at frame 19,800 on an alternate cartridge.
+All 15 comparable pictures matched Nestopia. One sample was inconclusive.
 
 Othello matched FCEUmm at all six samples, including a 13–0 victory.
 Nestopia matched all 18 samples of Snoopy’s gold medal run and all
