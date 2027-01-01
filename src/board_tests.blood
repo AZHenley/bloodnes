@@ -827,6 +827,31 @@ test "MMC1 fixed program boards retain CHR switching without changing CPU A14" {
     assert legacy_mmc1(0xc49fcab4,2,4)==0
 }
 
+test "MMC1 submapper 7 keeps the header's nametable arrangement" {
+    let raw=board_fixture(1)
+    raw[7]|=8
+    for vertical in [0u8,1] {
+        raw[6]=16 | vertical
+        raw[8]=0
+        let standard=cartridge(raw) ?? return assert false
+        assert standard.fingerprint==std.hash.crc32(raw)
+        raw[8]=112
+        let fixed=cartridge(raw) ?? return assert false
+        let controlled:[u8;4]=[2,3,1,0]
+        for mode in 0u8..4 {
+            event_write(mut standard,0x8000,12 | mode)
+            event_write(mut fixed,0x8000,12 | mode)
+            assert standard.mirror==controlled[mode.to_u64()]
+            assert fixed.mirror==vertical
+        }
+        // The other registers still work.
+        event_write(mut fixed,0xe000,1)
+        assert program(fixed,0x8000)==2 && fixed.mirror==vertical
+        // Snapshots saved with the old wiring no longer match.
+        assert fixed.fingerprint!=std.hash.crc32(raw)
+    }
+}
+
 test "SOROM battery saves retain only the nonvolatile chip" {
     let raw=board_fixture(1)
     raw[6]=18; raw[7]=8; raw[10]=0x77

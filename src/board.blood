@@ -112,7 +112,8 @@ fn layout(mut b: Board) {
         if b.chr.len()==8192 && n<=32 && b.ram_bytes==8192 && b.bank[1] & 16 != 0 {
             b.enabled=false
         }
-        b.mirror = match b.control & 3 { 0 => 2, 1 => 3, 2 => 1, _ => 0 }
+        // Kaiser's KS-7058 hardwires CIRAM A10 as the header describes.
+        if b.sub!=7 { b.mirror = match b.control & 3 { 0 => 2, 1 => 3, 2 => 1, _ => 0 } }
     } else if b.id == 2 || b.id == 71 { first = v * 2 }
     else if b.id==180 { second=v*2 }
     else if b.id==78 {
@@ -410,7 +411,8 @@ fn cartridge(data: [u8]) -> Option<Board> {
             }
         }
     }
-    if id==1 && sub==5 { fingerprint^=0x5345524f }
+    // Reject snapshots from before these boards had their fixed wiring.
+    if id==1 && (sub==5 || sub==7) { fingerprint^=0x5345524f }
     let auto_pal=false
     if !v2 {
         let pins=legacy_pins(crc,id,(prg.len()/16384).to_u8(),tiles)

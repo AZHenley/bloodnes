@@ -44,6 +44,10 @@ the loader recognizes specific legacy MMC3 dumps by checksum, including R.B.I. B
 and Ring King. Their old mapper 4 snapshots are incompatible. Gauntlet shipped
 on both boards with identical data, so its declared mapper takes precedence.
 
+On [MMC1](https://www.nesdev.org/wiki/MMC1), submapper 5 fixes the program
+bank and submapper 7, the Kaiser KS-7058, keeps the nametable arrangement
+from the header. Old submapper 7 snapshots are incompatible.
+
 [Jaleco 87 and 101](https://www.nesdev.org/wiki/INES_Mapper_087),
 [Jaleco 140](https://www.nesdev.org/wiki/INES_Mapper_066) and
 [Sunsoft-1](https://www.nesdev.org/wiki/Sunsoft_1) have synthetic coverage
