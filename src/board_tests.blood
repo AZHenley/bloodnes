@@ -784,3 +784,62 @@ test "desktop deadlines follow rendered and blank NTSC frames and PAL without cu
         assert ps==(i+1)*106392*10000000000/53203425
     }
 }
+
+// Lay out stored members the way a streaming writer does. The checksum and
+// sizes follow the data, with zeros in the local header. Only the last
+// member holds the cartridge.
+fn streamed_zip(names: [str], cart: [u8]) -> Vec<u8> {
+    let out=std.bytes.Bytes.new()
+    let list=std.bytes.Bytes.new()
+    for i in 0u64..names.len() {
+        let name=names[i].len().to_u16()
+        let data=if i+1==names.len() { cart } else { cart[0..0] }
+        let n=data.len().to_u32()
+        let at=out.len().to_u32()
+        out.push_u32_le(0x04034b50)
+        for v in [20u16,8,0,0,0,0,0,0,0,0,0,name,0] { out.push_u16_le(v) }
+        out.push_str(names[i])
+        out.push_bytes(data)
+        for v in [0x08074b50u32,std.hash.crc32(data),n,n] { out.push_u32_le(v) }
+        list.push_u32_le(0x02014b50)
+        for v in [20u16,20,8,0,0,0] { list.push_u16_le(v) }
+        for v in [std.hash.crc32(data),n,n] { list.push_u32_le(v) }
+        for v in [name,0,0,0,0,0,0] { list.push_u16_le(v) }
+        list.push_u32_le(at)
+        list.push_str(names[i])
+    }
+    let start=out.len().to_u32()
+    out.push_bytes(list.view_of())
+    for v in [0x06054b50u32,0] { out.push_u32_le(v) }
+    for _ in 0..2 { out.push_u16_le(names.len().to_u16()) }
+    for v in [list.len().to_u32(),start] { out.push_u32_le(v) }
+    out.push_u16_le(0)
+    out.into_vec()
+}
+
+test "streamed ZIPs load the first game after folders and notes" {
+    let cart=board_fixture(0)[0..64].to_vec()
+    let finder=streamed_zip(["Mario/","Mario/note.txt","__MACOSX/Mario/._Mario.nes","._Mario.nes","Mario/Mario.NES"],cart)
+    let nested=unpack(move finder) ?? return assert false
+    assert nested==cart
+    let disk=unpack(streamed_zip(["Zelda/","Zelda/note.txt","Zelda/Zelda.FDS"],cart)) ?? return assert false
+    assert disk==cart
+    // A lone member loads under any name.
+    let zip=streamed_zip(["game"],cart)
+    let plain=unpack(zip.clone()) ?? return assert false
+    assert plain==cart
+    for n in 30u64..zip.len() { assert unpack(zip[0..n].to_vec()) is .None }
+    // Encryption, a checksum mismatch and a size over 8 MiB are refused.
+    let record=le32(zip,zip.len()-6)
+    for at in [record+8,record+16,record+27] {
+        let bad=zip.clone()
+        bad[at]^=1
+        assert unpack(move bad) is .None
+    }
+    // No single damaged byte may trap the loader.
+    for i in 0u64..zip.len() {
+        let bad=zip.clone()
+        bad[i]^=255
+        let _=unpack(move bad)
+    }
+}

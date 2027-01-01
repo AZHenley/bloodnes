@@ -8,8 +8,9 @@
 
 The tested environment is Apple silicon with [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25) on PATH.
 Run these commands from the repository root. Use your own cartridges.
-A ZIP must have a stored or deflated cartridge as its first local entry,
-with its size and checksum in the local header.
+A ZIP can hold folders and notes beside the game. Bloodnes loads its first
+`.nes` or `.fds` file, stored or deflated, up to 8 MiB. It refuses
+encrypted files.
 
 ```sh
 brew install sdl3 pkg-config
