@@ -155,7 +155,10 @@ static void gamepad_event(SDL_Event ev) {
 uint32_t bn_poll(void) {
     uint32_t keys=0;
     SDL_Event ev;
-    while (SDL_PollEvent(&ev)) {
+    // Return one shortcut per frame and leave later events queued. The mask has
+    // no order, so F5 could follow a slot change or vanish before Escape.
+    SDL_PumpEvents();
+    while (!keys && SDL_PeepEvents(&ev,1,SDL_GETEVENT,SDL_EVENT_FIRST,SDL_EVENT_LAST)>0) {
         if (ev.type==SDL_EVENT_QUIT) return 1u<<31;
         gamepad_event(ev);
         if (ev.type!=SDL_EVENT_KEY_DOWN || ev.key.repeat) continue;
