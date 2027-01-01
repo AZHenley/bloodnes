@@ -58,8 +58,8 @@ static uint32_t check_panel(void) {
         break;
     case 1:
         if (!info || meter.mode!=PLAY || meter.last_frame!=1) exit(13);
-        press(SDL_SCANCODE_SPACE);
         press(SDL_SCANCODE_M);
+        press(SDL_SCANCODE_SPACE); // Ends this poll. Later keys wait a frame.
         break;
     case 2:
         if (!muted || meter.mode!=PAUSED || meter.last_frame!=1 || meter.fps!=0) exit(14);
