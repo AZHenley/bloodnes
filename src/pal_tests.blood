@@ -96,3 +96,44 @@ test "PAL OAM refresh leaves sprite zero intact at rendering start" {
     assert c.bus.video.oam[0]==31 && c.bus.video.oam[1]==44
     assert c.bus.video.pointer==0
 }
+
+test "PAL spans preserve the fourth dot, MMC3 edges and interrupt polls at every CPU phase" {
+    let raw=board_fixture(4)
+    raw[9]=1
+    let board=cartridge(raw) ?? return assert false
+    let base=power(move board)
+    base.bus.video.mask=24
+    base.bus.video.line=40
+    base.bus.board.counter=1
+    base.bus.board.armed=true
+    for control in [0u8,8,16,32] {
+        for phase in 0u64..5 {
+            let fast=base.clone()
+            fast.bus.cycles=100+phase
+            fast.bus.video.ticks=fast.bus.cycles*16/5
+            fast.bus.video.dot=0
+            fast.bus.video.control=control
+            let slow=fast.clone()
+            fast.bus.batch=true
+            plan_audio(mut fast.bus)
+            let queued=false
+            for i in 0u64..218 {
+                clock_bus(mut fast.bus)
+                queued=queued || fast.bus.queued>8
+                dot(mut slow.bus.video,mut slow.bus.board)
+                sample_interrupts(mut slow.bus)
+                dot(mut slow.bus.video,mut slow.bus.board)
+                dot(mut slow.bus.video,mut slow.bus.board)
+                finish(mut slow.bus)
+                assert fast.bus.video.ticks+fast.bus.queued.to_u64()==slow.bus.cycles*16/5
+                assert fast.bus.video.dot==slow.bus.video.dot && fast.bus.video.line==slow.bus.video.line
+                assert fast.bus.board.high==slow.bus.board.high && fast.bus.board.low_since==slow.bus.board.low_since
+                assert fast.bus.sampled==slow.bus.sampled && fast.bus.board.irq==slow.bus.board.irq
+                assert fast.bus.board.counter==slow.bus.board.counter
+            }
+            sync_video(mut fast.bus)
+            sync_audio(mut fast.bus)
+            assert queued && freeze(fast)==freeze(slow)
+        }
+    }
+}

@@ -54,7 +54,7 @@ fn take_edge(mut b: Bus) -> bool {
 fn finish(mut b: Bus) {
     // PAL clocks 16 PPU dots every five CPU cycles. Derive the fractional
     // phase from the saved M2 clock so state restores cannot drift.
-    if b.video.last_line==311 && b.cycles%5==4 { dot(mut b.video,mut b.board) }
+    if b.video.last_line==311 && b.cycles%5==4 { pal_dot(mut b) }
     b.cycles+=1
     if b.board.running || b.board.irq_delay!=0 { board_tick(mut b.board) }
     if b.board.id==5 && b.board.timer!=0 {
@@ -111,21 +111,44 @@ fn poll_fetch(mut b: Bus, d: u16, sprite: bool) {
     if offset!=0 { sample_interrupts(mut b) }
     if offset<3 {
         let at=d+offset
-        let address:u16=0
-        if at & 4 != 0 {
-            if !sprite { address=(b.video.control.to_u16() & 16)<<8 }
-            else if b.video.control & 32 == 0 { address=(b.video.control.to_u16() & 8)<<9 }
-            else {
-                // 8x16 sprites select a pattern table with the tile number.
-                // Empty slots still drive A12 with the dummy tile $FF.
-                let slot=((at-257)>>3).to_u64()
-                let index=fetch_byte(b.video,slot*4+1)
-                address=(index.to_u16() & 1)<<12
-            }
-        }
-        address_line(mut b.board,address,b.video.ticks+b.queued.to_u64()+offset.to_u64())
+        fetch_edge(mut b,at,sprite,offset)
     }
     if offset==0 { sample_interrupts(mut b) }
+}
+
+@inline(always)
+@overflow(wrap)
+fn fetch_edge(mut b: Bus, at: u16, sprite: bool, offset: u16) {
+    let address:u16=0
+    if at & 4 != 0 {
+        if !sprite { address=(b.video.control.to_u16() & 16)<<8 }
+        else if b.video.control & 32 == 0 { address=(b.video.control.to_u16() & 8)<<9 }
+        else {
+            // 8x16 sprites select a pattern table with the tile number.
+            // Empty slots still drive A12 with the dummy tile $FF.
+            let slot=((at-257)>>3).to_u64()
+            let index=fetch_byte(b.video,slot*4+1)
+            address=(index.to_u16() & 1)<<12
+        }
+    }
+    address_line(mut b.board,address,b.video.ticks+b.queued.to_u64()+offset.to_u64())
+}
+
+// The fourth PAL dot comes after interrupt sampling. Extend the current
+// span only within its rendering phase. A12 still changes on this dot.
+@inline(never)
+fn pal_dot(mut b: Bus) {
+    let d=b.video.dot
+    if b.queued!=0 && d!=257 && d!=340 {
+        if b.board.mmc3 && b.video.mask & 24 != 0 && d & 3 == 1 {
+            fetch_edge(mut b,d,d>=258 && d<=317,0)
+        }
+        b.queued+=1
+        b.video.dot+=1
+    } else {
+        sync_video(mut b)
+        dot(mut b.video,mut b.board)
+    }
 }
 
 // Bound the span by the last complete three-dot group and the next
@@ -135,6 +158,12 @@ fn poll_fetch(mut b: Bus, d: u16, sprite: bool) {
 fn plan_clocks(mut b: Bus, dots: u16) {
     if b.audio_due!=0 && !b.board.running && b.board.irq_delay==0 && b.polling==b.strobe && b.dma==256 {
         let limit=b.cycles+(dots/3).to_u64()
+        // A stable clock always advances three dots. Hand the next
+        // four-dot clock back to finish(), including inside wait loops.
+        if b.board.pal {
+            let fourth=b.cycles+4-b.cycles%5
+            if fourth<limit { limit=fourth }
+        }
         if b.synth.request_at<limit { limit=b.synth.request_at }
         b.stable_until=if limit<b.audio_due { limit } else { b.audio_due-1 }
     }
@@ -620,9 +649,9 @@ fn advance(mut c: Console) {
 fn frame(mut c: Console) {
     let at=c.bus.video.frames
     // VRC6 and N163 can source nametables from CHR. Keep these,
-    // PAL and instruction stepping on individual dots.
+    // PAL MMC5 read timeouts and instruction stepping on individual dots.
     let id=c.bus.board.id
-    c.bus.batch=!c.bus.board.pal && id!=19 && !vrc6(id)
+    c.bus.batch=id!=19 && !vrc6(id) && (id!=5 || !c.bus.board.pal)
     plan_audio(mut c.bus)
     while at==c.bus.video.frames {
         let pc=c.cpu.pc
