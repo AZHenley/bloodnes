@@ -5,6 +5,17 @@ fn fatal(reason: str) needs { std.sys.Stdio, std.sys.Process } {
     std.sys.Process.exit(1)
 }
 
+// A device or a pipe gets the bytes. Replacing it, as for a regular file,
+// would turn it into one.
+fn write_picture(path: str, picture: Vec<u8>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let found=try std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path))
+    if found is .Ok(info) && info.kind is .Other {
+        let out=std.sys.Fs.open(path,.WriteOnly)?
+        defer std.sys.Fs.close_quiet(move out)
+        std.sys.Fs.write_all(out,picture)?
+    } else { std.sys.Fs.write(path,picture)? }
+}
+
 // Opt-in so timing runs pay no per-sample cost. Hash signed sample
 // words in order across frame boundaries, including the quiet samples.
 @overflow(wrap)
@@ -128,7 +139,7 @@ pub fn main() fails { std.sys.IoError } {
                     frame(mut machine)
                 }
             }
-            std.sys.Fs.write(args[5],screenshot(machine.bus.video))?
+            write_picture(args[5],screenshot(machine.bus.video))?
             movie_result(machine,at,complete)?
             if !complete || machine.cpu.halt { std.sys.Process.exit(2) }
             return
@@ -305,7 +316,7 @@ pub fn main() fails { std.sys.IoError } {
                     } else { waiting=0 }
                 }
             }
-            if args.len()>=4 { std.sys.Fs.write(args[3],screenshot(c.bus.video))? }
+            if args.len()>=4 { write_picture(args[3],screenshot(c.bus.video))? }
             let status=c.bus.board.work
             if args[0]=="test" && status[0]!=0 && status[1]==222 && status[2]==176 && status[3]==97 {
                 let msg=std.bytes.Bytes.new()
