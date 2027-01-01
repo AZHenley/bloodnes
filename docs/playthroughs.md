@@ -44,6 +44,37 @@ With the controller archives and the pinned metadata used by
 [cartridge triage](../tests/catalog_triage.py), regenerate the audit with
 `python3 tests/route_cartridges.py "$GAMES"`.
 
+## Same inputs on different copies
+
+The [variant manifest](../tests/variant_routes.csv) reuses 22 of the
+recordings above on 17 additional cartridge payloads. The US checklist
+marks these runs with `variant/`. Run `python3 tests/playthroughs.py "$GAMES"
+--variants --fetch` to compare against their [separate checkpoints](../tests/variant_checks.csv).
+All 773 checkpoints repeated across 1,248,035 frames. Seven runs matched
+the original cartridge at every sample. The other 15 have the first
+different sample listed. A difference in one field is enough to flag it.
+
+Jaws reached The End and Rescue completed its mission. Fifteen runs
+missed their target and five still need review. In Golf, the last
+controller poll arrived 489 frames earlier on the second copy, which
+was still on hole one. Die Hard missed the rescue.
+
+### A byte that changes the outcome
+
+We tried the same Battleship recording on two files. The verified US
+payload (CRC32 `50ccc8ed`) won battle 8-5 at frame 390,450. The second
+copy (CRC32 `799ad3c6` over the declared data) lost battle 2-1. The files
+differ at three program offsets and the second has 128 trailing bytes.
+
+Using temporary copies with the same header and no trailing data, we
+tried all eight combinations of the three bytes through frame 43,200.
+Only the byte at program offset `$49A0` consistently separated the two
+program counters at frame 39,600. We replayed the full recording twice
+more, exchanging that byte alone in each direction. The results switched.
+All 221 sampled program counters then matched the copy that supplied the
+byte. Some pictures and RAM checks still differed. Bloodnes warns on the
+affected file and leaves the game data unchanged.
+
 ## Pac-Man score rollover
 
 We played through 999 mazes of the Namco cartridge using the controller

@@ -50,6 +50,23 @@ def traces(path):
     return checkpoints
 
 
+def variant_cases(cases):
+    """Reuse a pinned controller stream on a different, explicitly named payload."""
+    variants = {}
+    with (HERE/'variant_routes.csv').open() as f:
+        for row in csv.DictReader(f):
+            key = row['route']
+            base = cases[key]
+            if (key in variants or base['cart_sha256'] == row['cart_sha256'] or
+                    base['game'] != row['game'] or base['source'] == 'script' or
+                    not re.fullmatch('[0-9a-f]{64}', row['cart_sha256'])):
+                raise ValueError('invalid variant '+key)
+            variants[key] = dict(base, cart_sha256=row['cart_sha256'], frames=row['frames'],
+                                 status=row['status'], observation=row['observation'],
+                                 first_difference=row['first_difference'])
+    return variants
+
+
 def validate(expected, actual, halt=False):
     for wanted, got in zip(expected, actual):
         diffs = [f'{k}={got[k]} expected {wanted[k]}' for k in FIELDS
@@ -133,7 +150,9 @@ def play(case, original, rom, args, work, expected):
         raise ValueError('unexpected run length')
     if mode == 'polls' and not halt and rows[-1]['polls']*2 != len(stream):
         raise ValueError('unconsumed latch input')
-    if original:
+    # The legacy ending assertion belongs only to its original cartridge.
+    # A variant has its own checkpoints and may have a different outcome.
+    if original and case['cart_sha256'] == original['cart_sha256']:
         for key, value in original['expected'].items():
             if key in rows[-1] and rows[-1][key] != value:
                 raise ValueError('original ending check changed: '+key)
@@ -153,11 +172,15 @@ def main():
     p.add_argument('--output', type=Path, help='new directory for pictures, traces and failures')
     p.add_argument('--route', action='append', help='restrict to a route ID (repeatable)')
     p.add_argument('--jobs', type=int, default=4)
+    p.add_argument('--variants', action='store_true',
+                   help='use alternate cartridges with their own checkpoints')
     p.add_argument('--require-goals', action='store_true', help='also fail on unresolved goals')
     args = p.parse_args()
     with (HERE/'playthroughs.csv').open() as f:
         cases = {r['route']: r for r in csv.DictReader(f)}
-    checks = traces(HERE/'route_checks.csv')
+    if args.variants:
+        cases = variant_cases(cases)
+    checks = traces(HERE/('variant_checks.csv' if args.variants else 'route_checks.csv'))
     old = {r['movie']: r for r in json.loads((HERE/'endings.json').read_text())}
     if cases.keys() != checks.keys() or not cases:
         p.error('missing routes or checkpoints')

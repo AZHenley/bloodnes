@@ -1,0 +1,23 @@
+route,game,status,observation,cart_sha256,frames,first_difference
+tas4258,Baseball,miss,Still playing at the frame of the original Game Set,438f6795a3d556872d831ffa3e25588c3885140ec3e36963b3bec637348fa93c,29512,1800
+tas4946,Battleship,miss,Lost battle 2-1 instead of winning the last battle,5eb3c11bf7c591770724dbd3e26add1941985dccf366e20b4c56e7863338ed97,390450,1800
+sub447,Bigfoot,review,Reached the next mud race menu,32fa00d52f39b053c30061d6789944fc61c0c88c885bd8248ff5771fd2f78ae6,116185,52200
+sub10639,Bomberman,miss,Returned to title,ffc8d542de0d1e21601563f3e51b4a06aaaaee43b00ea6a6263f3c02d6dd1d38,106530,1800
+tas472,Bucky O'Hare,review,Ice stage still on screen at the end,e3aea6a352d52d3bae6034f2206de557d411a44b9baf82e2a18a7e65f26d8c26,90138,16200
+tas991,Bucky O'Hare,miss,Returned to title,e3aea6a352d52d3bae6034f2206de557d411a44b9baf82e2a18a7e65f26d8c26,80016,
+sub5336,Caveman Games,review,Playaround without verified competition result,c799abe7eae49521b91adc34d1fa03674fee10e81c314e9621f363cfc22d3e23,24263,3600
+tas5064,Championship Bowling,review,Lane visible after the score panel,c3019ec38721f88b1dac09685e8e08d8d5cb316408ae17c02c20cb0b44b29b9a,11019,10800
+tas1163,Demon Sword,miss,Returned to title,c408dd19ca49e55173ff2c491868f437d8100671f7b9646ee20e3204e0ba216f,22293,1800
+tas6782,Demon Sword,miss,Still in the forest at the end,c408dd19ca49e55173ff2c491868f437d8100671f7b9646ee20e3204e0ba216f,22069,1800
+tas965,Demon Sword,miss,Returned to title,c408dd19ca49e55173ff2c491868f437d8100671f7b9646ee20e3204e0ba216f,32407,
+tas968,Demon Sword,miss,Returned to title,c408dd19ca49e55173ff2c491868f437d8100671f7b9646ee20e3204e0ba216f,28777,7200
+tas4394,Die Hard,miss,Still in gameplay without the rescue,eb0796ed4e2e5cc7ca7a935cd2fa91e277a3284cd3c45941a5646ad001f0a0b9,6084,1800
+tas2949,Fester's Quest,miss,Returned to title,4f82b356192d1094d48ce3a5bcabfb23f7ba395946529b3147fbceadff0fdb4b,70845,
+tas5872,"Flintstones, The: The Surprise at Dinosaur Peak!",miss,Opening house at end,eb7b13343d8c2dccf720e6f4d94474dee7c10a5f956cfbe0f446b16ee73bec3e,50888,1800
+legacy31,Golf,miss,First hole still visible after consuming all 1971 controller polls,12c99ef93f7bf1eaace749b38e5b63bca1b9885fd7680c14dfcc20c3637d6aa5,17447,1800
+tas5109,Home Alone,review,Building view at end,157c853203f0d64bab6e2bb445b0f862c494900f13211f3ab4b3921d362e12a7,1074,
+tas4942,Jaws,ending,Shark defeated and The End over the sea,31eee4cb73992fa9cb7bdb5adcfe46966554844205126d94efdf65e3397a407d,10997,1800
+tas4947,Jaws,miss,Returned to title,31eee4cb73992fa9cb7bdb5adcfe46966554844205126d94efdf65e3397a407d,12054,
+tas2197,Mad Max,miss,Car on the desert map at end,16bd60e45a6ffaa33dc97c7df64009e7282e033102f3c9b13f2179f610f79579,47390,
+tas2251,Popeye,miss,Returned to title,70c307aa0b1a4ce11259bf861e9a3260ea56743d4987d3a82e500687212e1cc0,12674,1800
+tas5027,Rescue: The Embassy Mission,result,Mission report with clear time and newspaper,67367a1ea6b72e11f6441dfd5563955f78eada8f1424c7e161ffe67be81096e1,4323,

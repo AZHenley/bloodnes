@@ -43,6 +43,11 @@ pub fn main() fails { std.sys.IoError } {
         if board.fingerprint==0x43497edb && board.id==4 && board.prg.len()==131072 && board.chr.len()==131072 {
             std.sys.Stdio.eprintln("Warning: incomplete Super Spike V'Ball / Nintendo World Cup image. Use the 512 KiB mapper 47 release. This copy may freeze after Start.")
         }
+        // The three differing PRG bytes in this dump affect recorded battles.
+        // Only warn for the observed file. Do not patch or substitute game data.
+        if board.id==3 && board.fingerprint==0xa085a697 && board.prg.len()==32768 && board.chr.len()==32768 {
+            std.sys.Stdio.eprintln("Warning: this Battleship image differs from the verified US cartridge in three program bytes. Recorded inputs can give different results.")
+        }
         let mode=std.os.env("BLOODNES_REGION") ?? "auto"
         if mode=="pal" { board.pal=true }
         else if mode=="ntsc" { board.pal=false }

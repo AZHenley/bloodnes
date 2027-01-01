@@ -312,6 +312,28 @@ class ControllerTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 match_stream(name, frames)
 
+    def test_alternate_payloads(self):
+        from playthroughs import variant_cases
+        with (HERE/'playthroughs.csv').open() as file:
+            cases = {row['route']: row for row in csv.DictReader(file)}
+        variants = variant_cases(cases)
+        main = traces(HERE/'route_checks.csv')
+        other = traces(HERE/'variant_checks.csv')
+        self.assertTrue(variants)
+        self.assertEqual(variants.keys(), other.keys())
+        for key, row in variants.items():
+            self.assertNotEqual(cases[key]['cart_sha256'], row['cart_sha256'])
+            self.assertEqual(cases[key]['stream_sha256'], row['stream_sha256'])
+            self.assertIn(row['status'], ('miss','review','ending','result','loss','milestone'))
+            validate(other[key], other[key])
+            end = other[key][-1]
+            self.assertEqual(end['frames'], int(row['frames'])+int(row['tail']))
+            self.assertEqual(end['input_frame'], int(row['frames']))
+            first = next((str(v['frames']) for v, w in zip(other[key], main[key]) if v != w), '')
+            self.assertEqual(row['first_difference'], first)
+            if not first:
+                self.assertEqual(other[key], main[key])
+
     def test_manifest(self):
         with (HERE/'playthroughs.csv').open() as f:
             cases = list(csv.DictReader(f))
