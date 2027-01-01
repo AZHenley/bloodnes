@@ -18,11 +18,21 @@ from playthroughs import HERE, traces, validate
 
 
 def original(stream, trim):
-    if len(stream) % 3 or not stream or any(stream[::3]):
-        raise ValueError('not a frame-based standard-pad run, or contains resets')
+    if len(stream) % 3 or not stream or any(cmd>1 for cmd in stream[::3]):
+        raise ValueError('not a frame-based standard-pad run, or contains a power cycle')
     if trim < 0 and any(stream[:-trim*3]):
         raise ValueError('non-neutral leading input')
     return bytes(3*trim) + stream if trim > 0 else stream[-trim*3:]
+
+
+def capture_movie(data,marks):
+    movie = bytearray(marks[-1]*3)
+    movie[:len(data):3] = data[1::3]
+    movie[1:len(data):3] = data[2::3]
+    movie[2:len(data):3] = bytes(cmd<<1 for cmd in data[::3])
+    for n in marks:
+        movie[3*n-1] |= 1
+    return movie
 
 
 def compare_route(case, root, index, hosts, expected, tmp, same_inputs=False):
@@ -36,11 +46,7 @@ def compare_route(case, root, index, hosts, expected, tmp, same_inputs=False):
     data = original(stream, shift)
     wanted = [row['frames'] for row in trace]
     marks = sorted({n+shift+i for n in wanted for i in (-1,0,1)})
-    movie = bytearray(marks[-1]*3)
-    movie[:len(data):3] = data[1::3]
-    movie[1:len(data):3] = data[2::3]
-    for n in marks:
-        movie[3*n-1] = 1
+    movie = capture_movie(data,marks)
     rom, controls = tmp/'game.nes', tmp/'movie.bin'
     rom.write_bytes(read_cart(index[case['cart_sha256']]))
     controls.write_bytes(movie)
@@ -82,8 +88,8 @@ def main():
             if case['port2'] in ('mat', 'zapper', 'four-score'):
                 return dict(route=key, skipped='accessory input')
             if (case['movie'].endswith('.r08') or case['status']=='halt' or
-                    any((args.captures/key/'inputs.bin').read_bytes()[::3])):
-                return dict(route=key, skipped='latch input, halt or reset')
+                    any(cmd>1 for cmd in (args.captures/key/'inputs.bin').read_bytes()[::3])):
+                return dict(route=key, skipped='latch input, halt or power cycle')
             with TemporaryDirectory() as tmp:
                 results = compare_route(case, args.captures, index, hosts, checks[key],
                                         Path(tmp).resolve(), args.same_inputs)

@@ -161,6 +161,45 @@ pictures to 11 in the short run, while Excitebike went from 332 to 445.
 The [six-race recording](top-ten.md) uses dot 26 and odd parity. The
 default remains dot 21 and even parity.
 
+### Long recordings for the same five games
+
+The [Excitebike test](top-ten.md) checks the six results individually.
+The other four games had five archived routes with 321 checkpoints over
+546,903 frames. Bloodnes reproduced every saved checkpoint, including
+the four runs that had previously missed their goals.
+
+| Recording | Result | Matching checkpoints with Mesen 2 | Nestopia | FCEUmm |
+| --- | --- | ---: | ---: | ---: |
+| Rad Racer `legacy16` | The End at frame 77,601 | Poll input | Poll input | Poll input |
+| Life Force `sub4008` | Continue | 53/58 | 53/58 | 49/58 |
+| Life Force `sub627` | Continue | 54/58 | 52/58 | 47/58 |
+| Mega Man III `tas871` | Green corridor | 2/83 | 1/83 | 1/83 |
+| Kirby's Adventure `tas3226` | First area | 0/75 | 2/75 | 0/75 |
+
+These are nonblank picture boundary matches within one frame using
+`--same-inputs`. The [comparison host](playthroughs.md#compare-independent-cores)
+uses two pads even for the two recordings with an empty second port.
+Rad Racer uses controller polls and needs a separate replay. All three
+references matched both Life Force Continue screens on the exact final
+frame. Kirby resets on frame 5. Its recording identifies the original US
+release, while the available cartridge is US Rev 1.
+
+In the Mega Man III recording, the number of CPU RAM bytes differing
+from Mesen 2, Nestopia and FCEUmm jumped from 11, 8 and 13 on frame
+2,046 to 260, 264 and 261 on frame 2,047. Testing startup dots 11–39
+with both parities found three alignments that matched FCEUmm's entire
+RAM at frame 3,600. Two of those, dots 15 and 33 with even parity,
+ended at Continue when replayed through frame 142,615. The recording
+remains unresolved.
+
+```sh
+python3 tests/playthroughs.py "$GAMES" --route legacy16 --route sub4008 \
+  --route sub627 --route tas871 --route tas3226 --output .cache/five-routes
+uv run tests/route_compare.py "$GAMES" .cache/five-routes --same-inputs \
+  --include "$HEADERS" --core "$MESEN2" --core "$NESTOPIA" --core "$FCEUMM" \
+  --output .cache/five-references.jsonl
+```
+
 ## Check a cartridge library for changes
 
 Run a fixed input sequence before and after changing the emulator. These

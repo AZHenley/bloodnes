@@ -1,5 +1,6 @@
 """Run with uv run --with numpy --with pillow tests/differential_checks.py."""
 import numpy as np
+from route_compare import capture_movie, original as recorded_stream
 from differential import best,compare,edges,label,review,scan_steps
 
 grid=np.arange(35).reshape(5,7)%3
@@ -42,3 +43,16 @@ for start,end in [(0,1),(2,1),(1,13),(1,121)]:
         continue
     raise AssertionError('invalid frame range accepted')
 print('PASS scan boundaries, controller timelines and trailing inputs')
+
+# A reset can occupy a sampled or an unsampled frame. Retain both pads,
+# including when the capture extends into a neutral tail.
+movie=bytes([1,8,9, 0,1,2, 1,3,4])
+assert capture_movie(recorded_stream(movie,0),[2,3,4])==bytes([8,9,2, 1,2,1, 3,4,3, 0,0,1])
+assert recorded_stream(movie,1)==bytes(3)+movie
+for invalid,trim in [(movie,-1),(bytes([2,0,0]),0),(movie[:-1],0)]:
+    try:
+        recorded_stream(invalid,trim)
+    except ValueError:
+        continue
+    raise AssertionError('discarded reset or invalid command')
+print('PASS reset before capture, pad order, neutral tail and power cycle rejection')

@@ -248,12 +248,14 @@ int main(int argc,char **argv) {
     retro_set_controller_port_device(0,RETRO_DEVICE_JOYPAD);
     retro_set_controller_port_device(1,power_pad ? mat_device : RETRO_DEVICE_JOYPAD);
     while (fread(pads,1,2,movie)==2) {
-        // Capture movies have a third byte selecting individual frames.
+        // Standard captures use bit 0 for the screenshot and bit 1 for a
+        // soft reset before this frame. The Power Pad uses bits 1–4 for sensors.
         if (screens || power_pad) {
             int flag=fgetc(movie);
-            if (flag<0 || flag>(power_pad ? 31 : 1)) return 6;
+            if (flag<0 || flag>(power_pad ? 31 : 3)) return 6;
             if (power_pad) sensors=pads[1] | ((unsigned)(flag>>1)<<8);
             capture=screens && (flag&1);
+            if (!power_pad && (flag&2)) retro_reset();
         }
         retro_run();
     }

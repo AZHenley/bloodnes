@@ -830,8 +830,10 @@ frames before attributing it to a specific emulator.
 With trusted Libretro builds, use the capture directory from a frame-based
 run. This replays the original controller stream on each core, accounts for
 the recorded startup adjustment when sampling, and reports the closest
-color-boundary map within one frame. Solid images are inconclusive. Poll
-streams, accessories, resets and known halts need a separate comparison. The standard
+color-boundary map within one frame. Solid images are inconclusive.
+The host calls `retro_reset` before the corresponding frame for each soft
+reset, including resets between screenshots. Poll streams, accessories,
+power cycles and known halts need a separate comparison. The standard
 reference host uses two pads even for a recording with an empty second port.
 
 ```sh
