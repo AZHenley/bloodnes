@@ -452,7 +452,8 @@ fn cartridge(data: [u8]) -> Option<Board> {
         else if !v2 && crc==0xc247cc80 { ram=2048 }
     }
     if taito_x(id) { ram=if id==82 { 5120 } else { 128 } }
-    if no_prg_ram(id) || id==37 || id==47 || id==206 { ram=0 }
+    let declared=v2 || f & 2 != 0
+    if no_prg_ram(id) || (optional_prg_ram(id) && !declared) || id==37 || id==47 { ram=0 }
     let b = Board {
         pal:if v2 { data[12] & 3 == 1 } else { auto_pal || (!signed && data[9]==1 && le32(data,12)==0) },
         fingerprint, ram_bytes:ram,
@@ -544,7 +545,10 @@ fn program(b: Board, a: u16) -> u8 {
 
 fn mmc6(b: Board) -> bool { b.id==4 && b.sub==1 }
 
-fn no_prg_ram(id: u8) -> bool { id==65 || id==67 || taito_tc(id) || discrete(id) || namcot_variant(id) || id==28 || id==75 || id==78 || id==180 || low_register(id) }
+fn no_prg_ram(id: u8) -> bool { id==65 || taito_tc(id) || discrete(id) || namcot_variant(id) || low_register(id) }
+
+// These boards shipped without PRG RAM. Map it only if the header asks.
+fn optional_prg_ram(id: u8) -> bool { id==28 || id==67 || id==75 || id==78 || id==180 || id==206 }
 
 // These boards decode writes in the usual PRG RAM window.
 fn low_register(id: u8) -> bool { id==87 || id==101 || id==140 || id==184 }

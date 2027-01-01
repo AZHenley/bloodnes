@@ -124,7 +124,9 @@ PRG window on mapper 180.
 
 ### Cartridge RAM and saves
 
-NES 2.0 headers can specify absent or mirrored PRG RAM. [MMC1](https://www.nesdev.org/wiki/MMC1)
+NES 2.0 headers can specify absent or mirrored PRG RAM. Mappers 28, 67,
+75, 78, 180 and 206 have none unless an NES 2.0 size or the iNES battery
+bit declares it. [MMC1](https://www.nesdev.org/wiki/MMC1)
 supports SNROM RAM disable and banked 16 or 32 KiB work RAM. This
 assumes both CHR selectors agree on the shared address lines.
 FME-7 selects RAM pages through register 8. Old snapshots and battery
