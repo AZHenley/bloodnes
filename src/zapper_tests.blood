@@ -57,5 +57,6 @@ test "port two zapper reads keep open bus and bypass the serial controller" {
     assert rd(mut c.bus,0x4017)==0xb8
     assert c.bus.serial[1]==1
     c.bus.accessory=0
+    clock_bus(mut c.bus)
     assert rd(mut c.bus,0x4017)==0xa1
 }

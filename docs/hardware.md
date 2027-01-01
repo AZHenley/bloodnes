@@ -2,7 +2,7 @@
 
 [Bloodnes](../README.md) · [All guides](README.md)
 
-[Cartridges](#cartridges) · [Disk System](#disk-system) · [Regional timing](#regional-timing) · [CPU and power-on settings](#cpu-and-power-on-settings) · [Video](#video)
+[Cartridges](#cartridges) · [Disk System](#disk-system) · [Regional timing](#regional-timing) · [Controller ports](#controller-ports) · [CPU and power-on settings](#cpu-and-power-on-settings) · [Video](#video)
 
 ## Cartridges
 
@@ -247,6 +247,13 @@ Use `nes.image(display=True)` or the `display` operation for that picture.
 The default `image` and frame hashes retain the raw 256×240 picture.
 PAL video, OAM refresh, DMA edge cases and startup alignment still need
 comparison with physical consoles. Dendy timing is unsupported.
+
+## Controller ports
+
+The ports follow the front-loading NES-001. A pad shifts once per
+[unbroken run of reads](https://www.nesdev.org/wiki/DMA#Register_conflicts)
+of its port. `LSR $4016,X` reads on two adjacent cycles and takes one bit.
+The AV Famicom behaves the same. An RF Famicom shifts on every read cycle.
 
 ## CPU and power-on settings
 

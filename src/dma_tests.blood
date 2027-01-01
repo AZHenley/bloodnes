@@ -110,6 +110,7 @@ test "NTSC DMC get during a pad read deletes one bit and exposes the trailing on
                     }
                     let data=rd(mut c.bus,0x4016+port.to_u16())
                     got |= (data.to_u16() & 1)<<bit
+                    clock_bus(mut c.bus)
                 }
                 let lower=(1u16<<index)-1
                 assert got==((mask & lower) | ((mask>>1) & ~lower) | 128)
@@ -176,6 +177,48 @@ test "DMC address selects which controller sees a gap in output enable" {
                 if low==23-port.to_u16() { assert c.bus.serial[1-port]==130 }
                 else { assert c.bus.serial[1-port]==5 }
             }
+        }
+    }
+}
+
+// An indexed read-modify-write reads its port on two adjacent cycles, without
+// any DMA. Both cycles see the same bit.
+test "an indexed shift on a controller port clocks the pad once" {
+    for port in 0u64..2 {
+        for op in [0x4eu8,0x5e] {
+            let raw=board_fixture(0)
+            raw[16]=op; raw[17]=0x16+port.to_u8(); raw[18]=0x40
+            let b=cartridge(raw) ?? return assert false
+            let c=power(move b)
+            c.cpu.pc=0x8000
+            c.cpu.p |= 1
+            c.bus.serial=[0xa6,0xa6]
+            advance(mut c)
+            assert c.bus.cycles==if op==0x4e { 13u64 } else { 14 }
+            assert c.cpu.p & 1==0
+            assert c.bus.serial[port]==0xd3 && c.bus.serial[1-port]==0xa6
+        }
+    }
+}
+
+// A Zapper has no shift register. The CPU keeps the light it sees on the last
+// cycle, even if the DMC get decodes $4017 and holds /OE low throughout.
+test "a DMC stall returns the zapper's light from its last cycle" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.accessory=aim(100,100,0)
+    c.bus.video.colors[0]=0x20
+    for low in [0u16,0x17] {
+        for start in [85u16,90] {
+            for i in 0u64..c.bus.video.frame.len() { c.bus.video.frame[i]=15 }
+            c.bus.video.line=100
+            c.bus.video.dot=start
+            c.bus.cycles=80
+            c.bus.synth=Synth { pcm:[], left:1, request_at:80, location:0xc000+low }
+            let data=rd(mut c.bus,0x4017)
+            // The beam lights the fourth pixel at dot 101, inside the stall.
+            assert c.bus.cycles==84 && c.bus.video.dot==start+12
+            assert data & 8==if start==85 { 8 } else { 0 }
         }
     }
 }
