@@ -61,6 +61,8 @@ fn audio_span(mut a: Synth, first: u64, n: u16) {
 }
 
 fn plan_audio(mut b: Bus) {
+    // The current span was bounded by the deadline this replaces.
+    b.stable_until=0
     b.audio_at=b.cycles
     b.audio_due=b.cycles+audio_distance(b.synth,vrc6(b.board.id) || b.board.id==19 || b.board.id==20).to_u64()
 }
