@@ -13,11 +13,13 @@ test "NES paddle reports inverted bits high first independently of live fire" {
         for j in 0u8..8 {
             c.bus.latch=0xa0
             c.bus.accessory^=256
+            clock_bus(mut c.bus)
             let bit=rd(mut c.bus,0x4017)
             assert bit & 0xe7 == 0xa0 && bit & 8 == (if j & 1 == 0 { 8u8 } else { 0u8 })
             value=(value<<1) | (((bit>>4) & 1)^1)
         }
         assert value==((x+98) & 255).to_u8()
+        clock_bus(mut c.bus)
         assert rd(mut c.bus,0x4017) & 16 == 16
     }
 }

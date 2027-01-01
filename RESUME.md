@@ -615,6 +615,15 @@ bytes. They cannot verify within-instruction transitions or analog output.
 `tests/diagnostic_checks.py` exercises malformed checksums and a deliberate
 fault in each trace. A failed probe makes the suite exit nonzero.
 
+The eleven `test_apu_2` programs on the NESdev
+[test ROM list](https://www.nesdev.org/wiki/Emulator_tests) write $4017 around
+a half-frame step and count length clocks. From power-on, all eleven now print
+`TEST PASSED`. Programs 1, 2, 5, 6 and 11 failed while a write taking effect
+on the cycle after a step counted as a second clock. After Reset, 2 and 6 pass
+or fail depending on the CPU phase. On an
+[NES](https://forums.nesdev.org/viewtopic.php?t=11174) they also did both, and
+1, 3, 4, 5 and 7 to 10 passed. The thread has no result for 11.
+
 ## Cross-core accuracy
 
 `tests/coin_compare.py` used the same pinned AccuracyCoin, two neutral
@@ -965,7 +974,9 @@ python3 tests/bench.py "$ZELDA" "$MEGAMAN" --reference "$OLD_BINARY"
 The split AccuracyCoin build returned 143 passes, up from 140. The
 combined ROM has four more tests. Both versions now pass the $2007
 stress test, ALE + Read and Hybrid Addresses. The read buffer samples
-rendering fetches four dots after a CPU read. A delayed PPUADDR reload
+rendering fetches four dots after a CPU read. Reads and writes step both
+scroll fields on that dot, once even if a tile increment falls on it, and
+keep the AND of both addresses if a copy from t does. A delayed PPUADDR reload
 preserves the low byte already on the address latch. For a simultaneous
 read and latch enable the emulator uses the preceding data byte. This
 deterministic choice cannot reproduce all analog feedback outcomes.
@@ -1169,9 +1180,9 @@ CHR-backed nametables.
    CPU revisions. Preserve the separate DMA and CPU
    bus latches and the overlapping sprite/sample transfers.
 3. Improve [MMC5](https://www.nesdev.org/wiki/MMC5) scanline detection,
-   split mode and expansion audio. Check
-   [RAMBO-1](https://www.nesdev.org/wiki/RAMBO-1) IRQ latency against
-   hardware. The current timer is an approximation.
+   split mode and expansion audio. Replay the RAMBO-1 games, including
+   both Rolling Thunder recordings. Their [IRQ timer](docs/hardware.md#rambo-1-interrupts)
+   now follows chip measurements but has only run test ROMs.
 4. Compare sprites and IRQ timing against hardware during mid-scanline
    rendering changes, including 8x16 sprites on MMC3 games. Profile
    the two slower scripts against Nestopia at 256×240. Keep the

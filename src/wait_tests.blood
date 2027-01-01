@@ -147,3 +147,58 @@ test "a BIT wait refuses stale zero or overflow even when BMI remains taken" {
     wait_loop(mut c,0x8002)
     assert c.bus.cycles==first+15 && c.cpu.pc==0x8002 && c.bus.latch==0xc0
 }
+
+// Reading $4015 drops the frame IRQ one or two clocks later. On one
+// phase that is the last clock of the branch, after its interrupt poll.
+// https://www.nesdev.org/wiki/CPU_interrupts#Branch_instructions_and_interrupts
+test "a branch on the status flag never repeats an acknowledged frame IRQ" {
+    for pal in [0u8,1] {
+        for crossing in [false,true] {
+            let raw=board_fixture(0)
+            raw[9]=pal
+            raw[16]=0x4c; raw[17]=0; raw[18]=0x80
+            // INC $02, BIT $4015, BVS to an RTI on this page or the next.
+            let handler=[0xe6u8,2,0x2c,0x15,0x40,0x70,if crossing { 1 } else { 0 },0x40,0x40]
+            let at:u64=if crossing { 0xf8 } else { 0x20 }
+            for i in 0u64..9 { raw[16+at+i]=handler[i] }
+            raw[16+65534]=at.to_u8(); raw[16+65535]=0x80
+            for delay in 0u16..18 {
+                let b=cartridge(raw) ?? return assert false
+                let c=power(move b)
+                c.cpu.pc=0x8000
+                c.cpu.p=32
+                c.bus.synth.seq=four_irq(c.bus.synth)-18-delay
+                c.bus.video.line=239
+                check_wait_frame(mut c)
+                assert c.bus.memory[2]==1
+            }
+        }
+    }
+}
+
+test "the instruction after a taken branch takes an A12 interrupt the branch missed" {
+    for pal in [0u8,1] {
+        let raw=board_fixture(4)
+        raw[9]=pal
+        // LDA $2007 moves the PPU address from $0FFF to $1000. BCS +0, INX...
+        raw[16]=0xad; raw[17]=7; raw[18]=0x20; raw[19]=0xb0; raw[20]=0
+        for i in 21u64..200 { raw[i]=0xe8 }
+        // STX $02, STA $E000 to acknowledge, then wait.
+        let handler=[0x86u8,2,0x8d,0,0xe0,0x4c,0xe5,0x80]
+        for i in 0u64..8 { raw[16+0xe0+i]=handler[i] }
+        raw[16+65534]=0xe0; raw[16+65535]=0x80
+        for phase in 0u16..18 {
+            let b=cartridge(raw) ?? return assert false
+            let c=power(move b)
+            c.cpu.pc=0x8000
+            c.cpu.p=33
+            c.bus.video.v=0xfff
+            c.bus.video.line=239
+            c.bus.video.dot=1+phase
+            c.bus.board.reload=true
+            c.bus.board.armed=true
+            check_wait_frame(mut c)
+            assert c.bus.memory[2]==1
+        }
+    }
+}

@@ -91,26 +91,104 @@ test "snapshot rejects out-of-range palette and frame colors without changing th
     }
 }
 
-test "kept sprite bytes follow the tint, paddle, parity and cartridge state" {
-    for id in [0u8,16,19,24] {
-        let b=cartridge(board_fixture(id)) ?? return assert false
+// Strobe the controllers once, as a game does before it reads them. The pads
+// latch on a put cycle, so let two cycles pass after each write.
+priv fn latch_pads(mut c: Console) {
+    for strobe in [1u8,0] {
+        wr(mut c.bus,0x4016,strobe)
+        for _ in 0..2 { clock_bus(mut c.bus) }
+    }
+}
+
+test "rewind and import return a loaded movie to its position" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    let plain=freeze(c)
+    c.bus.movie=[1,2,3,4,5,6]
+    latch_pads(mut c)
+    assert c.bus.pads==[1,2] && c.bus.movie_at==2
+    let cycle=c.bus.movie_cycle
+    for tinted in [false,true] {
+        // The optional flags combine, so try the movie alone and with the others.
+        if tinted { c.bus.video.tint=zeros(61440) }
+        c.bus.video.odd_origin=tinted
+        let past=history(2)
+        remember(mut past,c)
+        let saved=freeze(c)
+        for _ in 0..8 { advance(mut c) }
+        latch_pads(mut c)
+        assert c.bus.pads==[3,4] && c.bus.movie_at==4 && c.bus.movie_cycle>cycle
+        let later=freeze(c)
+        assert rewind(mut past,mut c,1) && c.bus.movie_at==2 && c.bus.movie_cycle==cycle
+        latch_pads(mut c)
+        assert c.bus.pads==[3,4]
+        assert thaw(mut c,later) && c.bus.movie_at==4
+        assert thaw(mut c,saved) && c.bus.movie_at==2 && freeze(c)==saved
+        assert c.bus.video.odd_origin==tinted
+    }
+    // States made without a movie keep their format and say nothing about its
+    // position. Going back to one leaves a console that can still be saved.
+    assert plain.len()+16==freeze(c).len()-61440
+    assert thaw(mut c,plain) && c.bus.movie_at==2
+    let mine=freeze(c)
+    assert thaw(mut c,mine) && freeze(c)==mine
+    for wrong in [3u64,67108866] {
+        c.bus.movie_at=wrong
+        let bad=freeze(c)
+        c.bus.movie_at=2
+        assert !thaw(mut c,bad) && c.bus.movie_at==2
+    }
+}
+
+// The same snapshot without its last bytes, under a checksum that matches.
+priv fn cut_short(state: [u8], bytes: u64) -> Vec<u8> {
+    let w=std.bytes.Bytes.with_capacity(state.len())
+    w.push_bytes(state[0..state.len()-4-bytes])
+    let sum=std.hash.crc32(w.view_of())
+    w.push_u32_le(sum)
+    w.into_vec()
+}
+
+test "kept sprite bytes combine with every other optional part of a snapshot" {
+    // One board per schema. Mapper 1 is PAL here, which has no startup parity.
+    for id in [0u8,1,16,19,20,24,69] {
+        let b=(if id==20 { test_disk() } else { cartridge(board_fixture(id)) }) ?? return assert false
+        b.pal=id==1
         let c=power(move b)
-        let plain=freeze(c)
-        for mode in 0u8..8 {
+        c.bus.video.count=8
+        for i in 0u64..32 { c.bus.video.oam[i]=i.to_u8(); c.bus.video.slots[i>>2]=(i & 28).to_u8() }
+        let modes: u8=if id==69 { 32 } else { 16 }
+        for mode in 0u8..modes {
             let image=c.clone()
             if mode & 1 != 0 { image.bus.video.tint=zeros(61440); image.bus.video.tint[0]=1 }
             if mode & 2 != 0 { image.bus.paddle.limit=300 }
             image.bus.video.odd_origin=mode & 4 != 0
+            if mode & 8 != 0 { image.bus.movie=[1,2,3,4]; image.bus.movie_at=2; image.bus.movie_cycle=5 }
+            if mode & 16 != 0 { sound_chip(mut image,8,15) }
             let before=freeze(image)
             video_write(mut image.bus.video,mut image.bus.board,4,77)
             let saved=freeze(image)
             assert saved.len()==before.len()+33
-            assert thaw(mut c,saved) && c.bus.video.kept.len()==33 && freeze(c)==saved
-            assert c.bus.video.odd_origin==(mode & 4 != 0)
+            // The host loads the movie. The snapshot has only the position in it.
+            let other=c.clone()
+            other.bus.movie=image.bus.movie.clone()
+            if id==1 && mode & 4 != 0 { assert !thaw(mut other,saved); continue }
+            assert thaw(mut other,saved) && freeze(other)==saved
+            assert other.bus.video.kept==image.bus.video.kept && other.bus.video.kept[31]==31
+            assert other.bus.video.odd_origin==(mode & 4 != 0)
             // Snapshots without the extra bytes still load and drop them.
-            assert thaw(mut c,plain) && c.bus.video.kept.len()==0 && freeze(c)==plain
+            assert thaw(mut other,before) && other.bus.video.kept.len()==0 && freeze(other)==before
+            assert !thaw(mut other,saved[0..saved.len()-1])
+            for bytes in [1u64,16,33] {
+                assert !thaw(mut other,cut_short(saved,bytes)) && freeze(other)==before
+            }
+            // Only the 38 bytes of a 5B may be missing from the end, as on a
+            // cartridge that never used it. The copies stay in place.
+            let loaded=thaw(mut other,cut_short(saved,38))
+            assert loaded==(mode & 17==16) && other.bus.video.kept.len()==(if loaded { 33 } else { 0 })
+            assert !loaded || other.bus.video.kept==image.bus.video.kept
             image.bus.video.kept[32]=9
-            assert !thaw(mut c,freeze(image)) && freeze(c)==plain
+            assert !thaw(mut other,freeze(image))
         }
     }
 }

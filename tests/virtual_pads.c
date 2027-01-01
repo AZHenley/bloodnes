@@ -1,5 +1,9 @@
 // Drive both SDL gamepads through a temporary build. The shipping player
 // never reads simulated device input from stdin.
+#include <SDL3/SDL.h>
+static struct { float x; bool inside; } mouse;
+#define SDL_GetMouseState(left,top) (*(left)=mouse.x,*(top)=360,0)
+#define SDL_GetMouseFocus() (mouse.inside ? window : NULL)
 #define bn_poll poll_desktop
 #define bn_editor editor_desktop
 #include "player.c"
@@ -13,6 +17,14 @@ static void press(SDL_Scancode key) {
     event.type=SDL_EVENT_KEY_DOWN;
     event.key.scancode=key;
     if (!SDL_PushEvent(&event)) exit(5);
+}
+
+// Scroll down one row as a trackpad does, in quarters of a tick.
+static void scroll_down(void) {
+    SDL_Event event={0};
+    event.type=SDL_EVENT_MOUSE_WHEEL;
+    event.wheel.y=-0.25f;
+    for (int i=0;i<4;i++) if (!SDL_PushEvent(&event)) exit(5);
 }
 
 static int visits;
@@ -58,8 +70,8 @@ static uint32_t check_panel(void) {
         break;
     case 1:
         if (!info || meter.mode!=PLAY || meter.last_frame!=1) exit(13);
-        press(SDL_SCANCODE_SPACE);
         press(SDL_SCANCODE_M);
+        press(SDL_SCANCODE_SPACE); // Ends this poll. Later keys wait a frame.
         break;
     case 2:
         if (!muted || meter.mode!=PAUSED || meter.last_frame!=1 || meter.fps!=0) exit(14);
@@ -89,8 +101,9 @@ static uint32_t check_panel(void) {
         press(SDL_SCANCODE_C);
         press(SDL_SCANCODE_L);
         press(SDL_SCANCODE_G);
-        press(SDL_SCANCODE_7); press(SDL_SCANCODE_F); press(SDL_SCANCODE_F);
+        press(SDL_SCANCODE_7); press(SDL_SCANCODE_F); press(SDL_SCANCODE_E);
         press(SDL_SCANCODE_RETURN);
+        scroll_down(); // From $07FE to $07FF.
         press(SDL_SCANCODE_E);
         press(SDL_SCANCODE_2); press(SDL_SCANCODE_5); press(SDL_SCANCODE_6);
         press(SDL_SCANCODE_RETURN); // Reject 256, stay in entry mode.
@@ -101,6 +114,20 @@ static uint32_t check_panel(void) {
         break;
     case 9:
         if (editing || frozen || visits!=2 || view_width()!=256) exit(25);
+        // The paddle starts in the middle, follows the pointer and stays at
+        // the edge where the pointer left the window.
+        paddle=true;
+        int width;
+        if (!SDL_GetWindowSize(window,&width,NULL)) exit(27);
+        const struct { float x; bool inside; unsigned position; } path[]={
+            {0,false,72},{width/2.f,true,72},{0,true,0},{0,false,0},{width-1.f,true,144},{width-1.f,false,144}
+        };
+        for (size_t i=0;i<SDL_arraysize(path);i++) {
+            mouse.x=path[i].x;
+            mouse.inside=path[i].inside;
+            if (bn_accessory()!=((1u<<20) | path[i].position)) exit(27);
+        }
+        paddle=false;
         break;
     }
     return poll_desktop();

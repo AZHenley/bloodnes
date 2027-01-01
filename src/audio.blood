@@ -68,6 +68,11 @@ struct Synth {
 fn sample_clock(a: Synth) -> u32 { if a.pal { 1662607 } else { 1789773 } }
 fn four_irq(a: Synth) -> u16 { if a.pal { 33252 } else { 29828 } }
 fn five_end(a: Synth) -> u16 { if a.pal { 41565 } else { 37281 } }
+// Steps that clock lengths and sweeps as well as envelopes.
+fn half_step(a: Synth, seq: u16) -> bool {
+    seq==(if a.pal { 16627u16 } else { 14913u16 }) ||
+        seq==(if a.five { five_end(a) } else { four_irq(a)+1 })
+}
 fn noise_period(a: Synth, setting: u16) -> u16 {
     let i=(setting & 15).to_u64()
     if a.pal { PAL_NOISE[i] } else { NOISE[i] }
@@ -241,9 +246,13 @@ fn mixed_tick(mut a: Synth, cycle: u64, expansion: f64, scale: f64) {
     if a.pending>0 {
         a.pending-=1
         if a.pending==0 {
+            // On the chip the half-frame steps and this write feed one gate.
+            // In the same APU cycle they give one clock, so a write right
+            // after a step adds none.
+            let held=half_step(a,a.seq-1)
             a.seq=0
             a.five=a.next_five
-            if a.five { envelope(mut a,true,cycle) }
+            if a.five && !held { envelope(mut a,true,cycle) }
         }
     }
     let quarter=if a.pal { a.seq==8313 || a.seq==24939 } else { a.seq==7457 || a.seq==22371 }

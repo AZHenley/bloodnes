@@ -111,6 +111,50 @@ test "Namco wavetable multiplexes every 15 clocks and writes phase back even in 
     assert freeze(c)==freeze(slow)
 }
 
+// Level of one tone in 48 kHz samples, through a Hann window.
+fn tone_level(pcm: [i16], hz: f64) -> f64 {
+    let n=pcm.len().to_f64()
+    let re=0.0
+    let im=0.0
+    for i in 0u64..pcm.len() {
+        let turn=std.f64.TAU*i.to_f64()
+        let value=pcm[i].to_f64()*(1.0-std.f64.cos(turn/n))
+        re+=value*std.f64.cos(turn*hz/48000.0)
+        im+=value*std.f64.sin(turn*hz/48000.0)
+    }
+    std.f64.hypot(re,im)*2.0/n
+}
+
+test "Namco channel rotation folds no tone into the 48 kHz output" {
+    // Turns last 15 clocks, so n channels rotate at 119,318/n Hz. One sample
+    // per 48 kHz period would fold a harmonic of that down to these tones.
+    let folded=[11659.1f64,8227.3,11659.1,272.7,8227.3,13909.1,3255.7]
+    for enabled in 2u64..9 {
+        let b=cartridge(board_fixture(19)) ?? return assert false
+        // Constant waves. The top channel plays 15, the others play 0.
+        b.n163.ram[0]=255
+        for channel in 8-enabled..8 {
+            b.n163.ram[70+channel*8]=2
+            b.n163.ram[71+channel*8]=15
+        }
+        b.n163.ram[126]=0
+        b.n163.ram[127] |= ((enabled-1)<<4).to_u8()
+        let c=power(move b)
+        c.bus.synth.audible=true
+        for _ in 0..3 { frame(mut c) }
+        let slow=c.clone()
+        let start=c.bus.synth.pcm.len()
+        let next=c.bus.video.frames+1
+        frame(mut c)
+        while slow.bus.video.frames<next { advance(mut slow) }
+        assert c.bus.synth.pcm==slow.bus.synth.pcm
+        let heard=c.bus.synth.pcm[start..]
+        assert tone_level(heard,folded[enabled-2])<100.0
+        // Eight channels rotate at 14.9 kHz, a tone that the chip really makes.
+        if enabled==8 { assert tone_level(heard,14914.8)>1000.0 }
+    }
+}
+
 test "Namco internal battery restores all 128 chip bytes without external RAM" {
     let raw=board_fixture(19)
     raw[6] |= 2
@@ -123,4 +167,40 @@ test "Namco internal battery restores all 128 chip bytes without external RAM" {
     let fresh=cartridge(raw) ?? return assert false
     assert !load_battery(mut fresh,b.work)
     assert load_battery(mut fresh,bytes) && fresh.n163.ram==b.n163.ram
+}
+
+test "Namco battery saves hold the external RAM and then the chip RAM" {
+    let raw=board_fixture(19)
+    raw[6] |= 2
+    // A legacy header, then NES 2.0 with 8 KiB of battery RAM.
+    for v2 in [false,true] {
+        if v2 { raw[7] |= 8; raw[10]=0x70 }
+        let b=cartridge(raw) ?? return assert false
+        b.work[291]=167
+        for i in 0u64..128 { b.n163.ram[i]=i.to_u8()+1 }
+        let bytes=battery_bytes(b)
+        assert bytes.len()==8320
+        assert bytes[291]==167 && bytes[8192]==1 && bytes[8319]==128
+        let fresh=cartridge(raw) ?? return assert false
+        assert load_battery(mut fresh,bytes) && fresh.work==b.work && fresh.n163.ram==b.n163.ram
+        // Earlier versions saved the external RAM alone.
+        let old=cartridge(raw) ?? return assert false
+        assert load_battery(mut old,b.work) && old.work==b.work && old.n163.ram==zeros(128)
+        assert !load_battery(mut old,bytes[0..8319])
+    }
+}
+
+test "Namco battery boards power on with the sound halted" {
+    let raw=board_fixture(19)
+    for battery in [false,true] {
+        if battery { raw[6] |= 2 }
+        let b=cartridge(raw) ?? return assert false
+        // The top channel moves on by one sample every 15 clocks.
+        b.n163.ram[124]=1
+        cartridge_clocks(mut b,15)
+        assert b.n163.ram[125]==if battery { 0 } else { 1 }
+        switch_bank(mut b,0xe000,0,0)
+        cartridge_clocks(mut b,15)
+        assert b.n163.ram[125]==if battery { 1 } else { 2 }
+    }
 }

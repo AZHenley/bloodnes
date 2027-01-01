@@ -99,8 +99,9 @@ before saving if you want to keep an earlier checkpoint.
 
 F8 checks the format, cartridge,
 CPU model and checksum before loading. Use trusted local states. Desktop play
-writes battery RAM to `<rom-path>.sav` on exit. Headless commands
-leave saves untouched.
+writes battery RAM to `<rom-path>.sav` and a changed disk to `<rom-path>.track`
+on exit. If that fails, the player names the file and exits with status 3, and
+the Mac library reports the lost save. Headless commands leave saves untouched.
 
 The command-line player defaults to slot 0. For example, to start in slot 3
 and immediately load its contents, run
@@ -173,14 +174,16 @@ Press the same key again to return to a gamepad.
   `1234`, `QWER` and `ASDF` map to side B sensors 1–12. Side A reverses each row.
 - **F9 · [Vaus paddle](https://www.nesdev.org/wiki/Arkanoid_controller)**. Move
   the mouse horizontally and left-click to launch. The window maps to the
-  145 positions available with the normal bat in US Arkanoid.
+  145 positions available with the normal bat in US Arkanoid. The bat stays
+  at the edge when the pointer leaves the window.
 
 ## Recordings
 
 Select a game in the library and open **Recordings**. Choose **Record Inputs**
 for a compact two-controller movie or **Record Video** for an MP4. Pick a new
-filename, play, then press **Escape** to finish. Video encoding starts when
-you exit the player. The library reveals the completed file in Finder.
+filename, play, then press **Escape** to finish. A missing or read-only
+folder is refused before the player opens. Video encoding starts when you
+exit the player. The library reveals the completed file in Finder.
 
 Use **Play Recording** to watch a saved input movie, or **Export Recording to
 MP4** to render it. Use the same cartridge revision and power-on settings.
@@ -192,10 +195,10 @@ Recording and playback leave your saves alone and disable save states,
 rewind, cheats and accessories. The limit is 10 million frames.
 
 Video requires Python 3 and FFmpeg with H.264 and AAC support
-(`brew install ffmpeg`). Exports include the game picture at 768×720 and
-48 kHz audio. The info panel, window, speaker volume and mute setting
-stay out of the file. If encoding fails after recording, look for
-`<output>.mp4.bin` beside the destination and export it to a new name.
+(`brew install ffmpeg`). Exports include the game picture at 768×720 in
+BT.709 color and 48 kHz audio. The info panel, window, speaker volume and
+mute setting stay out of the file. If encoding fails after recording, look
+for `<output>.mp4.bin` beside the destination and export it to a new name.
 
 The same actions are available from the terminal.
 
@@ -230,6 +233,7 @@ The optional input file holds two bytes per frame, one per controller.
 Bits 0–7 represent A, B, Select, Start, Up, Down, Left and Right.
 Missing frames have no buttons pressed. The JSON report includes the
 frame count, CPU cycles, halt state, and checksums of RAM and the image.
+Use `/dev/null` as the picture path to play inputs without keeping a picture.
 `test` understands blargg's memory status convention. A result of 256
 means the signature was absent.
 

@@ -9,6 +9,7 @@ from agent import Bloodnes
 
 # Test sequences from bbbradsmith/nes-audio-tests at 99ef107f.
 PROBES = {
+    'db_5b': '3469cecd0340c375583de68c6835376f363af9a5c8cbd3c9dc3122cc15d4c38f',
     'db_n163': '45ba1ee1bc1038e9329514e85e564e012b10a12c8704a33c416a63d95e988efd',
     'db_vrc6a': 'b3df3f9b8bf5c76a33dde96d57158e09ee96452235cccf62f1c3b4ed6fc95952',
     'db_vrc6b': 'dc65c718e8b065c5e3bfda5dcf2ea2c912f0731d5ca60793e673582e6e8dfe6e',
@@ -53,8 +54,10 @@ def check(path):
         assert abs(frequency(native)-expected) < 0.1
         assert abs(frequency(cart)-target) < 0.1
         ratio = (max(cart)-min(cart))/(max(native)-min(native))
-        # The N163 unspecified resistor defaults to a 12 dB boost.
-        assert abs(ratio/(10**0.6 if namco else 1)-1) < 0.05, ratio
+        # The N163 unspecified resistor defaults to a 12 dB boost. The 5B
+        # probe uses volume 12, 1.3 dB below the APU on hardware.
+        decibels = {'db_n163': 12, 'db_5b': -1.3}.get(path.stem,0)
+        assert abs(ratio/10**(decibels/20)-1) < 0.05, ratio
         print(f'PASS {path.stem} APU {frequency(native):.2f} Hz, cartridge '
               f'{frequency(cart):.2f} Hz, peak-to-peak ratio {ratio:.3f}')
         return cart
