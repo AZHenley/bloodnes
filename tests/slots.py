@@ -64,6 +64,15 @@ def test():
             result=run()
             assert result.returncode==status and (b'.nes.sav' in result.stderr)==(status==3), result
         assert (folder/'battery.nes.sav').exists()
+        # A race saves even if nobody reads its report, and reports even if it can't save.
+        (folder/'battery.nes.sav').unlink()
+        reader,writer=os.pipe()
+        os.close(reader)
+        result=subprocess.run([exe,'race',folder/'battery.nes'],env=env,stdout=writer,stderr=subprocess.PIPE,timeout=10)
+        os.close(writer)
+        assert result.returncode!=0 and (folder/'battery.nes.sav').exists(), result
+        result=subprocess.run([exe,'race',rom],env=env,capture_output=True,timeout=10)
+        assert result.returncode==3 and b'"frames"' in result.stdout and b'.nes.sav' in result.stderr, result
         print('PASS legacy and numbered slots, previews, resume, invalid state rejection and a lost battery save')
 
 
