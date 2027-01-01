@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 
 from player_fixture import ROOT, build
@@ -26,7 +27,7 @@ def clean(mask):
 
 
 def play(exe, rom, controls, region):
-    env = dict(os.environ,BLOODNES_TIMING='1',BLOODNES_INFO='0',BLOODNES_REGION=region,SDL_VIDEODRIVER='dummy',
+    env = dict(os.environ,BLOODNES_TIMING='1',BLOODNES_INFO='0',BLOODNES_REGION=region,SDL_VIDEO_DRIVER='dummy',
                SDL_AUDIO_DRIVER='dummy',SDL_RENDER_DRIVER='software',SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS='1')
     trace, result = measure('race',rom,len(controls)//2,env,exe=exe,controls=controls)
     actual = b''.join(f.pads.to_bytes(2,'little') for f in trace)
@@ -65,6 +66,10 @@ def main():
         watched = subprocess.check_output([exe,'watch',rom,movie],input=stream[::-1],env=env,timeout=15)
         assert json.loads(watched) == json.loads(recorded)
         print('PASS both virtual controllers recorded and played back across all 256 masks',flush=True)
+        # The benchmark must replace a driver that the shell exports.
+        subprocess.run([sys.executable,ROOT/'tools/race.py',rom,'--dummy','--frames','5'],check=True,timeout=15,
+                       env=dict(os.environ,SDL_VIDEO_DRIVER='none'),stdout=subprocess.DEVNULL)
+        print('PASS race benchmark with an exported video driver',flush=True)
         for region in ('ntsc','pal'):
             trace,_ = play(exe,rom,stream,region)
             # This diagnostic never enables rendering, so NTSC has no short frames.
