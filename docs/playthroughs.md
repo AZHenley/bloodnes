@@ -1,10 +1,10 @@
 # Full-length playthroughs
 
 We tried 860 distinct controller recordings on 472 games.
-We reviewed endings in 102 games and match, race or score outcomes in 32 more.
-We finished and lost matches in 6 other games.
+We reviewed endings in 102 games and match, race or score outcomes in 35 more.
+We finished and lost matches in 7 other games.
 Another 4 reached a milestone short of a full ending. Of the rest, 193 missed a target,
-2 halted and 133 still need review.
+2 halted and 129 still need review.
 We count each game once by its strongest observed outcome. A game with a
 successful route can still have other routes that fail. These are selected
 paths, including tool-assisted shortcuts and glitches.
@@ -91,6 +91,27 @@ more, exchanging that byte alone in each direction. The results switched.
 All 221 sampled program counters then matched the copy that supplied the
 byte. Some pictures and RAM checks still differed. Bloodnes warns on the
 affected file and leaves the game data unchanged.
+
+## Games that loop
+
+The [arcade checks](../tests/arcade_checks.py) compare a picture from
+each reviewed result screen. The regular 1,800-frame sampling interval
+can skip a whole score display. Each replay also checks the final CPU
+cycle count, RAM and picture against the long-route log.
+
+- **Galaga.** We followed [eien86’s eight-challenge goal](https://tasvideos.org/8462S).
+  All eight screens showed 40 hits and a perfect rating. The last
+  result appeared after the final input. At frame 31,716 the score was
+  376,350. Nestopia matched all 21 regular samples.
+- **Star Force.** We replayed [thegugafá’s recording](https://tasvideos.org/7298M)
+  on the local alternate cartridge and checked all 25 target clears
+  from Alpha through Omega and Infinity. The next loop showed 1,906,800
+  points. Of 71 regular samples, one matched Nestopia and none matched
+  FCEUmm. The cause of this early divergence remains open.
+
+```sh
+python3 tests/arcade_checks.py "$GAMES" --fetch
+```
 
 ## Pac-Man score rollover
 
@@ -471,12 +492,18 @@ listed under the filename in the route log.
 
 ## Compare independent cores
 
-The [comparison log](route-comparisons.csv) covers 232 recordings across
-191 games. Of 9,510 sampled pictures, 1,418 matched both cores, 2,253
-matched only FCEUmm, 665 matched only Nestopia, 5,020 differed from both
+The [comparison log](route-comparisons.csv) covers 234 recordings across
+193 games. Of 9,620 sampled pictures, 1,418 matched both cores, 2,253
+matched only FCEUmm, 687 matched only Nestopia, 5,108 differed from both
 and 154 were inconclusive. The sample includes 69 missed routes and
 favors recordings with reviewed outcomes. Longer routes contribute more
 samples. These totals do not estimate the percentage of games that work.
+
+Classic Concentration showed a win with 14 seconds remaining at frame
+7,804 and awarded the car. Nestopia matched both the win message and
+the prize screen at frame 8,404. In Double Dribble we waited 38,626
+frames after the last button press. The fourth period ended 3–73 at
+frame 45,000. Neither reference matched that run.
 
 Renegade reached The End at frame 19,800 on an alternate cartridge.
 All 15 comparable pictures matched Nestopia. One sample was inconclusive.
