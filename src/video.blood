@@ -1027,6 +1027,20 @@ fn rendering_byte(p: Video, b: Board, address: u16) -> u8 {
     b.chr[at]
 }
 
+// A scroll increment and the copy from t drive the same lines. When they
+// share a dot, v and t both keep the bitwise AND of the two addresses:
+// https://www.nesdev.org/wiki/PPU_glitches#PPU-internal_bus_conflicts
+@overflow(wrap)
+fn reload_address(mut p: Video) {
+    let d=p.dot-1
+    if rendering(p) && d!=0 && d & 7==0 && (d<=256 || d==328 || d==336) {
+        // Dot 256 increments every field, the others only horizontal ones.
+        let shared:u16=if d==256 { 0x7fff } else { 0x041f }
+        p.t &= p.v | ~shared
+    }
+    p.v=p.t
+}
+
 fn port_latch(p: Video, b: Board) -> u16 {
     if p.port & COMPLETE_READ==0 || !rendering(p) { return NO_LATCH }
     if p.dot & 1 != 0 { return rendering_bus(p,p.dot+1) & 255 }
@@ -1063,7 +1077,7 @@ fn port_dots(mut p: Video, mut b: Board, pending: u8, mask: u16, pins: u16) {
         if rendering(p) && p.dot & 1 == 0 && (p.dot<=256 || p.dot>320) {
             latch=background_bus(p,p.dot) & 255
         }
-        p.v=p.t
+        reload_address(mut p)
     }
     dot_latched(mut p,mut b,latch)
 }
