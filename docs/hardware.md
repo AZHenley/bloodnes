@@ -10,14 +10,23 @@ Use `bin/bloodnes info FILE` to identify the cartridge mapper, the hardware
 that controls which memory the NES can access. See the [compatibility report](compatibility.md)
 for which cartridges have been tested.
 
-Bloodnes implements 68 mapper IDs. Support varies by board.
+Bloodnes implements 73 mapper IDs. Support varies by board.
 
 0, 1, 2, 3, 4, 5, 7, 9, 10, 11, 13, 16, 18, 19, 21, 22, 23, 24, 25, 26, 28,
-31, 32, 33, 34, 37, 47, 48, 64, 66, 69, 70, 71, 72, 75, 76, 77, 78, 79, 80,
-82, 86, 87, 88, 89, 92, 93, 94, 95, 96, 97, 101, 105, 113, 118, 119, 140, 152,
-153, 154, 159, 180, 184, 185, 206, 207, 210 and 232.
+31, 32, 33, 34, 37, 47, 48, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 75, 76,
+77, 78, 79, 80, 82, 85, 86, 87, 88, 89, 92, 93, 94, 95, 96, 97, 101, 105, 113,
+118, 119, 140, 152, 153, 154, 159, 180, 184, 185, 206, 207, 210 and 232.
 
 ### Board variants and bank switching
+
+[Irem H3001](https://www.nesdev.org/wiki/INES_Mapper_065) implements the
+documented $9000 program window swap. The three comparison cores leave the
+windows unchanged in this test. Hardware confirmation is still needed.
+Sunsoft 3 counts down past zero. [Sunsoft 4](https://www.nesdev.org/wiki/INES_Mapper_068)
+can fetch nametables from graphics ROM. External add-on cartridges are
+unsupported. VRC3 provides 8-bit and 16-bit interrupt modes. VRC7 supports
+both register layouts, banking, RAM control and interrupts. Its FM expansion
+audio is missing.
 
 Taito 33 and 48 switch two program banks. Mapper 48 counts filtered PPU
 address edges for scanline interrupts. The [X1 boards](https://www.nesdev.org/wiki/INES_Mapper_080)

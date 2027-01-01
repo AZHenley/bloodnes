@@ -651,7 +651,7 @@ fn frame(mut c: Console) {
     // VRC6 and N163 can source nametables from CHR. Keep these,
     // PAL MMC5 read timeouts and instruction stepping on individual dots.
     let id=c.bus.board.id
-    c.bus.batch=id!=19 && id!=93 && id!=96 && id!=185 && !vrc6(id) && (id!=5 || !c.bus.board.pal)
+    c.bus.batch=id!=68 && id!=19 && id!=93 && id!=96 && id!=185 && !vrc6(id) && (id!=5 || !c.bus.board.pal)
     plan_audio(mut c.bus)
     while at==c.bus.video.frames {
         let pc=c.cpu.pc

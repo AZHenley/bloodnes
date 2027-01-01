@@ -93,12 +93,17 @@ fn nametable(b: Board, a: u16) -> u64 {
         return offset | (((b.m5.names>>shift) & 3).to_u64()<<10)
     }
     if b.id==207 || b.id==95 || b.id==118 || b.id==19 || vrc6(b.id) { return offset | b.name_pages[((a>>10) & 3).to_u64()] }
-    offset | match b.mirror {
+    let base=match b.mirror {
         0 => (a.to_u64()>>1) & 1024,
         1 => a.to_u64() & 1024,
         2 => 0, 3 => 1024,
         _ => a.to_u64() & 3072,
     }
+    if b.id==68 && b.control & 16 != 0 {
+        let bank=b.bank[4+((base>>10) & 1)] | 128
+        return 4096+bank.to_u64()*1024%b.chr.len()+offset
+    }
+    offset | base
 }
 
 fn name_read(p: Video, b: Board, a: u16) -> u8 {

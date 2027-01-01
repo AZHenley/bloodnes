@@ -217,3 +217,69 @@ test "Taito TC0190 IRQ is delayed after the counted A12 edge" {
     switch_bank(mut b,0xc003,0,0)
     assert !b.irq
 }
+
+test "Irem H3001 stops at zero, acknowledges and preserves its reload value" {
+    let b=cartridge(board_fixture(65)) ?? return assert false
+    switch_bank(mut b,0x9006,2,0)
+    switch_bank(mut b,0x9004,0,0)
+    switch_bank(mut b,0x9003,128,0)
+    board_tick(mut b)
+    assert !b.irq
+    board_tick(mut b)
+    assert b.irq
+    switch_bank(mut b,0x9003,128,0)
+    board_tick(mut b)
+    assert !b.irq && b.timer==0
+    switch_bank(mut b,0x9004,0,0)
+    assert b.timer==2
+}
+
+test "Sunsoft 3 counts past zero and has a separate IRQ acknowledge port" {
+    let b=cartridge(board_fixture(67)) ?? return assert false
+    switch_bank(mut b,0xc800,0,0)
+    switch_bank(mut b,0xc800,1,0)
+    switch_bank(mut b,0xd800,16,0)
+    board_tick(mut b)
+    assert !b.irq && b.timer==0
+    board_tick(mut b)
+    assert b.irq && !b.running
+    switch_bank(mut b,0xd800,0,0)
+    assert b.irq
+    switch_bank(mut b,0x8000,0,0)
+    assert !b.irq
+}
+
+test "VRC3 counts in eight or sixteen bits and preserves the unused high byte" {
+    let b=cartridge(board_fixture(73)) ?? return assert false
+    switch_bank(mut b,0x8000,14,0)
+    switch_bank(mut b,0x9000,15,0)
+    switch_bank(mut b,0xa000,1,0)
+    switch_bank(mut b,0xc000,7,0)
+    switch_bank(mut b,0xa000,2,0)
+    board_tick(mut b)
+    board_tick(mut b)
+    assert b.irq && b.timer==0x1fe
+    switch_bank(mut b,0xd000,0,0)
+    assert b.running && !b.irq
+    switch_bank(mut b,0xc000,2,0)
+    board_tick(mut b)
+    board_tick(mut b)
+    assert !b.irq && b.timer==0x300
+    switch_bank(mut b,0xd000,0,0)
+    assert !b.running
+}
+
+test "VRC7 submappers decode different address pins for IRQ latch and acknowledge" {
+    for sub in 1u8..3 {
+        let raw=board_fixture(85)
+        raw[7]|=8; raw[8]=sub<<4
+        let b=cartridge(raw) ?? return assert false
+        let pin=sub.to_u16()*8
+        switch_bank(mut b,0xe000+pin,255,0)
+        switch_bank(mut b,0xf000,6,0)
+        board_tick(mut b)
+        assert b.irq
+        switch_bank(mut b,0xf000+pin,0,0)
+        assert !b.running && !b.irq
+    }
+}

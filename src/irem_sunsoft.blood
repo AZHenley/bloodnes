@@ -1,0 +1,73 @@
+namespace bloodnes
+
+fn vh_single(data: u8) -> u8 {
+    match data & 3 { 0=>1, 1=>0, _=>data & 3 }
+}
+
+fn h3001_layout(mut b: Board) {
+    windows_8k(mut b)
+    let fixed:u64=if b.control & 128 != 0 { 0 } else { 2 }
+    page8(mut b,fixed,b.prg.len()/8192-2)
+    page8(mut b,2-fixed,b.extra_banks[0].to_u64())
+}
+
+fn h3001_write(mut b: Board, a: u16, data: u8) {
+    match a & 0xf007 {
+        0x9000 => { b.control=data }
+        0x9001 => { b.mirror=if data & 64 != 0 { 2 } else { 1-(data>>7) }; return }
+        0x9003 => { b.irq=false; b.running=data & 128 != 0; return }
+        0x9004 => { b.irq=false; b.timer=irq_latch(b); return }
+        0x9005 => { b.counter=data; return }
+        0x9006 => { b.latch=data; return }
+        _ => {
+            match a>>12 {
+                8 => { b.extra_banks[0]=data & 63 }
+                10 => { b.extra_banks[1]=data & 63 }
+                11 => { b.bank[(a & 7).to_u64()]=data }
+                _ => return
+            }
+        }
+    }
+    h3001_layout(mut b)
+}
+
+// Sunsoft 3, Sunsoft 4 and VRC3 share a fixed upper 16 KiB program bank.
+fn fixed_upper_layout(mut b: Board) {
+    let n=b.prg.len()/8192
+    let bank=b.extra_banks[0].to_u64()*2
+    page8(mut b,0,bank)
+    page8(mut b,1,bank+1)
+    page8(mut b,2,n-2)
+    page8(mut b,3,n-1)
+    for i in 0u64..8 {
+        let page=if b.id==73 { i } else { b.bank[i/2].to_u64()*2+i%2 }
+        b.tiles[i]=page*1024%b.chr.len()
+    }
+}
+
+fn sunsoft_write(mut b: Board, a: u16, data: u8) {
+    let reg=((a>>12)-8).to_u64()
+    if b.id==67 && a & 0x800 == 0 { b.irq=false; return }
+    if reg<4 { b.bank[reg]=data }
+    else if reg==7 {
+        b.extra_banks[0]=data & 15
+        if b.id==68 { b.enabled=data & 16 != 0 }
+    } else if reg==6 {
+        b.control=data
+        b.mirror=vh_single(data)
+        return
+    } else if b.id==68 {
+        b.bank[reg]=data | 128
+        return
+    } else if reg==4 {
+        if b.reload { b.timer=(b.timer & 0xff00) | data.to_u16() }
+        else { b.timer=(b.timer & 255) | (data.to_u16()<<8) }
+        b.reload=!b.reload
+        return
+    } else {
+        b.running=data & 16 != 0
+        b.reload=false
+        return
+    }
+    fixed_upper_layout(mut b)
+}

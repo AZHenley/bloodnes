@@ -123,3 +123,49 @@ fn vrc_write(mut b: Board, a: u16, data: u8) {
     }
     vrc_layout(mut b)
 }
+
+fn vrc3_write(mut b: Board, a: u16, data: u8) {
+    let reg=(a>>12).to_u8()
+    if reg<12 {
+        let shift=(reg-8)*4
+        let value=(irq_latch(b) & ~(15u16<<shift)) | ((data & 15).to_u16()<<shift)
+        b.latch=value.to_u8()
+        b.counter=(value>>8).to_u8()
+    } else if reg==12 {
+        b.control=data
+        b.irq=false
+        b.running=data & 2 != 0
+        b.armed=data & 1 != 0
+        if b.running { b.timer=irq_latch(b) }
+    } else if reg==13 {
+        b.irq=false
+        b.running=b.armed
+    } else if reg==15 {
+        b.extra_banks[0]=data & 7
+        fixed_upper_layout(mut b)
+    }
+}
+
+fn vrc3_tick(mut b: Board) {
+    let mask:u16=if b.control & 4 != 0 { 255 } else { 65535 }
+    if b.timer & mask == mask {
+        b.irq=true
+        b.timer=(b.timer & ~mask) | (irq_latch(b) & mask)
+    } else { b.timer+=1 }
+}
+
+fn vrc7_write(mut b: Board, a: u16, data: u8) {
+    let mask:u16=match b.sub { 1=>8, 2=>16, _=>24 }
+    let port=((a>>12)-8)*2+(if a & mask != 0 { 1 } else { 0 })
+    if port<3 { b.extra_banks[port.to_u64()]=data & 63 }
+    else if port==3 { return } // FM address and data ports
+    else if port<12 { b.bank[port.to_u64()-4]=data }
+    else if port==12 {
+        b.enabled=data & 128 != 0
+        b.mirror=vh_single(data)
+        return
+    } else if port==13 { b.latch=data; return }
+    else if port==14 { vrc_irq_control(mut b,data); return }
+    else { b.irq=false; b.running=b.armed; return }
+    windows_8k(mut b)
+}

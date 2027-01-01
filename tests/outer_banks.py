@@ -49,7 +49,7 @@ def cartridge(mapper,sub=0):
             ppu_read(0x2000+1024*i,marker)
 
     # The G-101 submapper 1 cartridge uses 128 KiB of each chip.
-    count=16 if mapper==75 or (mapper==32 and sub==1) else 32
+    count=16 if mapper in (67,68,73,75) or (mapper==32 and sub==1) else 32
     if mapper in (70,72,77,86,89,92,93,94,97,152):
         # Every bank contains FF at $8100 + $1000, so a bus conflict
         # passes the intended data unchanged.
@@ -85,6 +85,42 @@ def cartridge(mapper,sub=0):
         if mapper==154:
             write(0xc000,64)
             nametables([13]*4)
+    elif mapper in (65,85):
+        pin=8*sub
+        for i,v in enumerate([7,11,13]):
+            if mapper==85:
+                write((0x8000,0x8000+pin,0x9000)[i],v)
+            elif i<2:
+                write(0x8000+i*8192,v)
+        for i in range(8):
+            write(0xb000+i if mapper==65 else 0xa000+(i//2)*4096+(i%2)*pin,i*17)
+            ppu_read(i*1024,i*17)
+        if mapper==65:
+            windows(7,11,30,31)
+            write(0x9000,128)
+            windows(30,11,7,31)
+            write(0x9001,128)
+        else:
+            windows(7,11,13,31)
+            write(0xe000,1)
+        nametables([11,11,13,13])
+    elif mapper in (67,68,73):
+        base=0x8800 if mapper==67 else 0x8000
+        write(base+0x7000,5)
+        windows(10,11,14,15)
+        if mapper!=73:
+            for i in range(4):
+                write(base+i*4096,i*13)
+                ppu_read(i*2048+1024,i*26+1)
+            write(base+0x6000,0)
+            nametables([12,13,12,13])
+        if mapper==68:
+            write(0xc000,21)
+            write(0xd000,34)
+            write(0xe000,17)
+            nametables([149,149,162,162])
+            write(0xe000,0)
+            ppu_read(0x2000,12)
     elif mapper in (33,48,80,82,207):
         banks=[20,21,32,33,43,51,63,74]
         if mapper in (33,48):
@@ -223,9 +259,9 @@ def cartridge(mapper,sub=0):
         page[256:256+len(code)]=code
         page[-6:]=b'\x00\xe1'*3
         program.extend(page)
-    pages=8 if mapper==185 else 128 if mapper==207 else count*8
-    tiles=b'' if mapper in (93,94,96,97,105) else b''.join(bytes([i])*1024 for i in range(pages))
-    nes2=8 if mapper in (16,18,32,75,159,185,210) else 0
+    pages={185:8,207:128,68:256}.get(mapper,count*8)
+    tiles=b'' if mapper in (73,93,94,96,97,105) else b''.join(bytes([i])*1024 for i in range(pages))
+    nes2=8 if mapper in (16,18,32,75,85,159,185,210) else 0
     header=b'NES\x1a'+bytes([count//2,len(tiles)//8192,(mapper&15)<<4,(mapper&240)|nes2,sub<<4])+bytes(7)
     return header+program+tiles,bytes(expected)
 
@@ -244,7 +280,8 @@ def main():
         pads.write_bytes(bytes(12))
         failed=False
         cases=[(37,0),(47,0),(105,0),(32,0),(32,1),(75,0),(18,0),(210,1),(210,2),(16,4),(16,5),(159,0)]
-        cases.extend((m,0) for m in (33,48,80,82,207,70,72,76,77,86,88,89,92,93,94,95,96,97,152,154))
+        cases.extend((m,0) for m in (65,67,68,73,33,48,80,82,207,70,72,76,77,86,88,89,92,93,94,95,96,97,152,154))
+        cases.extend([(85,1),(85,2)])
         cases.extend((185,s) for s in range(4,8))
         for mapper,sub in cases:
             data,expected=cartridge(mapper,sub)
