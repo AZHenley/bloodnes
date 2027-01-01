@@ -11,6 +11,7 @@ struct Board {
     n163: Namco = Namco { ram:[] }
     v6: Vrc6Sound = Vrc6Sound {}
     m5: Mmc5 = Mmc5 {}
+    s5b: Sunsoft5b = Sunsoft5b {}
     sub: u8
     battery: bool
     split_save: bool = false
@@ -686,7 +687,7 @@ fn switch_bank(mut b: Board, a: u16, data: u8, cycle: u64) {
         }
     } else if b.id==69 {
         if a<0xa000 { b.select=data & 15; return }
-        if a>=0xc000 { return }
+        if a>=0xc000 { sunsoft_5b_write(mut b.s5b,a,data); return }
         match b.select {
             8 | 9 | 10 | 11 => {
                 b.extra_banks[(b.select-8).to_u64()]=data

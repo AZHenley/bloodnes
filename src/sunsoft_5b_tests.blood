@@ -1,0 +1,247 @@
+namespace bloodnes
+
+fn sound_chip(mut c: Console, register: u8, value: u8) {
+    wr(mut c.bus,0xc000,register)
+    wr(mut c.bus,0xe000,value)
+}
+
+// Peak-to-peak level and rising edges over 20 periods of 4,064 clocks.
+fn sound_swing(mut c: Console) -> [i32;2] {
+    for _ in 0..40640 { clock_bus(mut c.bus) }
+    c.bus.synth.pcm.clear()
+    for _ in 0..81280 { clock_bus(mut c.bus) }
+    let low:i32=32767
+    let high:i32=-32768
+    for v in c.bus.synth.pcm { low=std.num.min(low,v.to_i32()); high=std.num.max(high,v.to_i32()) }
+    let edges:i32=0
+    let above=true
+    for v in c.bus.synth.pcm {
+        let now=v.to_i32()*2>low+high
+        if now && !above { edges+=1 }
+        above=now
+    }
+    [high-low,edges]
+}
+
+test "Sunsoft 5B tone matches an APU pulse in pitch and plays volume 12 at 1.3 dB below it" {
+    let b=cartridge(board_fixture(69)) ?? return assert false
+    let c=power(move b)
+    c.bus.synth.audible=true
+    wr(mut c.bus,0x4015,1)
+    wr(mut c.bus,0x4000,0xbf)
+    wr(mut c.bus,0x4001,8)
+    wr(mut c.bus,0x4002,253)
+    wr(mut c.bus,0x4003,0xf0)
+    let pulse=sound_swing(mut c)
+    wr(mut c.bus,0x4000,0xb0)
+    sound_chip(mut c,7,0x3e)
+    sound_chip(mut c,0,127)
+    sound_chip(mut c,8,12)
+    let tone=sound_swing(mut c)
+    assert pulse[1]==20 && tone[1]==20
+    // 10^(-1.3/20) is 0.861.
+    assert tone[0]*1000>pulse[0]*852 && tone[0]*1000<pulse[0]*870
+}
+
+fn chip_setup(pairs: [u8]) -> Sunsoft5b {
+    let s=Sunsoft5b {}
+    for i in 0u64..pairs.len()/2 {
+        sunsoft_5b_write(mut s,0xc000,pairs[2*i])
+        sunsoft_5b_write(mut s,0xffff,pairs[2*i+1])
+    }
+    s
+}
+
+test "Sunsoft 5B register select ignores a high nibble and never moves a bank" {
+    let b=cartridge(board_fixture(69)) ?? return assert false
+    switch_bank(mut b,0x8000,11,1)
+    switch_bank(mut b,0xa000,5,2)
+    assert !b.s5b.used
+    switch_bank(mut b,0xdfff,8,3)
+    switch_bank(mut b,0xe000,15,4)
+    assert b.s5b.used && b.s5b.registers[8]==15
+    for select in [0x18u8,0x88u8,14u8,15u8] {
+        switch_bank(mut b,0xc000,select,5)
+        switch_bank(mut b,0xffff,3,6)
+    }
+    assert b.s5b.registers==[0,0,0,0,0,0,0,0,15,0,0,0,0,0]
+    assert b.select==11 && program(b,0xc000)==5 && program(b,0xe000)==7
+}
+
+test "Sunsoft 5B tones flip every 16 clocks per period and keep running when muted" {
+    for period in [0u8,1u8,3u8,200u8] {
+        let s=chip_setup([7,0x3f,0,period])
+        let steps=std.num.max(period,1).to_u16()
+        for flip in 1u64..6 {
+            sunsoft_5b_clocks(mut s,steps*16-1)
+            assert s.high[0]==(flip & 1==0)
+            sunsoft_5b_clocks(mut s,1)
+            assert s.high[0]==(flip & 1==1)
+        }
+    }
+    // A counter already past a shorter period expires on the next step.
+    let s=chip_setup([7,0x3e,8,15,1,1])
+    sunsoft_5b_clocks(mut s,16*200)
+    assert sunsoft_5b_level(s)==0
+    sunsoft_5b_write(mut s,0xc000,1)
+    sunsoft_5b_write(mut s,0xe000,0)
+    sunsoft_5b_write(mut s,0xc000,0)
+    sunsoft_5b_write(mut s,0xe000,100)
+    sunsoft_5b_clocks(mut s,16)
+    assert sunsoft_5b_level(s)==10000 && s.tone[0]==0
+    // Period 2 would alias from 28 kHz. It plays as half the level.
+    for period in [0u8,1u8,2u8] {
+        assert sunsoft_5b_level(chip_setup([7,0x3e,8,15,0,period]))==5000
+    }
+}
+
+test "Sunsoft 5B noise draws a 17-bit sequence every 32 clocks per period and gates tones" {
+    for period in [0u8,1u8,31u8] {
+        let s=chip_setup([6,period])
+        let clocks=std.num.max(period,1).to_u16()*32
+        sunsoft_5b_clocks(mut s,clocks-1)
+        assert s.lfsr==1
+        sunsoft_5b_clocks(mut s,1)
+        assert s.lfsr==2
+    }
+    let s=chip_setup([6,1])
+    let ones:u32=0
+    let length:u32=0
+    while length==0 || s.lfsr!=1 {
+        sunsoft_5b_clocks(mut s,32)
+        length+=1
+        ones+=s.lfsr>>16
+    }
+    assert length==131071 && ones==65536
+    // Disabled inputs read as one. Two enabled inputs are ANDed.
+    for mixer in 0u8..4 {
+        for state in 0u8..4 {
+            let chip=chip_setup([7,(mixer & 1) | ((mixer & 2)<<2) | 0x36,0,9,8,15])
+            chip.high[0]=state & 1 != 0
+            chip.lfsr=if state & 2 != 0 { 0x10000 } else { 1 }
+            assert sunsoft_5b_level(chip)==if mixer | state==3 { 10000 } else { 0 }
+        }
+    }
+}
+
+test "Sunsoft 5B plays all 16 envelope shapes in 1.5 dB steps" {
+    // Three ramps per shape: falling, rising, held low or held high.
+    let shapes=["\\__","\\__","\\__","\\__","/__","/__","/__","/__",
+        "\\\\\\","\\__","\\/\\","\\--","///","/--","/\\/","/__"]
+    for shape in 0u64..16 {
+        for period in [0u8,1u8,3u8] {
+            let s=chip_setup([7,0x3f,8,16,11,period,13,shape.to_u8()])
+            for step in 0u64..96 {
+                let at=step%32
+                let expected=match shapes[shape].byte(step/32) {
+                    '\\' => 31-at, '/' => at, '-' => 31, _ => 0,
+                }
+                assert sunsoft_5b_level(s)==SUNSOFT_LEVELS[expected]
+                sunsoft_5b_clocks(mut s,std.num.max(period,1).to_u16()*16)
+            }
+        }
+    }
+    // Any write to register 13 restarts the ramp and the step in progress.
+    let s=chip_setup([7,0x3f,8,16,11,2,13,0])
+    sunsoft_5b_clocks(mut s,16*81)
+    assert sunsoft_5b_level(s)==0
+    sunsoft_5b_write(mut s,0xe000,0)
+    sunsoft_5b_clocks(mut s,31)
+    assert sunsoft_5b_level(s)==10000
+    sunsoft_5b_clocks(mut s,1)
+    assert sunsoft_5b_level(s)==8414
+    // Each volume is 3 dB, a factor of 1.4125, above the last.
+    assert sunsoft_5b_level(chip_setup([7,0x3f,8,0]))==0
+    for volume in 2u8..16 {
+        let now=sunsoft_5b_level(chip_setup([7,0x3f,8,volume])).to_u32()*1000
+        let last=sunsoft_5b_level(chip_setup([7,0x3f,8,volume-1])).to_u32()
+        assert now>last*1400 && now<last*1425
+    }
+    assert sunsoft_5b_level(chip_setup([7,0x3f,8,15,9,15,10,15]))==30000
+}
+
+// Write 128 register values from RAM forever, at uneven intervals. Channel A
+// sounds right after the first write, before an earlier audio deadline.
+fn sound_program(id: u8, pal: bool) -> Option<Console> {
+    let b=cartridge(board_fixture(id)) ?? return .None
+    b.pal=pal
+    let c=power(move b)
+    let code=[0xa2u8,0,0xbd,0,3,0x8d,0,0xc0,0xbd,0,4,0x8d,0,0xe0,0xbc,0x80,4,0x88,0xd0,0xfd,
+        0xe8,0xe0,128,0xd0,0xe9,0x4c,0,2]
+    for i in 0u64..code.len() { c.bus.memory[512+i]=code[i] }
+    for i in 0u64..128 {
+        c.bus.memory[768+i]=(i*5%14).to_u8()
+        c.bus.memory[1024+i]=(i*77%251).to_u8()
+        c.bus.memory[1152+i]=(i*29%131).to_u8()
+    }
+    for i in 0u64..2 {
+        c.bus.memory[768+i]=[7u8,8u8][i]
+        c.bus.memory[1024+i]=[63u8,15u8][i]
+        c.bus.memory[1152+i]=1
+    }
+    c.cpu.pc=512
+    c.bus.synth.audible=true
+    .Some(c)
+}
+
+test "Sunsoft 5B batches, steps and resumes to the same samples in both regions" {
+    for pal in [false,true] {
+        let fast=sound_program(69,pal) ?? return assert false
+        let slow=fast.clone()
+        let fresh=fast.clone()
+        for n in 0u64..8 {
+            let at=fast.bus.video.frames
+            frame(mut fast)
+            while slow.bus.video.frames==at { advance(mut slow) }
+            assert fast.bus.synth.pcm==slow.bus.synth.pcm && freeze(fast)==freeze(slow)
+            // Continue from a snapshot in a console that never ran the chip.
+            if n==3 {
+                let resumed=fresh.clone()
+                assert thaw(mut resumed,freeze(fast)) && freeze(resumed)==freeze(fast)
+                fast=move resumed
+                slow.bus.synth.pcm.clear()
+            }
+        }
+        assert fast.bus.synth.pcm.len()>2000
+    }
+    // The same program is silent where nothing decodes the writes.
+    let plain=sound_program(0,false) ?? return assert false
+    for _ in 0..8 { frame(mut plain) }
+    for v in plain.bus.synth.pcm[1600..] { assert v==plain.bus.synth.pcm[1599] }
+}
+
+test "Sunsoft 5B states append the chip only after a write and older FME-7 states still load" {
+    for option in 0u64..4 {
+        let b=cartridge(board_fixture(69)) ?? return assert false
+        let c=power(move b)
+        if option & 1 != 0 { c.bus.paddle.limit=300 }
+        if option & 2 != 0 { c.bus.video.tint=zeros(61440) }
+        let plain=freeze(c)
+        // A snapshot between the two ports keeps the selected register.
+        wr(mut c.bus,0xc000,9)
+        let selected=freeze(c)
+        wr(mut c.bus,0xe000,7)
+        let playing=freeze(c)
+        assert selected.len()>plain.len() && playing.len()==selected.len()
+        assert thaw(mut c,plain) && freeze(c)==plain && !c.bus.board.s5b.used
+        // Another layout of the chip is refused. Its tag precedes any tint.
+        let other=selected.clone()
+        other[plain.len()-4-c.bus.video.tint.len()]^=1
+        let end=other.len()-4
+        let sum=std.hash.crc32(other[0..end])
+        for i in 0u32..4 { other[end+i.to_u64()]=((sum>>(8*i)) & 255).to_u8() }
+        assert !thaw(mut c,other) && freeze(c)==plain
+        assert thaw(mut c,selected) && freeze(c)==selected
+        wr(mut c.bus,0xe000,7)
+        assert freeze(c)==playing
+        // Three constant channels at full volume raise the DC level past 1.1.
+        for v in [7u8,8u8,9u8,10u8] { sound_chip(mut c,v,if v==7 { 63 } else { 15 }) }
+        c.bus.synth.audible=true
+        for _ in 0..20000 { clock_bus(mut c.bus) }
+        let loud=freeze(c)
+        assert c.bus.synth.dc>1.1 && thaw(mut c,loud) && freeze(c)==loud
+        c.bus.board.s5b.lfsr=0
+        let broken=freeze(c)
+        assert thaw(mut c,playing) && !thaw(mut c,broken) && freeze(c)==playing
+    }
+}

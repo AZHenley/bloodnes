@@ -62,7 +62,7 @@ fn audio_span(mut a: Synth, first: u64, n: u16) {
 
 fn plan_audio(mut b: Bus) {
     b.audio_at=b.cycles
-    b.audio_due=b.cycles+audio_distance(b.synth,vrc6(b.board.id) || b.board.id==19 || b.board.id==20).to_u64()
+    b.audio_due=b.cycles+audio_distance(b.synth,vrc6(b.board.id) || b.board.id==19 || b.board.id==20 || b.board.s5b.used).to_u64()
 }
 
 // An internal PCM sample cannot change anything the CPU can observe.
@@ -103,7 +103,7 @@ fn cartridge_clocks(mut b: Board, clocks: u16) {
     else if vrc6(b.id) { vrc6_clocks(mut b.v6,clocks) }
     else if b.id==19 && namco_audio(b) && b.extra_banks[0] & 64 == 0 {
         namco_clocks(mut b.n163,clocks)
-    }
+    } else if b.s5b.used { sunsoft_5b_clocks(mut b.s5b,clocks) }
 }
 
 fn cartridge_tick(mut b: Bus, clocks: u16) {
@@ -117,6 +117,10 @@ fn cartridge_tick(mut b: Bus, clocks: u16) {
         mixed_tick(mut b.synth,b.cycles,level.to_f64()*gain/225.0,1.0/(1.0+gain))
     } else if b.board.id==20 {
         mixed_tick(mut b.synth,b.cycles,disk_level(b.board.disk),0.70)
+    } else if b.board.s5b.used {
+        // The chip can start in the middle of a game, so the APU keeps its
+        // level. Three full channels over a loud APU can saturate a sample.
+        mixed_tick(mut b.synth,b.cycles,sunsoft_5b_level(b.board.s5b).to_f64()*SUNSOFT_GAIN,1.0)
     } else { audio_tick(mut b.synth,b.cycles) }
 }
 

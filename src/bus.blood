@@ -608,7 +608,11 @@ fn wr(mut b: Bus, a: u16, value: u8) {
     else if b.board.id==5 && a>=0x5000 { mmc5_write(mut b.board,mut b.video,a,value) }
     else if a >= 32768 {
         if vrc6(b.board.id) && a>=0x9000 && a<0xc000 { sync_audio(mut b) }
+        let sound=b.board.id==69 && a>=0xc000
+        if sound { sync_audio(mut b) }
         switch_bank(mut b.board,a,value,b.cycles)
+        // The first 5B write shortens the deadline to single samples.
+        if sound && b.audio_due!=0 { plan_audio(mut b) }
     }
     else if a>=0x4020 {
         if a>=0x6000 { work_write(mut b.board,a,value) }

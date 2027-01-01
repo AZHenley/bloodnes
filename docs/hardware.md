@@ -108,8 +108,20 @@ ROM and RAM on this mapper is unsupported.
 [VRC6](https://www.nesdev.org/wiki/VRC6) on 24 and 26 includes PRG,
 CHR and nametable banking, RAM enable, cycle and scanline IRQs and both
 [pulses plus the saw channel](https://www.nesdev.org/wiki/VRC6_audio).
-Analog mix levels are approximate. Run `python3 tests/expansion.py DIR`
-with the local [audio diagnostics](https://github.com/bbbradsmith/nes-audio-tests/tree/99ef107f3f3ffe19f72937507ca0820a4f5c34cd/build)
+Analog mix levels are approximate.
+
+[Sunsoft 5B](https://www.nesdev.org/wiki/Sunsoft_5B_audio) sound on mapper 69
+includes three tones, noise and the 32-step envelope. FME-7 cartridges use
+the same mapper without the sound chip, so it starts on the first write to
+`$C000–$FFFF`. From then on, snapshots carry the chip state. Volume 12 plays
+1.3 dB below a full APU pulse, as [measured on a Gimmick! cartridge](https://forums.nesdev.org/viewtopic.php?t=17741).
+The cartridge's amplifier also filters the sound and [compresses loud mixes](https://forums.nesdev.org/viewtopic.php?p=225012#p225012).
+Neither is modeled. Against a cartridge recording, one channel is within
+0.1 dB at volume 14 and 1.3 dB too loud at 15. Three channels at 15 are
+7.6 dB too loud and can saturate the output over a loud APU. Tones above
+24 kHz play as their mean level. The harmonics of lower tones can alias.
+
+Run `python3 tests/expansion.py DIR` with the local [audio diagnostics](https://github.com/bbbradsmith/nes-audio-tests/tree/99ef107f3f3ffe19f72937507ca0820a4f5c34cd/build)
 to check pitch, silence, relative level and replay after state import.
 
 ### Graphics and program banks
