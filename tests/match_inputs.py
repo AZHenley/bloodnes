@@ -23,6 +23,9 @@ MATCHES = {
     'match032': (7, 2),  # WCW World Championship Wrestling
     'match132': (3, 0),  # Magic Johnson's Fast Break
     'match133': (5, 1),  # Hoops
+    'match134': (7, 2),  # Bad News Baseball
+    'match135': (5, 1),  # Pro Sport Hockey
+    'match136': (9, 0),  # George Foreman's KO Boxing
 }
 
 
@@ -38,6 +41,14 @@ def match_stream(name, frames):
     # Hold and release Start, then confirm default options with A.
     intro = bytes(300) + (bytes([8])*3 + bytes(117))*starts
     intro += (bytes([1])*4 + bytes(44))*35
+    if name == 'match136':
+        # Alternate punches every four frames. Advance past the punch
+        # statistics once and let the referee announce the decision.
+        punches = bytes([2, 2, 0, 0, 1, 1, 0, 0])
+        opening = intro[:1380] + (punches*503)[:4020] + bytes([8])
+        stream = bytearray(3*frames)
+        stream[1::3] = opening[:frames].ljust(frames, b'\0')
+        return bytes(stream)
     # Cycle the stick, attack, release, and attempt an upward action.
     directions = (128, 144, 160, 0, 64, 128)
     loop = bytearray()
@@ -50,9 +61,9 @@ def match_stream(name, frames):
     cycle = None
     if name in ('match017', 'match132'):
         cycle = bytes([129])*6 + bytes([128])*42 + bytes(312)
-    elif name == 'match019':
+    elif name in ('match019', 'match134'):
         cycle = bytes([65])*6 + bytes([64])*42 + bytes(17) + bytes([2])*6 + bytes(169)
-    elif name == 'match133':
+    elif name in ('match133', 'match135'):
         cycle = loop
     split = min(3600, frames) if cycle else frames
     stream = bytearray(3*frames)
