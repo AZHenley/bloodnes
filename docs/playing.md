@@ -19,6 +19,11 @@ bin/bloodnes info /path/to/file.nes
 bin/bloodnes play /path/to/file.zip
 ```
 
+On Linux, install Clang, pkg-config and SDL3. Ubuntu 26.04 has all three
+(`sudo apt install clang pkg-config libsdl3-dev`). An SDL3 in another folder,
+such as `/usr/local` or `/opt/sdl3`, works once `pkg-config --libs sdl3` finds it.
+Scripts that run `blood build` themselves need `BLOOD_CC="$PWD/host/clang-sdl3"` for that.
+
 On our macOS 26.7.3 test system, Homebrew SDL 3.4.12 targeted macOS 26
 and the linker warned that the build targeted macOS 15. The build and
 desktop smoke test passed on that system. Earlier macOS versions remain unverified.

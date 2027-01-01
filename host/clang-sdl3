@@ -1,0 +1,4 @@
+#!/bin/sh
+# Clang that links SDL3 from the folder pkg-config names and looks there again at run time.
+lib=$(pkg-config --variable=libdir sdl3)
+exec clang --start-no-unused-arguments "-L$lib" "-Wl,-rpath,$lib" --end-no-unused-arguments "$@"
