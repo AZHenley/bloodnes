@@ -33,8 +33,11 @@ fn load_file(mut c: Console, path: str) -> bool needs { std.sys.Fs } {
     thaw(mut c,file.view_of())
 }
 
-// Snapshots always carry all RAM. On ETROM and SOROM boards with
-// 8 KiB NVRAM + 8 KiB RAM only the first chip survives power loss.
+// Snapshots always carry all RAM. Boards with 8 KiB NVRAM + 8 KiB RAM keep
+// one chip through power loss. The battery powers the first chip on ETROM
+// and the second, selected while CHR bit 3 is set, on SOROM.
+fn sorom_save(b: Board) -> bool { b.split_save && b.id==1 }
+
 fn battery_bytes(b: Board) -> Vec<u8> {
     if b.id==20 {
         let file=std.bytes.Bytes.new()
@@ -44,6 +47,7 @@ fn battery_bytes(b: Board) -> Vec<u8> {
         file.push_bytes(b.disk.track)
         return file.view_of().to_vec()
     }
+    if sorom_save(b) { return b.work[8192..16384].to_vec() }
     if namco_internal_save(b) { return b.n163.ram.clone() }
     if bandai(b.id) || taito_x(b.id) || b.id==210 { return b.work[0..b.ram_bytes].to_vec() }
     if b.split_save { return b.work[0..8192].to_vec() }
@@ -60,6 +64,10 @@ fn load_battery(mut b: Board, stored: [u8]) -> bool {
     if namco_internal_save(b) {
         if stored.len()!=128 { return false }
         b.n163.ram.copy_from_slice(0,stored,0,128)
+    } else if sorom_save(b) {
+        // The old combined file holds both chips. Keep its second half.
+        if stored.len()!=8192 && stored.len()!=16384 { return false }
+        b.work.copy_from_slice(8192,stored,stored.len()-8192,8192)
     } else {
         let n=if bandai(b.id) || taito_x(b.id) || b.id==210 { b.ram_bytes } else if b.split_save { 8192 } else { b.work.len() }
         // Accept the old combined file and ignore its volatile half.
