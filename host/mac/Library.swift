@@ -108,8 +108,8 @@ struct Slot: Identifiable {
                 filter = 0
                 prefs.set(folder.path, forKey: "folder")
                 let last = prefs.string(forKey: "selected")
-                selected = list.first(where: { $0.id == last })?.id ?? list.first?.id
-                readSlots()
+                let next = list.first(where: { $0.id == last })?.id ?? list.first?.id
+                if next == selected { readSlots() } else { selected = next }
             } catch { self.error = error.localizedDescription }
         }
     }
