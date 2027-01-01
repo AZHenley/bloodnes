@@ -258,11 +258,13 @@ fn in_range(p: Video, y: u8) -> bool {
     (p.line & 255)-y.to_u16()<if p.control & 32 == 0 { 8 } else { 16 }
 }
 
-// Count the slots whose fetches can draw. Right after evaluation
-// these are the matches. A new sprite size or a later scanline
+// Count the slots whose fetches can draw or switch a CHR bank. Right after
+// evaluation these are the matches. A new sprite size or a later scanline
 // can also bring the last rejected Y into range.
-fn object_slots(p: Video) -> u8 {
+fn object_slots(p: Video, b: Board) -> u8 {
     if p.frozen || p.oam_row!=0 || p.kept.len()!=0 || p.line==p.last_line { return 8 }
+    // An empty 8x16 slot reads tiles $FE and $FF, and $FE sets a latch.
+    if p.control & 32 != 0 && (b.id==9 || b.id==10) { return 8 }
     if p.count<8 && p.scan>=256 && in_range(p,p.oam[252]) { return p.count+1 }
     p.count
 }
@@ -619,11 +621,11 @@ fn object_cycle(mut p: Video, mut b: Board, latch: u16) {
     let address=sprite_address(p,y,index,style)
     if phase==5 { address_line(mut b,address,p.ticks); return }
     // Empty slots still drive A12 during the pattern address phase.
-    if slot>=p.count && slot>=object_slots(p) { return }
+    if slot>=p.count && slot>=object_slots(p,b) { return }
     let a=fetch_address(address | (if phase==0 { 8 } else { 0 }),latch)
     if phase==6 { p.obj_low=mapped_pattern(p,mut b,a); return }
     let high=mapped_pattern(p,mut b,a)
-    // A row outside the sprite loads no pixels.
+    // The board sees the read of a row outside the sprite. No pixel loads.
     if !in_range(p,y) { return }
     let start=if shifted { fetch_byte(p,slot.to_u64()*4+3).to_u64() } else { p.oam[(k+3) & 255].to_u64() }
     let tag:u8=16 | (style & 32) | ((style & 3)<<2) | if slot==0 && p.zero { 128 } else { 0 }
@@ -979,7 +981,7 @@ fn draw_hblank(mut p: Video, mut b: Board, length: u16) {
         }
     }
     if first<=264 && end>264 { start_patterns(mut p) }
-    let limit=256+object_slots(p).to_u16()*8
+    let limit=256+object_slots(p,b).to_u16()*8
     let at=(first & ~7u16)+6
     if first & 7 == 0 { at=first }
     else if first & 7 == 7 { at+=2 }
