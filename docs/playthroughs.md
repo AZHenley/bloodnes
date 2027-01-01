@@ -1,10 +1,10 @@
 # Full-length playthroughs
 
 We tried 761 distinct controller recordings on 403 games.
-We reviewed endings in 93 games and match, race or score outcomes in 16 more.
-We finished and lost matches in 5 other games.
+We reviewed endings in 93 games and match, race or score outcomes in 18 more.
+We finished and lost matches in 6 other games.
 Another 3 reached a milestone short of a full ending. Of the rest, 163 missed a target,
-2 halted and 121 still need review.
+2 halted and 118 still need review.
 We count each game once by its strongest observed outcome. A game with a
 successful route can still have other routes that fail. These are selected
 paths, including tool-assisted shortcuts and glitches.
@@ -25,6 +25,21 @@ paths, including tool-assisted shortcuts and glitches.
 - [Checkpoints](../tests/route_checks.csv) record the CPU, RAM, picture and
   cumulative audio checks. These baselines come from Bloodnes itself.
   They help detect regressions. They cannot independently prove hardware accuracy.
+
+## Check the recording’s cartridge
+
+We checked the original file identifiers of 74 controller recordings
+flagged for cartridge differences. The [audit](route-cartridges.csv) gives
+the recorded checksum and any exact No-Intro or TOSEC catalog matches.
+On 14 of these recordings, substituting just the 16-byte iNES header in
+memory reproduced the expected checksum with the local game data. These
+entries now say “Different header.” Header fields can affect emulation,
+including mirroring. Tests still use the original local files unchanged.
+For the remaining 60, we could not establish identical game data.
+
+With the controller archives and the pinned metadata used by
+[cartridge triage](../tests/catalog_triage.py), regenerate the audit with
+`python3 tests/route_cartridges.py "$GAMES"`.
 
 ## Four Score, Power Pad and Zapper
 
@@ -243,8 +258,8 @@ A milestone such as the Tetris score cap is distinct from an ending.
   (tas2160) reached The End at frame 239,400 before the bonus invitation.
   Quattro Adventure (poll051) completed Boomerang Kid only.
 - **Final Fantasy, tas4468.** This [game end glitch](https://tasvideos.org/4468M)
-  uses reset shortly after boot. Its source cartridge SHA-1 differs from
-  the local cataloged US copy. Without a startup adjustment the route
+  uses reset shortly after boot. TOSEC identifies its recorded SHA-1 as
+  the Japanese release. The replay used the local US copy. Without a startup adjustment the route
   stayed at name entry. Adding one neutral frame moved the reset to
   frame 4. The CPU halted 61 frames after the last input, at frame 5,860.
   Adding one through four initial idle frames caused the same delay to
@@ -272,12 +287,18 @@ A milestone such as the Tetris score cap is distinct from an ending.
 
 ## Compare independent cores
 
-The [comparison log](route-comparisons.csv) covers 187 recordings across
-150 games. Of 6,805 sampled pictures, 1,329 matched both cores, 1,845
-matched only FCEUmm, 486 matched only Nestopia, 3,007 differed from both
-and 138 were inconclusive. The sample includes 61 missed routes and
+The [comparison log](route-comparisons.csv) covers 201 recordings across
+164 games. Of 7,073 sampled pictures, 1,353 matched both cores, 1,861
+matched only FCEUmm, 565 matched only Nestopia, 3,155 differed from both
+and 139 were inconclusive. The sample includes 61 missed routes and
 favors recordings with reviewed outcomes. Longer routes contribute more
 samples. These totals do not estimate the percentage of games that work.
+
+Baseball showed Game Set at frame 30,600 with the Dodgers ahead 1–0.
+The last sample was already in another game. Spot captured all opposing
+pieces at frame 1,847, winning 10–0. An extended Ice Hockey replay ended in
+a 0–23 loss for the US against Sweden. Nestopia matched all 23 Baseball
+samples and all 28 Ice Hockey samples, including the loss.
 
 Bubble Bobble matched FCEUmm at all 56 checkpoints, including credits.
 Puzznic matched it at all 63. The Karate Kid and Uninvited matched **both**

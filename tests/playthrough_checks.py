@@ -12,6 +12,7 @@ from zipfile import ZipFile
 from playthroughs import FIELDS, HERE, goal_status, poll_stream, traces, validate
 from route_inputs import decode, unpack
 from route_evidence import counts
+from route_cartridges import identify, recorded_hash
 from playthrough_report import summarize
 
 
@@ -167,6 +168,32 @@ class ControllerTests(unittest.TestCase):
                               neither=1, inconclusive=1, first_neither='9000'))
         with self.assertRaises(ValueError):
             counts(samples, frames[:-1])
+
+    def test_recorded_cartridges(self):
+        from hashlib import sha1
+        head = b'NES\x1a' + bytes([1, 1, 0, 0]) + bytes(8)
+        body = bytes(24576)
+        image = head + body
+        digest = sha1(image).hexdigest()
+        self.assertEqual(identify(image, digest), ('image', head.hex()))
+        self.assertEqual(identify(image, sha1(body).hexdigest()), ('payload', ''))
+        self.assertEqual(identify(head[:7]+b'DiskDude!'+body, digest), ('header', head.hex()))
+        self.assertEqual(identify(image[:-1]+b'1', digest), ('unconfirmed', ''))
+        self.assertEqual(identify(image, ''), ('unrecorded', ''))
+        self.assertEqual(recorded_hash(b'romChecksum base64:AQID\n|'), '010203')
+        with (HERE/'playthroughs.csv').open() as file:
+            cases = {r['route']: r for r in csv.DictReader(file)
+                     if r['observation'].startswith(('Alternate cartridge.', 'Different header.'))}
+        with (HERE.parent/'docs/route-cartridges.csv').open() as file:
+            for r in csv.DictReader(file):
+                case = cases.pop(r['route'])
+                self.assertEqual(case['game'], r['game'])
+                header = case['observation'].startswith('Different header.')
+                self.assertEqual(header, r['match'] == 'header')
+                self.assertEqual(bool(r['matching_header']), header)
+                if header:
+                    self.assertRegex(r['matching_header'], r'^4e45531a[0-9a-f]{24}$')
+        self.assertFalse(cases)
 
     def test_reference_file(self):
         checks = traces(HERE/'route_checks.csv')

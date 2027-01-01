@@ -1,0 +1,75 @@
+route,game,match,recorded_checksum,matching_header,catalog
+tas1926,Contra,unconfirmed,d306c54ccfdf5cb4f8ec588f19b3e33d,,no-intro / Contra (Japan).unh
+tas1956,Ghostbusters,unconfirmed,10a63f364fb292ed2d6406f495cfc812,,no-intro / Ghostbusters (Japan).unh
+tas2251,Popeye,unconfirmed,170adb71cbbaa754008345d623eb804c,,no-intro / Popeye (Japan).unh
+tas2498,Cobra Command,unconfirmed,5e0c9c5afb176440fb7bc4e5d33ff882,,no-intro / Cobra Command (Japan).unh
+tas2601,Mega Man,unconfirmed,8d5a61f42d92ee61d05083263a11fca1,,no-intro / Rockman (Japan) (En).unh
+tas2805,Orb 3-D,unconfirmed,7b877704ad1ae092756fde96ce77c34de5ecd204,,
+tas2984,Barbie,unconfirmed,b42fb8cb404c230cef46314f0be4a28445541454,,tosec / Barbie Rev 0 (1991-12)(Hi-Tech Expressions)(US).nes
+tas3153,Shadow of the Ninja,unconfirmed,7d102af8d8fa4edcdfffda09dd0d03df,,no-intro / Yami no Shigotonin Kage (Japan).unh
+tas3226,Kirby's Adventure,unconfirmed,36ffa102acba11b5c57427d8ac5ad98e,,no-intro / Kirby's Adventure (USA).unh
+tas3290,Hudson Hawk,unconfirmed,456daa7a983d1e215d9e516db7ce5703cdf2d2f4,,tosec / Hudson Hawk (1992-02)(Sony Imagesoft)(US).nes
+tas3297,Faxanadu,unconfirmed,9a8bf1084d90c3db1a22cb295081295eed5d3402,,
+tas3396,Raid on Bungeling Bay,unconfirmed,31c0f267ff8246db4c206c460ca6c99cd3390f8d,,tosec / Raid on Bungeling Bay (1987-09)(Broderbund)(US).nes
+tas3416,Ninja Kid,unconfirmed,90227f18cddcdbaa2f55c2f604f27d53,,no-intro / Gegege no Kitarou - Youkai Daimakyou (Japan).unh
+tas3514,Platoon,unconfirmed,7a14ee33709175e0c62007f218dbb7db,,no-intro / Platoon (USA) (Rev 1).unh
+tas3753,City Connection,unconfirmed,ae1b36836527902467a0a2c1f5c94177fa5d7e79,,tosec / City Connection (1985-09-27)(Jaleco)(JP).nes
+tas3779,"Adventures in the Magic Kingdom, Disney's",header,cc8cb9eebaae9c695be7ee965e3c8d7cf82c6d18,4e45531a081010000000000000000000,tosec / Adventures In The Magic Kingdom (1990-06)(Capcom)(US).nes
+tas3830,Toki,header,aaca3416696b8bfe96fdd53f7c652aef5e10b211,4e45531a082040000000000000000000,tosec / Toki (1991-12)(Taito Software)(US).nes
+tas4058,Dr. Mario,unconfirmed,01de1e04c396298358e86468ba96148066688194,,tosec / Dr. Mario Rev PRG0 (1990-07-27)(Nintendo)(JP-US).nes
+tas4094,BurgerTime,unconfirmed,98d432fb86fc1dac95c80180fc3ae51198569091,,tosec / BurgerTime (1987-05)(Data East)(US).nes
+tas4134,"Mutant Virus, The: Crisis in a Computer World",unconfirmed,c301368ae8b92de2dca9ce707bbb150694a157df,,"tosec / Mutant Virus, The - Crisis in a Computer World! (1992-04)(American Softworks)(US).nes"
+tas4204,Stadium Events,header,81299ba9744ece1afd8b6e0b7eaafa6f07b0b2d2,4e45531a020430000000000000000000,tosec / Stadium Events (1987-09)(Bandai)(US).nes
+tas4254,Dash Galaxy in the Alien Asylum,unconfirmed,a0a70eef5948f05236099a14aeb1657b43f90624,,tosec / Dash Galaxy in the Alien Asylum (1990-02)(Data East)(US).nes
+tas4258,Baseball,header,1bcf4dbe18a5379c115abb50b4ece876347c23f4,4e45531a010100000000000000000000,tosec / Baseball (1985-10)(Nintendo)(US).nes
+tas4261,Mechanized Attack,unconfirmed,7ac704367a42ee41eee838a2cc0a520cbaed77aa,,tosec / Mechanized Attack (1990-06)(SNK)(US).nes
+tas4291,Kid Icarus,unconfirmed,9a857b52042a11d021d596e5ee528585,,
+tas4468,Final Fantasy,unconfirmed,834b3732af41018b414d733b296afb8d0aec0131,,tosec / Final Fantasy (1987-12-18)(Square)(JP).nes
+tas4536,Panic Restaurant,unconfirmed,7124b65b810a4e817b9401aa08cd7e8c5cb3029e,,tosec / Wanpaku Kokkun no Gourmet World (1992-04-24)(Capcom)(JP).nes
+tas4547,Tetris 2,header,812bb14f7ec9e49280fc1be9c0853cc5dd973ba1,4e45531a081040000000000000000000,tosec / Tetris 2 (1993-10)(Nintendo)(US).nes
+tas4575,Godzilla 2: War of the Monsters,unconfirmed,bf8f5a164ee2ac9fde8306ed94a613b8094e5490,,tosec / Godzilla 2 - War of the Monsters (1992-02)(Toho Co. Ltd.)(US).nes
+tas4619,Pro Wrestling,unconfirmed,471da639a9533c8cb593e73a589b976341b9dda1,,tosec / Pro Wrestling Rev PRG0 (1987-03)(Nintendo)(US).nes
+tas4741,Skate or Die!,header,91de9da2f274e18e04969bba27a14ad22c5981eb,4e45531a080021000000000000000000,tosec / Skate Or Die (1988-12)(Ultra Soft)(US).nes
+tas4844,Wall Street Kid,unconfirmed,6eb4a7664fe482eaffc16ee1f768a1c9b51c2a6a,,tosec / Wall Street Kid (1990-06)(Sofel)(US).nes
+tas4852,Puss 'n Boots: Pero's Great Adventure,unconfirmed,6bbf9464374e5486c644f2aee6c775965de987c6,,tosec / Puss n Boots - Pero's Great Adventure (1990-06)(Electro Brain)(US).nes
+tas4854,Break Time: The National Pool Tour,unconfirmed,fea36a3ff19e3cdd3da52a94025ae2dd13ba600d,,tosec / Break Time - The National Pool Tour (1993-01)(FCI)(US).nes
+tas4863,World Games,unconfirmed,f74ebc05ace34eaaf08ff6e4640719cd78914451,,tosec / World Games (1989-03)(Milton Bradley)(US).nes
+tas4885,"Untouchables, The",unconfirmed,e041ce1106ceedac0609dcf468b3c0bb67cfd13c,,
+tas4891,Winter Games,unconfirmed,3abc3f2605bb99fc2dd9e159d18a7045062bd015,,tosec / Winter Games Rev PRG1 (1987-09)(Acclaim)(US).nes
+tas4900,Athletic World,unconfirmed,3a04e1f53d7cd6e80295203f74cef83a21d4ac5d,,tosec / Athletic World (1987-07)(Bandai)(US).nes
+tas4906,Side Pocket,header,32946fc54618078b163d88a48e535197ae149be5,4e45531a080020000000000000000000,tosec / Side Pocket (1987-06)(Data East)(US).nes
+tas4915,Hollywood Squares,unconfirmed,c32e34fa15cfe512e6584e377132dcdd2d494809,,tosec / Hollywood Squares (1989-09)(GameTek)(US).nes
+tas4935,Last Action Hero,header,909cf73226210fe6e14c505cea7bd2bec72bba99,4e45531a081040000000000000000000,tosec / Last Action Hero (1993-10)(Sony Imagesoft)(US).nes
+tas4952,Classic Concentration,unconfirmed,a9b8168dfe135a643c59bbbab0e3b274f2a9c23a,,tosec / Classic Concentration (1990-09)(GameTek)(US).nes
+tas4953,Wacky Races,unconfirmed,3c60041483d39581d4146aa63c6e4307,,no-intro / Chiki Chiki Machine Mou Race (Japan).unh
+tas4957,Dragon's Lair,header,b264269fd22f9ce245bc8b84771a0022ebb75278,4e45531a080021000000000000000000,tosec / Dragon's Lair (1990-12)(CSG Imagesoft)(US).nes
+tas4992,Rally Bike,unconfirmed,1d09681605e838acefcca32dcfb0d3377aa970e3,,tosec / Rally Bike (1990-09)(Romstar)(US).nes
+tas5002,Back to the Future,unconfirmed,e97ae831c57414cf1c6b95ce591e106429a7361c,,tosec / Back to the Future (1989-09)(LJN)(US).nes
+tas5004,"Win, Lose or Draw",unconfirmed,49773466c4296d77f0697c073ed66d4fe3375459,,"tosec / Win, Lose or Draw (1990-03)(Hi-Tech Expressions)(US).nes"
+tas5035,Defenders of Dynatron City,header,5a979137158b458ce08a08e0996dea518ea18028,4e45531a081040000000000000000000,tosec / Defenders of Dynatron City (1992-07)(JVC)(US).nes
+tas5045,Taboo: The Sixth Sense,unconfirmed,884d1adeedc4848a732b54c84934eb9fe6c46e21,,tosec / Taboo - The Sixth Sense Rev PRG1 (1989-04)(Tradewest)(US).nes
+tas5066,WWF WrestleMania: Steel Cage Challenge,header,12e3489a5242c1fb67479046056e87efda056abd,4e45531a082041000000000000000000,
+tas5076,WWF WrestleMania Challenge,unconfirmed,8848dabf75b06560ffd743d83f2f081644a8ff7c,,tosec / WWF WrestleMania Challenge (1990-11)(LJN)(US).nes
+tas5083,Tecmo World Wrestling,unconfirmed,d42f8fcc9f6e15b4fa67f34430b15c54e14a77bb,,tosec / Tecmo World Wrestling (1990-04)(Tecmo)(US).nes
+tas5084,Caesars Palace,header,a4db0a934551666bd65d0370102717a461316d47,4e45531a080021000000000000000000,tosec / Caesars Palace (1992-12)(Virgin Interactive)(US).nes
+tas5087,Double Dribble,unconfirmed,a4f9ab32f3a971695d2fa34804db0409db216629,,tosec / Double Dribble Rev PRG0 (1987-09)(Konami)(US).nes
+tas5099,Wayne Gretzky Hockey,unconfirmed,2470ce28d144f6d1320a81e8f1faeabd07bed462,,tosec / Wayne Gretzky Hockey (1991-01)(THQ)(US).nes
+tas5119,Cyberball,header,926f5b6bfbe158b3e565968c51d95192f55f59df,4e45531a081040000000000000000000,tosec / Cyberball (1991)(Jaleco)(US).nes
+tas5221,"Chessmaster, The",unconfirmed,cddf6f745028b93231364e73e5402fddf090633e,,
+tas5385,Nigel Mansell's World Championship Racing,unconfirmed,bbe5cf2dfa0b5422776a530d6f1b617238a8569f,,tosec / Nigel Mansell's World Championship Racing (1993-10)(GameTek)(US).nes
+tas557,Milon's Secret Castle,unconfirmed,3cc69202fc2b1f4570a5df1210ff0005,,
+tas5940,World Champ,unconfirmed,3a0a1480c435921580ff0100573f8f988db65ffd,,tosec / World Champ (1991-04)(Romstar)(US).nes
+tas595,"Legend of Kage, The",unconfirmed,48fa739d80e30a68c92d210bb4ec28df,,
+tas6235,Wild Gunman,unconfirmed,852c75376bc7a97712e4845190619aa86007a5fc,,tosec / Wild Gunman (1984)(Nintendo)(PlayChoice-10).nes
+tas6368,Lunar Pool,unconfirmed,aa5c574a4743991a3523dfd78a39d782bede262a,,
+tas6595,Best of the Best: Championship Karate,header,8f9ff1e1a22bc921287e90ef618de7ba3cb2fb7c,4e45531a100021000000000000000000,tosec / Best of the Best - Championship Karate (1992-12)(Electro Brain)(US).nes
+tas6736,Commando,unconfirmed,b665b128215f7cf0dcdf91e7ba75fc406885216c,,tosec / Commando (1986-11)(Capcom)(US).nes
+tas6863,Beetlejuice,unconfirmed,cd3c92b7c27940c53da8ed11b905048af439942a,,tosec / Beetlejuice (1991-05)(LJN)(US).nes
+tas6908,Kung Fu,unconfirmed,c054a885fb9b00d3f6797a35ba5579f2896a254a,,tosec / Kung Fu (1985-10)(Nintendo)(JP-US).nes
+tas708,Skate or Die 2: The Search for Double Trouble,unconfirmed,9fe054da435e889f2e9b7d27a7eb9e15,,no-intro / Skate or Die 2 - The Search for Double Trouble (USA).unh
+tas711,Gradius,unconfirmed,dce09b5052897b78ca7f9370568cb0c2,,no-intro / Gradius (Japan).unh
+tas7148,RoadBlasters,unconfirmed,9652d375e9ce2dc4a0e51e1e5b6d8ddba9ff0cfa,,tosec / RoadBlasters (1990-01)(Mindscape)(US).nes
+tas7172,Space Shuttle Project,unconfirmed,3de044315c1a1f8b5f659ff6f397e34f7d9fde93,,no-intro / Space Shuttle Project (USA).nes
+tas7290,Dance Aerobics,unconfirmed,eebc75e9de3001c8cc69f2f8a7f58048ab42d2d8,,tosec / Dance Aerobics (1989-03)(Nintendo)(US).nes
+tas7298,Star Force,unconfirmed,d7cd2740e286a2370664ab4b2e765b2f04811bb1,,no-intro / Star Force (USA).nes
+tas7408,Flying Dragon: The Secret Scroll,unconfirmed,36f12acc0d19db7cd99c4c8a0e839363,,no-intro / Hiryuu no Ken - Ougi no Sho (Japan).unh
