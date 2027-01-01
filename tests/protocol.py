@@ -146,12 +146,31 @@ def checks(rom):
         assert released['stopped'] and released['watched']==[0,0]
 
 
+def exited(rom):
+    # The emulator can be gone before a request is written. Its end of file
+    # shows that without collecting the process.
+    for asks in (True,False):
+        nes=Bloodnes(rom)
+        try:
+            with nes:
+                nes.proc.kill()
+                assert nes.proc.stdout.read()==''
+                if asks:
+                    nes.request('status')
+        except RuntimeError as error:
+            assert str(error)==('No reply from Bloodnes' if asks else 'Bloodnes exited with code -9')
+        else:
+            raise AssertionError('missed the exit')
+        assert nes.proc.returncode==-9 and nes.proc.stdout.closed
+
+
 if __name__=='__main__':
     with tempfile.TemporaryDirectory() as td:
         rom=Path(td)/'probe.nes'
         four_score(rom)
         rom.write_bytes(probe())
         checks(rom)
+        exited(rom)
         # Power-on RAM is recorded in the snapshot and survives a soft reset.
         for mode,pattern in [('zero',bytes(8)),('ones',bytes([255])*8),('striped',bytes(4)+bytes([255])*4)]:
             with Bloodnes(rom,env=dict(os.environ,BLOODNES_POWER_RAM=mode)) as nes:
