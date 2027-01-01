@@ -760,6 +760,44 @@ test "sprite A12 clocks and IRQ sampling agree with individual dots" {
     }
 }
 
+test "MC-ACC clocks once per line, four dots after MMC3" {
+    for sub in [0u8,3] {
+        let raw=board_fixture(4)
+        raw[7]=8
+        raw[8]=sub<<4
+        let board=cartridge(raw) ?? return assert false
+        let fast=power(move board)
+        fast.bus.video.mask=24
+        fast.bus.video.control=8
+        fast.bus.video.line=40
+        fast.bus.video.dot=1
+        fast.bus.video.ticks=9000
+        fast.bus.board.armed=true
+        fast.bus.board.counter=3
+        let slow=fast.clone()
+        fast.bus.batch=true
+        let clocks=0u8
+        // Three lines
+        for _ in 0u64..341 {
+            let d=slow.bus.video.dot
+            clock_bus(mut fast.bus)
+            dot(mut slow.bus.video,mut slow.bus.board)
+            sample_interrupts(mut slow.bus)
+            dot(mut slow.bus.video,mut slow.bus.board)
+            dot(mut slow.bus.video,mut slow.bus.board)
+            finish(mut slow.bus)
+            assert fast.bus.sampled==slow.bus.sampled && fast.bus.board.irq==slow.bus.board.irq
+            assert fast.bus.board.counter==slow.bus.board.counter && fast.bus.board.divider==slow.bus.board.divider
+            if slow.bus.board.counter!=3-clocks {
+                clocks+=1
+                let edge:u16=if sub==3 { 265 } else { 261 }
+                assert slow.bus.board.counter==3-clocks && d<=edge && edge<d+3
+            }
+        }
+        assert clocks==3 && slow.bus.board.irq
+    }
+}
+
 test "four aligned sprite comparisons match every Y and height" {
     let p=display()
     p.scan=240

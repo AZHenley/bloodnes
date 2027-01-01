@@ -206,6 +206,11 @@ For legacy mapper 4 headers, the two known US HKROM payloads select
 MMC6 by combined PRG and CHR checksum. Explicit NES 2.0 submappers take
 precedence. Old MMC3 snapshots of these two games are incompatible.
 
+NES 2.0 mapper 4 submapper 3 selects [Acclaim's MC-ACC](https://www.nesdev.org/wiki/NES_2.0_submappers#004:_3_MC-ACC).
+Its interrupt counter ignores the length of A12 pulses and clocks on the
+first of every eight falls. Legacy headers cannot name this chip and get
+the Sharp MMC3 counter.
+
 MMC5 has bank switching, ExRAM, fill mode, extended attributes, a
 multiplier and scanline interrupts. The [scanline detector](https://www.nesdev.org/wiki/MMC5#Scanline_detection_and_IRQ)
 watches three identical nametable reads and clocks on the next read,

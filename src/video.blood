@@ -193,9 +193,16 @@ fn address_line(mut b: Board, address: u16, stamp: u64) {
     let high = address & 4096 != 0
     if b.high == high { return }
     b.high = high
-    if !high { b.low_since = stamp; return }
-    if b.id==64 { rambo_rise(mut b,stamp); return }
-    if stamp - b.low_since < 12 { return }
+    if !high {
+        if !mc_acc(b) { b.low_since = stamp; return }
+        // Acclaim's clone has no filter. The first of every eight falls
+        // clocks the counter, starting over at each $C001 write.
+        b.divider=(b.divider & 7)+1
+        if b.divider!=1 { return }
+    } else {
+        if b.id==64 { rambo_rise(mut b,stamp); return }
+        if stamp - b.low_since < 12 || mc_acc(b) { return }
+    }
     let prior = b.counter
     if prior == 0 || b.reload { b.counter = b.latch } else { b.counter -= 1 }
     if b.counter == 0 && b.armed && (b.id!=4 || b.sub!=4 || prior!=0 || b.reload) {

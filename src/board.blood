@@ -566,6 +566,7 @@ fn program(b: Board, a: u16) -> u8 {
 }
 
 fn mmc6(b: Board) -> bool { b.id==4 && b.sub==1 }
+fn mc_acc(b: Board) -> bool { b.sub==3 && b.id==4 }
 
 fn no_prg_ram(id: u8) -> bool { id==65 || taito_tc(id) || discrete(id) || namcot_variant(id) || low_register(id) }
 
@@ -789,6 +790,7 @@ fn switch_bank(mut b: Board, a: u16, data: u8, cycle: u64) {
             0xC001 => {
                 b.reload=true
                 if b.id==64 { rambo_restart(mut b,data & 1 != 0,cycle) }
+                if mc_acc(b) { b.divider=0 }
             }
             0xE000 => { b.armed = false; b.irq = false }
             _ => { b.armed = true }
