@@ -1,9 +1,9 @@
 # Full-length playthroughs
 
-We tried 850 distinct controller recordings on 464 games.
-We reviewed endings in 101 games and match, race or score outcomes in 22 more.
+We tried 851 distinct controller recordings on 464 games.
+We reviewed endings in 101 games and match, race or score outcomes in 23 more.
 We finished and lost matches in 6 other games.
-Another 5 reached a milestone short of a full ending. Of the rest, 194 missed a target,
+Another 4 reached a milestone short of a full ending. Of the rest, 194 missed a target,
 2 halted and 134 still need review.
 We count each game once by its strongest observed outcome. A game with a
 successful route can still have other routes that fail. These are selected
@@ -43,6 +43,23 @@ We could not confirm 81 others. One recording of 1943 has an all-zero checksum.
 With the controller archives and the pinned metadata used by
 [cartridge triage](../tests/catalog_triage.py), regenerate the audit with
 `python3 tests/route_cartridges.py "$GAMES"`.
+
+## Pac-Man score rollover
+
+We played through 999 mazes of the Namco cartridge using the controller
+log from [wcgbg’s submission](https://tasvideos.org/4955S). One added
+neutral frame kept the recording in sync. Without it, play fell back to
+the title demo. Two runs matched at all 1,551 checkpoints through
+2,786,047 frames.
+
+The difficulty byte at `$68` stops increasing at 22. To check progress
+past that point, the [maze test](../tests/pacman_maze.py) also reads the
+six score digits at `$70–$75` at every annotated maze and the final
+Ready screen. It checks a gain of 12,080 per maze from maze 23 onward.
+The score changed from 9,998,800 to 10,880 across maze 836. It showed
+1,979,920 at frame 2,782,447, after 999 clears. We count this as a
+score result because play continues. Reproduce the controller-only run
+with `python3 tests/pacman_maze.py "$GAMES" --fetch`.
 
 ## Power cycles and editor projects
 

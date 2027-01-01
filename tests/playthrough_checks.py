@@ -227,6 +227,19 @@ class ControllerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate([row], [row], True)
 
+    def test_maze_score(self):
+        from pacman_maze import verify_maze
+        ram = bytearray(2048)
+        ram[0x68] = 22
+        for cleared, value in [(835, 9998800), (836, 10880), (999, 1979920)]:
+            ram[0x70:0x76] = bytes(map(int, f'{value//10:06d}'[::-1]))
+            self.assertEqual(verify_maze(cleared, ram), value)
+            with self.assertRaises(ValueError):
+                verify_maze(cleared-1, ram)
+        ram[0x70] = 10
+        with self.assertRaises(ValueError):
+            verify_maze(999, ram)
+
     def test_reference_summary(self):
         frames = ['1800','3600','5400','7200','9000']
         a = [0,0,0.2,None,0.4]
