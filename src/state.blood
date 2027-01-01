@@ -38,6 +38,12 @@ fn freeze(c: Console) -> Vec<u8> {
     if c.bus.board.id==19 { pack_Namco(mut w,c.bus.board.n163) }
     if vrc6(c.bus.board.id) { pack_Vrc6Sound(mut w,c.bus.board.v6) }
     if c.bus.paddle.limit!=0 { pack_Paddle(mut w,c.bus.paddle) }
+    // A 5B that has been written follows under its own tag. Without one,
+    // mapper 69 keeps its format.
+    if c.bus.board.s5b.used {
+        w.push_u32_le(SUNSOFT_SCHEMA)
+        pack_Sunsoft5b(mut w,c.bus.board.s5b)
+    }
     w.push_bytes(c.bus.video.tint[0..])
     let sum=std.hash.crc32(w.view_of())
     w.push_u32_le(sum)
@@ -69,7 +75,7 @@ fn valid_pipeline(p: Video) -> bool {
 }
 
 fn valid_sound(a: Synth) -> bool {
-    if a.phase>=sample_clock(a) || !(a.dc>=0.0 && a.dc<=1.1) || a.dac>127 ||
+    if a.phase>=sample_clock(a) || !(a.dc>=0.0 && a.dc<=2.1) || a.dac>127 ||
         a.countdown==0 || a.countdown>428 || a.bits==0 || a.bits>8 ||
         a.seq>five_end(a) || a.location<32768 || a.start<49152 || a.size==0 || a.size>4081 ||
         a.left>4081 || a.voices[2].phase>=32 { return false }
@@ -175,6 +181,13 @@ fn restore_payload(mut c: Console, payload: [u8], tint: [u8], mask: u8, paddle: 
         let p=copy.bus.paddle
         if p.started>copy.bus.cycles || p.limit<196 || p.limit>516 || p.cleared>p.limit || p.low>1 ||
             (p.started!=0 && p.cleared.to_u64()>(copy.bus.cycles-p.started)/24) { return false }
+    }
+    copy.bus.board.s5b=Sunsoft5b {}
+    if copy.bus.board.id==69 && r.remaining()!=0 {
+        let tag=r.u32_le() ?? return false
+        let _=unpack_Sunsoft5b(mut r,mut copy.bus.board.s5b) ?? return false
+        let s=copy.bus.board.s5b
+        if tag!=SUNSOFT_SCHEMA || !s.used || s.elapsed>15 || s.ramp>63 || s.lfsr==0 || s.lfsr>0x1ffff { return false }
     }
     if r.remaining()!=0 || copy.bus.video.pending_mask>511 || copy.bus.dma>256 || copy.bus.cycles>=0x4000000000000000 ||
         !valid_pipeline(copy.bus.video) || !valid_sound(copy.bus.synth) ||
