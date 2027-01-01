@@ -29,7 +29,7 @@ Alien³,review,tas2713 tas4485
 All-Pro Basketball,loss,match008
 Alpha Mission,unrouted,
 Amagon,miss,tas1924 tas710
-American Gladiators,review,tas2168
+American Gladiators,ending,tas2168
 Anticipation,unrouted,
 Arch Rivals: A Basketbrawl!,loss,match006
 Archon,result,legacy14 tas2124 tas2211
@@ -77,7 +77,7 @@ Bionic Commando,ending,legacy03 legacy06 tas3613 tas6228
 "Black Bass, The",unrouted,
 Blades of Steel,review,sub8159
 Blaster Master,review,tas2273 tas365
-"Blue Marlin, The",review,tas4657
+"Blue Marlin, The",miss,tas4657
 "Blues Brothers, The",review,tas1172 tas1390 tas364 tas912
 Bo Jackson Baseball,unrouted,
 Bomberman,miss,sub10639
@@ -318,7 +318,7 @@ KlashBall,loss,match010
 Knight Rider,unrouted,
 "Krion Conquest, The",ending,tas337 tas3868 tas596
 Krusty's Fun House,unrouted,
-Kung Fu,miss,tas6908
+Kung Fu,ending,tas6908
 Kung-Fu Heroes,unavailable,
 L'Empereur,unrouted,
 Laser Invasion,unrouted,
@@ -362,7 +362,7 @@ Marble Madness,result,legacy17 tas4349
 Mario Bros.,review,poll038
 Mario Is Missing!,unrouted,
 Mario's Time Machine,ending,tas4499
-Mechanized Attack,review,tas4261
+Mechanized Attack,ending,tas4261
 Mega Man,ending,tas2601
 Mega Man 2,miss,tas1346 tas1649 tas4006 tas4057 tas4410
 Mega Man 3,miss,tas871
@@ -377,7 +377,7 @@ Metroid,ending,poll013 tas1144 tas1320 tas1413 tas1443 tas6725
 Michael Andretti's World GP,unrouted,
 Mickey Mousecapade,miss,poll046 tas3000 tas842
 Mickey's Adventure in Numberland,miss,tas4028
-Mickey's Safari in Letterland,review,tas5068
+Mickey's Safari in Letterland,miss,tas5068
 Might and Magic: Secret of the Inner Sanctum,miss,tas4727 tas5532 tas5641
 Mighty Bomb Jack,unavailable,
 Mighty Final Fight,ending,tas3538
@@ -439,7 +439,7 @@ Predator,miss,tas6861
 Prince of Persia,miss,tas4158 tas4651 tas502
 Princess Tomato in the Salad Kingdom,miss,tas2130
 Pro Sport Hockey,loss,match135
-Pro Wrestling,miss,tas4619
+Pro Wrestling,ending,tas4619
 Punch-Out!!,unavailable,
 "Punisher, The",miss,tas4269
 Puss 'n Boots: Pero's Great Adventure,review,tas4852
@@ -602,7 +602,7 @@ Tombs and Treasure,unrouted,
 Top Gun,unavailable,
 Top Gun: The Second Mission,review,sub1851 sub4967
 "Top Players' Tennis, Chris Evert & Ivan Lendl in",unrouted,
-Total Recall,review,tas2476
+Total Recall,ending,tas2476
 Totally Rad,miss,tas686
 Touchdown Fever,unrouted,
 Toxic Crusaders,unrouted,

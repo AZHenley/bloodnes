@@ -1,10 +1,10 @@
 # Full-length playthroughs
 
 We tried 887 distinct controller recordings on 493 games.
-We reviewed endings in 104 games and match, race or score outcomes in 41 more.
+We reviewed endings in 109 games and match, race or score outcomes in 41 more.
 Other completed matches included 1 draw and 30 losses.
 Another 4 reached a milestone short of a full ending. Of the rest, 191 missed a target,
-2 halted and 120 still need review.
+2 halted and 115 still need review.
 We count each game once by its strongest observed outcome. A game with a
 successful route can still have other routes that fail. These are selected
 paths, including tool-assisted shortcuts and glitches.
@@ -635,12 +635,28 @@ listed under the filename in the route log.
 
 ## Compare independent cores
 
-The [comparison log](route-comparisons.csv) covers 267 recordings across
-224 games. Of 11,213 sampled pictures, 1,515 matched both cores, 2,290
-matched only FCEUmm, 851 matched only Nestopia, 6,395 differed from both
-and 162 were inconclusive. The sample includes 69 missed routes and
+The [comparison log](route-comparisons.csv) covers 272 recordings across
+229 games. Of 11,336 sampled pictures, 1,519 matched both cores, 2,328
+matched only FCEUmm, 851 matched only Nestopia, 6,476 differed from both
+and 162 were inconclusive. The sample includes 71 missed routes and
 favors recordings with reviewed outcomes. Longer routes contribute more
 samples. These totals do not estimate the percentage of games that work.
+
+American Gladiators reached the podium before the old test stopped.
+Letting the game run without more input revealed Grand Champion and
+3,310 points at frame 66,600. FCEUmm matched all 42 samples, Nestopia
+the first four. The longer wait also let Total Recall finish displaying
+the epilogue. Neither core matched that route at the original timing.
+With identical inputs Nestopia matched three of 16 pictures, including
+the last one. FCEUmm matched none.
+
+Kung Fu reunited Thomas and Sylvia after two extra idle frames at startup.
+Neither core matched a sample with the original timing. Giving FCEUmm
+the same two idle frames reproduced all 14 samples. In Pro Wrestling
+and Mechanized Attack, switching from zeroed to striped startup RAM
+on Bloodnes led to the double championship and mission credits respectively.
+Neither reference matched any of their 51 samples. Those endings are
+repeatable on Bloodnes but still lack independent confirmation.
 
 World Champ reached the heavyweight title, retirement message and The End
 with one extra idle frame at startup. With the original timing, Nestopia
