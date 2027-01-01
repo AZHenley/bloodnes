@@ -1,10 +1,10 @@
 # Full-length playthroughs
 
 We tried 888 distinct controller recordings on 493 games.
-We reviewed endings in 113 games and match, race or score outcomes in 44 more.
-Other completed matches included 1 draw and 31 losses.
-Another 4 reached a milestone short of a full ending. Of the rest, 185 missed a target,
-2 halted and 113 still need review.
+We reviewed endings in 114 games and match, race or score outcomes in 44 more.
+Other completed matches included 1 draw and 33 losses.
+We recorded milestones in 17 games. The recordings missed their targets in
+282 games and the CPU halted in 2.
 We count each game once by its strongest observed outcome. A game with a
 successful route can still have other routes that fail. These are selected
 paths, including tool-assisted shortcuts and glitches.
@@ -28,6 +28,44 @@ paths, including tool-assisted shortcuts and glitches.
 - [Checkpoints](../tests/route_checks.csv) record the CPU, RAM, picture and
   cumulative audio checks. These baselines come from Bloodnes itself.
   They help detect regressions. They cannot independently prove hardware accuracy.
+
+## What the saved frames show
+
+We reviewed the 378 remaining recordings and five alternate-cartridge runs.
+Each now cites specific frames. Seven recordings showed endings, including
+two for **Attack of the Killer Tomatoes**. The chamber collapses and the
+hero gives a thumbs-up beside the splatter. Counting repeat endings once
+added one game to the total. Monopoly showed a win for player two.
+We also found three losses, 27 milestones and 345 misses across the two
+manifests. The milestones include two passwords that go straight to an
+ending without playing the game.
+
+A **miss** means the saved samples did not establish the goal. The last
+sample may show an unfinished level, a menu or an attract sequence. A
+screen can also come and go between samples. Of the 74 missed recordings
+with [independent comparisons](route-comparisons.csv), two matched both
+reference cores at every checkpoint. The CPU halts in Final Fantasy and
+Treasure Master are separate findings [described below](#findings-to-reproduce).
+
+To break down the 282 games with only misses, run
+`python3 tests/playthrough_report.py --misses`. We have no reference
+comparison for 218. For 55, at least one sampled picture differed from
+both FCEUmm and Nestopia. A single input arriving on a different frame
+can account for many such differences. Of the remaining nine games,
+four had a recording where every sample matched at least one reference.
+The other five had inconclusive samples in every compared recording.
+
+Across both manifests we checked the stored controller streams and
+34,380 checkpoints covering 56,340,175 frames. We verified the PNG data
+in every saved picture. In 33,548 indexed pictures we could also compare
+the palette indices directly with the video CRC. The other 832 pictures
+store RGB colors, which can represent multiple palette indices.
+
+Run `python3 tests/playthrough_report.py --by-cartridge` to group the 912
+runs by cartridge data. Of 737 distinct payloads in the local library,
+514 have selected recordings and 223 have [exploration only](#whole-library-controller-tests).
+Different releases can share a game name. The US checklist uses only
+the releases matching its catalog.
 
 ## Check the recording’s cartridge
 
@@ -55,10 +93,11 @@ the original cartridge at every sample. The other 16 have the first
 different sample listed. A difference in one field is enough to flag it.
 
 Jaws reached The End, Home Alone showed the arrest and Rescue completed
-its mission. Sixteen runs missed their target and five still need review. The US Short
+its mission. Nineteen runs missed their target and two reached milestones.
+Bigfoot crossed a finish line and returned to the race menu. The US Short
 Order / Eggsplode! file matched the original Power Pad recording’s checksum.
 All 11 checkpoints agreed with the alternate copy over 13,700 frames.
-The score of 2,200 remains under review. In Golf, the last
+Both showed 2,200 points on the scoreboard without a confirmed win. In Golf, the last
 controller poll arrived 489 frames earlier on the second copy, which
 was still on hole one. Die Hard missed the rescue.
 
@@ -509,13 +548,20 @@ the stream hash includes the adjustment. Each latch supplies two pad
 masks regardless of the number of latches per frame. The runner does not adjust timings in the middle of a run.
 
 A MATCH means the trace repeated, including known misses. Use
-`--require-goals` to return status 2 for drawn or lost matches, missed targets, unresolved routes or
-a reproduced halt. This checks the recorded goal for each selected route.
+`--require-goals` to return status 2 if any selected route lacks an ending
+or a result. This includes partial milestones and reproduced halts.
 A missing recording or changed checkpoint returns status 1.
 A milestone such as the Tetris score cap is distinct from an ending.
 
 ## Findings to reproduce
 
+- **Barbie, tas2984.** The selected recording stayed on the pink platform
+  stage. Two separate archived trials skipped one idle frame at startup,
+  one with zeroed RAM and one with striped RAM. Both showed 73,400 points
+  at level completion (44,491), the jet (45,000), the ballroom (46,800),
+  a heart silhouette (48,600) and the title (48,991). All five picture
+  checksums agreed. These trials used different settings from the recorded
+  baseline, so we kept the original miss and excluded them from the tally.
 - **Home Alone, tas5109.** The [recording](https://tasvideos.org/5109M)
   contains 1,074 frames of input. Our original test stopped 1,800 frames
   later with the building on screen. We tried seven startup alignments,
@@ -670,7 +716,7 @@ listed under the filename in the route log.
 The [comparison log](route-comparisons.csv) covers 277 recordings across
 233 games. Of 11,470 sampled pictures, 1,517 matched both cores, 2,342
 matched only FCEUmm, 910 matched only Nestopia, 6,538 differed from both
-and 163 were inconclusive. The sample includes 68 missed routes and
+and 163 were inconclusive. The sample includes 74 missed routes and
 favors recordings with reviewed outcomes. Longer routes contribute more
 samples. These totals do not estimate the percentage of games that work.
 

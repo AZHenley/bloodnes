@@ -2,20 +2,20 @@ game,status,routes
 10-Yard Fight,loss,match000
 1942,unrouted,
 1943: The Battle of Midway,miss,sub336 sub4603 sub4604 sub973
-"3-D Battles of Worldrunner, The",review,tas3690
+"3-D Battles of Worldrunner, The",miss,tas3690
 720°,unrouted,
 8 Eyes,ending,legacy05 tas1158
 Abadox: The Deadly Inner War,miss,tas2194
 "Addams Family, The",miss,tas1021
 "Addams Family, The: Pugsley's Scavenger Hunt",ending,tas3748
 Adventure Island,ending,legacy02 tas3667
-Adventure Island II,review,tas1866
+Adventure Island II,miss,tas1866
 Adventure Island III,ending,tas3067 tas4462 tas475 tas833
-"Adventures in the Magic Kingdom, Disney's",review,tas3779
-"Adventures of Bayou Billy, The",review,tas236 tas3139 tas988
+"Adventures in the Magic Kingdom, Disney's",miss,tas3779
+"Adventures of Bayou Billy, The",miss,tas236 tas3139 tas988
 Adventures of Dino Riki,miss,sub5410 sub5419
 "Adventures of Gilligan's Island, The",unrouted,
-Adventures of Lolo,review,tas4143
+Adventures of Lolo,miss,tas4143
 Adventures of Lolo 2,ending,tas2912 tas3085 tas3421 tas3747 tas940
 Adventures of Lolo 3,miss,tas1121 tas4177
 "Adventures of Rad Gravity, The",ending,tas281 tas2850 tas293
@@ -24,8 +24,8 @@ Adventures of Tom Sawyer,miss,poll016 poll048 tas2185
 Air Fortress,miss,tas2164
 Airwolf,unrouted,
 Al Unser Jr. Turbo Racing,unrouted,
-Alfred Chicken,review,tas3459 tas5767
-Alien³,review,tas2713 tas4485
+Alfred Chicken,miss,tas3459 tas5767
+Alien³,miss,tas2713 tas4485
 All-Pro Basketball,loss,match008
 Alpha Mission,unrouted,
 Amagon,miss,tas1924 tas710
@@ -38,28 +38,28 @@ Arkista's Ring,unrouted,
 Astyanax,miss,poll015 tas1153 tas2102 tas4627
 Athena,unrouted,
 Athletic World,result,tas4900
-Attack of the Killer Tomatoes,review,tas2491 tas3312
+Attack of the Killer Tomatoes,ending,tas2491 tas3312
 Back to the Future,miss,tas5002
 Back to the Future II & III,miss,tas2169
 Bad Dudes,miss,tas1244
 Bad News Baseball,loss,match134
 Bad Street Brawler,miss,sub703
-Balloon Fight,review,poll035 tas2944 tas4850
+Balloon Fight,milestone,poll035 tas2944 tas4850
 Bandai Golf: Challenge Pebble Beach,unrouted,
 Bandit Kings of Ancient China,unrouted,
-Barbie,review,tas2984
+Barbie,miss,tas2984
 "Bard's Tale, The: Tales of the Unknown",unrouted,
 Barker Bill's Trick Shooting,result,match120
 Base Wars: Cyber Stadium Series,unrouted,
 Baseball,result,tas4258
-Baseball Simulator 1.000,review,sub1644
+Baseball Simulator 1.000,miss,sub1644
 Baseball Stars,unrouted,
 Baseball Stars II,unrouted,
 Bases Loaded,unrouted,
 "Bases Loaded 3, Ryne Sandberg Plays",unrouted,
 Bases Loaded 4,unrouted,
 Bases Loaded II: Second Season,unrouted,
-Batman,review,poll006 tas5080 tas5350 tas5598 tas6038
+Batman,miss,poll006 tas5080 tas5350 tas5598 tas6038
 Batman Returns,unrouted,
 Batman: Return of the Joker,miss,tas1087
 Battle Chess,result,poll036
@@ -67,26 +67,26 @@ Battle Chess,result,poll036
 "Battle Tank, Garry Kitchen's",unrouted,
 Battleship,ending,tas4946
 Battletoads,ending,poll030 poll049 poll050 tas310 tas3124 tas3179 tas3528 tas4207 tas4250 tas4267 tas4271
-Battletoads & Double Dragon: The Ultimate Team,review,tas4323
+Battletoads & Double Dragon: The Ultimate Team,miss,tas4323
 Beetlejuice,miss,tas6863
-Best of the Best: Championship Karate,review,tas6595
-Bigfoot,review,variant/sub447
+Best of the Best: Championship Karate,miss,tas6595
+Bigfoot,milestone,variant/sub447
 Bill & Ted's Excellent Video Game Adventure,unrouted,
 Bill Elliott's NASCAR Challenge,unrouted,
 Bionic Commando,ending,legacy03 legacy06 tas3613 tas6228
 "Black Bass, The",unrouted,
-Blades of Steel,review,sub8159
-Blaster Master,review,tas2273 tas365
+Blades of Steel,miss,sub8159
+Blaster Master,miss,tas2273 tas365
 "Blue Marlin, The",miss,tas4657
-"Blues Brothers, The",review,tas1172 tas1390 tas364 tas912
+"Blues Brothers, The",miss,tas1172 tas1390 tas364 tas912
 Bo Jackson Baseball,unrouted,
 Bomberman,miss,sub10639
 Bomberman II,unrouted,
 Bonk's Adventure,ending,tas3814
 Boulder Dash,ending,tas3388
-"Boy and His Blob, A: Trouble on Blobolonia, David Crane's",review,tas1514 tas2692
-Bram Stoker's Dracula,review,tas1951 tas6149
-Break Time: The National Pool Tour,review,tas4854
+"Boy and His Blob, A: Trouble on Blobolonia, David Crane's",miss,tas1514 tas2692
+Bram Stoker's Dracula,miss,tas1951 tas6149
+Break Time: The National Pool Tour,miss,tas4854
 BreakThru,miss,tas2203 tas2789
 Bubble Bobble,ending,tas1449
 Bubble Bobble: Part 2,unrouted,
@@ -97,7 +97,7 @@ Bump 'n' Jump,miss,sub4023
 Burai Fighter,unrouted,
 BurgerTime,miss,tas4094
 Cabal,miss,sub912 sub913
-Caesars Palace,review,tas5084
+Caesars Palace,miss,tas5084
 California Games,miss,tas2188
 Capcom's Gold Medal Challenge '92,unrouted,
 Captain America and the Avengers,ending,tas2140 tas2856
@@ -111,7 +111,7 @@ Castlequest,unrouted,
 Castlevania,miss,poll001 poll044 tas3865 tas6630
 Castlevania II: Simon's Quest,miss,tas1119 tas290 tas3400 tas933
 Castlevania III: Dracula's Curse,miss,poll014 tas2753 tas4218 tas4895 tas6974 tas7006
-Caveman Games,review,sub5336
+Caveman Games,miss,sub5336
 Championship Bowling,result,match147 tas5064
 Championship Pool,unrouted,
 "Chessmaster, The",result,tas5221
@@ -123,24 +123,24 @@ City Connection,miss,tas3753
 Clash At Demonhead,ending,tas2069
 Classic Concentration,result,tas4952
 Cliffhanger,ending,tas3752
-Clu Clu Land,review,tas2161
-Cobra Command,review,tas2498
+Clu Clu Land,miss,tas2161
+Cobra Command,miss,tas2498
 Cobra Triangle,miss,tas3347 tas425
 Code Name: Viper,miss,poll008 tas4941 tas5015 tas5166
-Color A Dinosaur,review,tas5332 tas5436 tas5913 tas7111
+Color A Dinosaur,milestone,tas5332 tas5436 tas5913 tas7111
 Commando,miss,tas6736
 Conan,miss,tas3765
 Conflict,unrouted,
 Conquest of the Crystal Palace,ending,tas2885 tas3713
-Contra,review,tas1926
+Contra,miss,tas1926
 Contra Force,miss,tas1561 tas4062
 Cool World,unrouted,
 Cowboy Kid,unrouted,
-Crash 'n The Boys: Street Challenge,review,tas3513
+Crash 'n The Boys: Street Challenge,miss,tas3513
 Crystalis,miss,tas1322 tas1997 tas348
 Cyberball,loss,match019 tas5119
 Cybernoid: The Fighting Machine,miss,tas2121 tas3282
-Dance Aerobics,review,tas7290
+Dance Aerobics,milestone,tas7290
 Darkman,ending,tas4848
 "Darkwing Duck, Disney's",ending,tas4681 tas4739 tas951
 Dash Galaxy in the Alien Asylum,miss,tas4254
@@ -148,19 +148,19 @@ Day Dreamin' Davey,unrouted,
 Days of Thunder,unrouted,
 Deadly Towers,miss,tas503
 Defender II,unrouted,
-Defender of the Crown,review,tas2432
+Defender of the Crown,miss,tas2432
 Defenders of Dynatron City,ending,tas5035
 Demon Sword,miss,variant/tas1163 variant/tas6782 variant/tas965 variant/tas968
 Desert Commander,unrouted,
 Destination Earthstar,unrouted,
-Destiny of an Emperor,review,tas1517 tas4206 tas556
+Destiny of an Emperor,miss,tas1517 tas4206 tas556
 Dick Tracy,miss,sub3576
 Die Hard,ending,tas4394
 Dig Dug II: Trouble in Paradise,miss,sub10227 sub3158
 Digger T. Rock: The Legend of the Lost City,ending,tas1571 tas3082
 Dirty Harry,unrouted,
 Donkey Kong,miss,poll002 poll047 tas1316 tas1352 tas359 tas841
-Donkey Kong 3,review,tas2175 tas5172
+Donkey Kong 3,milestone,tas2175 tas5172
 Donkey Kong Classics,miss,sub7903 sub7904
 Donkey Kong Jr.,miss,tas1078 tas1388
 Donkey Kong Jr. Math,result,tas4880
@@ -178,7 +178,7 @@ Dragon Spirit: The New Legend,unrouted,
 Dragon Warrior,miss,tas4064 tas440
 Dragon Warrior II,miss,tas4296 tas533
 Dragon Warrior III,miss,tas3093 tas838 tas931 tas955
-Dragon Warrior IV,review,tas3184 tas5288
+Dragon Warrior IV,miss,tas3184 tas5288
 Dragon's Lair,ending,tas4957
 "DragonStrike, Advanced Dungeons & Dragons",unrouted,
 Duck Hunt,result,duckgame
@@ -188,12 +188,12 @@ Dungeon Magic: Sword of the Elements,ending,tas1199
 Dusty Diamond's All-Star Softball,unrouted,
 Dynowarz: The Destruction of Spondylus,unrouted,
 Déjà Vu,ending,tas1133 tas1260 tas1952 tas7044
-Elevator Action,review,tas1407 tas3094 tas471
+Elevator Action,milestone,tas1407 tas3094 tas471
 Eliminator Boat Duel,unrouted,
 Excitebike,miss,tas1070 tas1348 tas297 tas517
 F-117a Stealth Fighter,unrouted,
 F-15 Strike Eagle,unrouted,
-"Family Feud, The All New",review,tas4931
+"Family Feud, The All New",miss,tas4931
 Faria,unrouted,
 Faxanadu,ending,tas3297
 Felix the Cat,ending,tas1625
@@ -201,15 +201,15 @@ Ferrari Grand Prix Challenge,loss,match146
 Fester's Quest,miss,tas2949
 Final Fantasy,halt,tas4468
 Fire'n Ice,ending,tas2160 tas7125 tas7438
-Fisher-Price: Firehouse Rescue,review,tas2306
+Fisher-Price: Firehouse Rescue,milestone,tas2306
 Fisher-Price: I Can Remember,miss,sub3693
 Fisher-Price: Perfect Fit,miss,sub3699
-Fist of the North Star,review,tas2873 tas4563 tas484
+Fist of the North Star,miss,tas2873 tas4563 tas484
 Flight of the Intruder,unrouted,
-"Flintstones, The: The Rescue of Dino & Hoppy",review,tas302 tas3208 tas532
-"Flintstones, The: The Surprise at Dinosaur Peak!",review,tas5872
+"Flintstones, The: The Rescue of Dino & Hoppy",miss,tas302 tas3208 tas532
+"Flintstones, The: The Surprise at Dinosaur Peak!",miss,tas5872
 Flying Dragon: The Secret Scroll,miss,tas7408
-Flying Warriors,review,sub7410
+Flying Warriors,milestone,sub7410
 Formula One: Built to Win,unrouted,
 Fox's Peter Pan & The Pirates: The Revenge of Captain Hook,unrouted,
 Frankenstein: The Monster Returns,miss,tas2877
@@ -220,20 +220,20 @@ G.I. Joe,miss,tas558 tas999
 G.I. Joe: The Atlantis Factor,miss,tas1552 tas3017
 Galaga: Demons of Death,result,tas5557
 Galaxy 5000: Racing in the 51st Century,loss,match145
-Gargoyle's Quest II,review,tas4011
+Gargoyle's Quest II,miss,tas4011
 Gauntlet,miss,tas2863 tas371
 Gauntlet II,unrouted,
 Gemfire,unrouted,
 Genghis Khan,unrouted,
 George Foreman's KO Boxing,result,match136 match148
-Ghostbusters,review,tas1956
+Ghostbusters,miss,tas1956
 Ghostbusters II,miss,tas4973
 Ghosts 'n Goblins,milestone,tas3032 tas3173 tas4469 tas7456
 Ghoul School,ending,tas1587
 Goal!,loss,match009
 Goal! Two,unrouted,
 Godzilla 2: War of the Monsters,miss,tas4575
-Godzilla: Monster of Monsters!,review,tas5003
+Godzilla: Monster of Monsters!,miss,tas5003
 Golf,result,legacy31
 Golf Grand Slam,unrouted,
 Golgo 13: The Mafat Conspiracy,unrouted,
@@ -244,7 +244,7 @@ Gradius,ending,tas711
 "Great Waldo Search, The",ending,tas2768 tas2792
 Greg Norman's Golf Power,unrouted,
 Gremlins 2: The New Batch,miss,tas1325 tas225 tas232 tas3002
-"Guardian Legend, The",review,tas2990
+"Guardian Legend, The",miss,tas2990
 Guerrilla War,miss,tas1069 tas771
 Gumshoe,miss,tas2189
 Gun Nac,unrouted,
@@ -254,9 +254,9 @@ Gyruss,unrouted,
 Harlem Globetrotters,unrouted,
 Hatris,unrouted,
 Heavy Barrel,unrouted,
-Heavy Shreddin',review,tas2183 tas4897
+Heavy Shreddin',miss,tas2183 tas4897
 "Heroes of the Lance, Advanced Dungeons & Dragons",ending,tas2181 tas4147 tas4196 tas4252
-High Speed,review,tas1228
+High Speed,miss,tas1228
 "Hillsfar, Advanced Dungeons & Dragons",unrouted,
 Hogan's Alley,result,match121 sub2059
 Hollywood Squares,miss,tas4915
@@ -264,22 +264,22 @@ Home Alone,ending,tas5109
 Home Alone 2: Lost in New York,miss,tas5356
 Hook,ending,tas1573
 Hoops,loss,match133
-Hudson Hawk,review,tas3290
+Hudson Hawk,miss,tas3290
 "Hunt for Red October, The",unrouted,
 Hydlide,ending,tas2699 tas760
-Ice Climber,review,tas2963 tas7500
+Ice Climber,miss,tas2963 tas7500
 Ice Hockey,loss,tas5082
 Ikari Warriors,ending,tas3984
 Ikari Warriors II: Victory Road,ending,tas4277 tas4338
 Ikari Warriors III: The Rescue,unrouted,
 Image Fight,unrouted,
-"Immortal, Will Harvey Presents The",review,tas3447 tas3923
+"Immortal, Will Harvey Presents The",miss,tas3447 tas3923
 "Incredible Crash Dummies, The",unrouted,
-Indiana Jones and The Last Crusade,review,tas1915
+Indiana Jones and The Last Crusade,miss,tas1915
 Indiana Jones and the Temple of Doom,unrouted,
-"Indy Heat, Danny Sullivan's",review,tas6351
+"Indy Heat, Danny Sullivan's",miss,tas6351
 Infiltrator,unrouted,
-Iron Tank: The Invasion of Normandy,review,tas2412
+Iron Tank: The Invasion of Normandy,miss,tas2412
 IronSword: Wizards & Warriors II,ending,legacy10 tas4839
 Isolated Warrior,unrouted,
 Jack Nicklaus' Greatest 18 Holes of Major Championship Golf,unrouted,
@@ -295,12 +295,12 @@ Jimmy Connors Tennis,unrouted,
 Joe & Mac,ending,tas2196 tas3149
 John Elway's Quarterback,loss,match137
 Jordan vs. Bird: One on One,unrouted,
-Journey to Silius,review,tas1014 tas2002 tas3380 tas4826
+Journey to Silius,miss,tas1014 tas2002 tas3380 tas4826
 Joust,unavailable,
 "Jungle Book, Disney's The",ending,tas2136 tas5090 tas5292
 Jurassic Park,miss,tas2878
-Kabuki: Quantum Fighter,review,tas2921 tas467
-Karate Champ,review,poll025
+Kabuki: Quantum Fighter,miss,tas2921 tas467
+Karate Champ,miss,poll025
 "Karate Kid, The",miss,tas217 tas768 tas888 tas891
 Karnov,unavailable,
 Kick Master,miss,tas1174 tas431
@@ -323,7 +323,7 @@ Kung-Fu Heroes,unavailable,
 L'Empereur,unrouted,
 Laser Invasion,unrouted,
 Last Action Hero,miss,tas4935
-"Last Ninja, The",review,tas2855 tas2870 tas4761
+"Last Ninja, The",miss,tas2855 tas2870 tas4761
 "Last Starfighter, The",unrouted,
 Lee Trevino's Fighting Golf,miss,tas3150
 Legacy of the Wizard,ending,tas279 tas4662 tas884 tas969
@@ -345,7 +345,7 @@ Lode Runner,miss,poll043 tas4559 tas7345
 Loopz,unrouted,
 Low G Man: The Low Gravity Man,miss,tas2043 tas4612
 Lunar Pool,miss,tas6368
-M.C. Kids,miss,tas1254 tas4282 tas4370 tas561 tas697
+M.C. Kids,milestone,tas1254 tas4282 tas4370 tas561 tas697
 M.U.L.E.,unrouted,
 M.U.S.C.L.E.: Tag Team Match,unavailable,
 Mach Rider,unrouted,
@@ -353,13 +353,13 @@ Mad Max,miss,tas2197
 Magic Darts,result,match139
 Magic Johnson's Fast Break,unavailable,
 "Magic of Scheherazade, The",miss,tas3736
-Magician,review,tas1288 tas1446
+Magician,miss,tas1288 tas1446
 Magmax,unrouted,
 Major League Baseball,unrouted,
 Maniac Mansion,miss,tas1054 tas444 tas5318 tas6029
 Mappy-Land,unrouted,
 Marble Madness,result,legacy17 tas4349
-Mario Bros.,review,poll038
+Mario Bros.,miss,poll038
 Mario Is Missing!,unrouted,
 Mario's Time Machine,ending,tas4499
 Mechanized Attack,ending,tas4261
@@ -368,11 +368,11 @@ Mega Man 2,miss,tas1346 tas1649 tas4006 tas4057 tas4410
 Mega Man 3,miss,tas871
 Mega Man 4,miss,tas1444 tas3010
 Mega Man 5,miss,tas1549 tas476 tas6424
-Mega Man 6,review,tas1083 tas3066 tas565
-Mendel Palace,review,tas1673
+Mega Man 6,miss,tas1083 tas3066 tas565
+Mendel Palace,miss,tas1673
 Metal Gear,miss,tas2312 tas3116 tas3233 tas3857
-Metal Mech: Man & Machine,review,tas2407
-Metal Storm,review,tas303 tas3141
+Metal Mech: Man & Machine,miss,tas2407
+Metal Storm,miss,tas303 tas3141
 Metroid,ending,poll013 tas1144 tas1320 tas1413 tas1443 tas6725
 Michael Andretti's World GP,unrouted,
 Mickey Mousecapade,miss,poll046 tas3000 tas842
@@ -388,13 +388,13 @@ Milon's Secret Castle,miss,tas557
 Mission: Impossible,miss,tas2747 tas3178
 Monopoly,result,legacy20 legacy21 legacy22 tas6041 tas6074 tas717
 Monster In My Pocket,miss,tas1192 tas6018
-Monster Party,review,tas1753
+Monster Party,miss,tas1753
 Monster Truck Rally,loss,match143
 Motor City Patrol,unrouted,
 Ms. Pac-Man,unrouted,
 MTV's Remote Control,unrouted,
 Muppet Adventure: Chaos at the Carnival,unrouted,
-"Mutant Virus, The: Crisis in a Computer World",review,tas4134
+"Mutant Virus, The: Crisis in a Computer World",miss,tas4134
 Mystery Quest,miss,tas2416
 NARC,unrouted,
 NES Open Tournament Golf,unrouted,
@@ -402,16 +402,16 @@ NES Play Action Football,loss,match021
 NFL,loss,match020
 Nigel Mansell's World Championship Racing,miss,tas5385
 "Nightmare on Elm Street, A",ending,tas248 tas780
-Nightshade,review,poll022 tas509
+Nightshade,miss,poll022 tas509
 Ninja Crusaders,miss,tas1006
 Ninja Gaiden,miss,poll000 poll045 tas3223 tas4751 tas4812 tas539 tas562
 Ninja Gaiden II: The Dark Sword of Chaos,miss,poll018 tas4353 tas4451 tas4581 tas5441 tas7429
-Ninja Gaiden III: The Ancient Ship of Doom,review,tas246 tas2507 tas6724 tas7309 tas997
+Ninja Gaiden III: The Ancient Ship of Doom,miss,tas246 tas2507 tas6724 tas7309 tas997
 Ninja Kid,miss,tas3416
-Nintendo World Cup,review,sub1908
+Nintendo World Cup,miss,sub1908
 Nobunaga's Ambition,loss,tas2952
 Nobunaga's Ambition II,unrouted,
-North & South,review,tas3591
+North & South,miss,tas3591
 Operation Wolf: Take no Prisoners,unrouted,
 Orb 3-D,miss,tas2805
 Othello,result,sub4550 sub5935
@@ -419,11 +419,11 @@ Overlord,ending,tas4239
 P.O.W.: Prisoners of War,miss,tas5498
 Pac-Man,result,sub4955 sub8149 sub8152 sub8240
 Palamedes,miss,sub5104
-Panic Restaurant,review,tas1040 tas4536
+Panic Restaurant,miss,tas1040 tas4536
 Paperboy,miss,tas749
 Paperboy 2,unrouted,
 Phantom Fighter,unrouted,
-Pictionary,review,tas6413
+Pictionary,miss,tas6413
 Pin-Bot,miss,tas3624
 Pinball,result,match130 tas6951 tas6988 tas7199 tas7229
 Pinball Quest,miss,tas1825 tas746
@@ -434,7 +434,7 @@ Platoon,ending,tas3514
 Popeye,miss,tas2251
 Power Blade,miss,tas1265 tas4080
 Power Blade 2,unrouted,
-Power Punch II,review,sub7063
+Power Punch II,milestone,sub7063
 Predator,miss,tas6861
 Prince of Persia,miss,tas4158 tas4651 tas502
 Princess Tomato in the Salad Kingdom,miss,tas2130
@@ -442,12 +442,12 @@ Pro Sport Hockey,loss,match135
 Pro Wrestling,ending,tas4619
 Punch-Out!!,unavailable,
 "Punisher, The",miss,tas4269
-Puss 'n Boots: Pero's Great Adventure,review,tas4852
+Puss 'n Boots: Pero's Great Adventure,miss,tas4852
 Puzznic,ending,tas1939
 Q*bert,ending,tas2675
 Qix,unrouted,
 R.B.I. Baseball,loss,match025
-R.C. Pro-Am,review,tas3629
+R.C. Pro-Am,miss,tas3629
 R.C. Pro-Am II,miss,tas4909
 "Race America, Alex DeMeo's",unrouted,
 Racket Attack,unrouted,
@@ -457,22 +457,22 @@ Raid on Bungeling Bay,result,tas3396
 Rainbow Islands,miss,tas2178
 Rally Bike,milestone,tas4992
 Rambo,ending,tas4216
-Rampage,review,tas4959
+Rampage,miss,tas4959
 Rampart,unrouted,
 "Ren & Stimpy Show, The: Buckeroo$!",unrouted,
 Renegade,ending,sub10019
 Rescue: The Embassy Mission,result,tas5027
 Ring King,result,sub366
-River City Ransom,review,tas1013 tas2539 tas2553 tas4344 tas944
-RoadBlasters,review,tas7148
+River City Ransom,miss,tas1013 tas2539 tas2553 tas4344 tas944
+RoadBlasters,miss,tas7148
 Robin Hood: Prince of Thieves,miss,sub1524
-Robo Warrior,review,sub5411
-RoboCop,review,tas2846
+Robo Warrior,miss,sub5411
+RoboCop,miss,tas2846
 RoboCop 2,unavailable,
 RoboCop 3,miss,tas1178
 Rock'n' Ball,unrouted,
 Rocket Ranger,miss,tas4905
-"Rocketeer, The",review,tas1942
+"Rocketeer, The",miss,tas1942
 Rockin' Kats,miss,tas1901 tas3145 tas592
 Roger Clemens' MVP Baseball,unrouted,
 Rollerball,unrouted,
@@ -487,25 +487,25 @@ S.C.A.T.: Special Cybernetic Attack Team,unrouted,
 Section Z,ending,tas7000
 Seicross,unrouted,
 Sesame Street 123,unrouted,
-Sesame Street ABC,review,sub5586
+Sesame Street ABC,miss,sub5586
 Sesame Street ABC & 123,unrouted,
 Sesame Street Countdown,unavailable,
 Sesame Street: Big Bird's Hide and Speak,unrouted,
 Shadow of the Ninja,miss,tas3153
 Shadowgate,miss,tas1161 tas1827 tas1858 tas2968 tas3930
-Shatterhand,review,tas1553 tas585
+Shatterhand,miss,tas1553 tas585
 Shingen The Ruler,unrouted,
 Shooting Range,result,match123
-Short Order / Eggsplode!,review,variant/tas4220
-Side Pocket,review,tas4906
+Short Order / Eggsplode!,milestone,variant/tas4220
+Side Pocket,miss,tas4906
 Silent Service,unrouted,
 Silkworm,miss,sub3077
 Silver Surfer,ending,legacy15 tas2120
 "Simpsons, The: Bart vs. The Space Mutants",miss,tas6795
 "Simpsons, The: Bart vs. The World",unavailable,
-"Simpsons, The: Bartman Meets Radioactive Man",review,tas6867
+"Simpsons, The: Bartman Meets Radioactive Man",miss,tas6867
 Skate or Die 2: The Search for Double Trouble,miss,tas708
-Skate or Die!,review,tas4741
+Skate or Die!,miss,tas4741
 Ski or Die,unrouted,
 Sky Kid,unavailable,
 Sky Shark,unrouted,
@@ -535,7 +535,7 @@ Star Trek: 25th Anniversary,unrouted,
 Star Trek: The Next Generation,unrouted,
 Star Voyager,unavailable,
 Star Wars,miss,tas1653 tas305 tas877
-Star Wars: The Empire Strikes Back,review,tas6397
+Star Wars: The Empire Strikes Back,miss,tas6397
 Starship Hector,unrouted,
 StarTropics,ending,legacy00 tas1034
 Stealth ATF,unrouted,
@@ -545,7 +545,7 @@ Street Fighter 2010: The Final Fight,miss,tas369
 Strider,ending,legacy13
 Super C,miss,tas2418 tas2480 tas3239 tas3726 tas3839 tas4555 tas7154
 Super Cars,unrouted,
-Super Dodge Ball,review,tas4976 tas742
+Super Dodge Ball,miss,tas4976 tas742
 Super Glove Ball,ending,tas3489
 Super Jeopardy!,miss,sub3965 sub4447
 Super Mario Bros.,ending,legacy04 legacy12 legacy29 tas2676 tas2977 tas4313 tas4444 tas6555 tas6785 tas6972
@@ -554,7 +554,7 @@ Super Mario Bros. / Duck Hunt / World Class Track Meet,ending,duck3 track003 war
 Super Mario Bros. 2,miss,poll005
 Super Mario Bros. 3,ending,legacy27 poll004 tas3050
 "Super Off Road, Ivan ""Ironman"" Stewart's",miss,tas5294
-Super Pitfall,review,tas2897 tas334 tas6783
+Super Pitfall,miss,tas2897 tas334 tas6783
 Super Spike V'Ball,result,tas3646
 Super Spike V'Ball / Nintendo World Cup,loss,match140
 Super Spy Hunter,miss,tas1155
@@ -568,18 +568,18 @@ T&C Surf Designs: Wood and Water Rage,miss,poll042 tas3314
 T2: Terminator 2: Judgment Day,unavailable,
 Taboo: The Sixth Sense,result,tas5045
 Tag Team Wrestling,loss,match141
-"TaleSpin, Disney's",review,tas2141
+"TaleSpin, Disney's",miss,tas2141
 Target: Renegade,unrouted,
 Tecmo Baseball,unrouted,
 Tecmo Bowl,loss,match131 sub524
 Tecmo Cup: Soccer Game,unrouted,
 Tecmo NBA Basketball,loss,match015
 Tecmo Super Bowl,loss,match017 tas5171
-Tecmo World Wrestling,review,tas5083
+Tecmo World Wrestling,loss,tas5083
 Teenage Mutant Ninja Turtles,miss,tas4543 tas917
 Teenage Mutant Ninja Turtles II: The Arcade Game,miss,tas1716
 Teenage Mutant Ninja Turtles III: The Manhattan Project,miss,tas3872 tas3979 tas4420 tas720 tas983
-Teenage Mutant Ninja Turtles: Tournament Fighters,review,tas5204
+Teenage Mutant Ninja Turtles: Tournament Fighters,miss,tas5204
 Tennis,loss,tas4878
 "Terminator, The",ending,tas1725
 Terra Cresta,unrouted,
@@ -590,48 +590,48 @@ Thunder & Lightning,unavailable,
 Thunderbirds,unrouted,
 Thundercade,unrouted,
 Tiger-Heli,unavailable,
-Time Lord,review,poll020 tas4610
+Time Lord,miss,poll020 tas4610
 Times of Lore,unrouted,
 Tiny Toon Adventures,miss,poll011 tas1575 tas4354 tas4611 tas990
 Tiny Toon Adventures 2: Trouble in Wackyland,miss,poll024 tas2154 tas2433
-Tiny Toon Adventures: Cartoon Workshop,review,sub8009
+Tiny Toon Adventures: Cartoon Workshop,miss,sub8009
 To The Earth,unrouted,
-Toki,review,tas3830
+Toki,miss,tas3830
 Tom & Jerry,ending,tas1043 tas785
 Tombs and Treasure,unrouted,
 Top Gun,unavailable,
-Top Gun: The Second Mission,review,sub1851 sub4967
+Top Gun: The Second Mission,miss,sub1851 sub4967
 "Top Players' Tennis, Chris Evert & Ivan Lendl in",unrouted,
 Total Recall,ending,tas2476
 Totally Rad,miss,tas686
 Touchdown Fever,unrouted,
 Toxic Crusaders,unrouted,
-Track & Field,review,tas970
-Track & Field II,review,tas3251
+Track & Field,milestone,tas970
+Track & Field II,miss,tas3251
 Treasure Master,halt,tas2635
 Trog!,unrouted,
 Trojan,ending,tas2683
 Twin Cobra,unrouted,
 Twin Eagle,unrouted,
-Ultima: Exodus,review,tas2061
+Ultima: Exodus,miss,tas2061
 Ultima: Quest of the Avatar,ending,tas2809
-Ultima: Warriors of Destiny,review,tas4141
+Ultima: Warriors of Destiny,miss,tas4141
 Ultimate Air Combat,unrouted,
 Ultimate Basketball,loss,match018
 "Uncanny X-Men, The",ending,tas2172
 Uncharted Waters,unrouted,
 Uninvited,ending,tas1152 tas382 tas930
-"Untouchables, The",review,tas4885
-Urban Champion,miss,poll041 tas1394 tas1706 tas1859 tas3345
-Vegas Dream,review,tas3176
+"Untouchables, The",miss,tas4885
+Urban Champion,loss,poll041 tas1394 tas1706 tas1859 tas3345
+Vegas Dream,miss,tas3176
 Vice: Project Doom,miss,tas1466 tas3133 tas3305
-Videomation,review,sub4249
-Volleyball,review,sub7993
-Wacky Races,review,tas4953
+Videomation,miss,sub4249
+Volleyball,miss,sub7993
+Wacky Races,miss,tas4953
 Wall Street Kid,ending,tas4844
 Wario's Woods,unrouted,
 Wayne Gretzky Hockey,draw,match012 tas5099
-Wayne's World,review,tas2554
+Wayne's World,miss,tas2554
 WCW World Championship Wrestling,loss,match032
 Werewolf: The Last Warrior,miss,tas1263 tas361
 Wheel of Fortune,unavailable,
@@ -645,8 +645,8 @@ Whomp 'Em,ending,tas6807
 Widget,ending,tas1186
 Wild Gunman,result,duel002 tas6235
 Willow,ending,tas5147
-"Win, Lose or Draw",review,tas5004
-Winter Games,review,tas4891
+"Win, Lose or Draw",miss,tas5004
+Winter Games,miss,tas4891
 Wizardry: Knight of Diamonds,miss,tas1338 tas1421
 Wizardry: Proving Grounds of the Mad Overlord,miss,tas1227
 Wizards & Warriors,ending,legacy18 legacy19 tas929 tas956
@@ -669,8 +669,8 @@ Yo! Noid,ending,tas1321
 Yoshi,unrouted,
 Yoshi's Cookie,milestone,sub6710
 "Young Indiana Jones Chronicles, The",ending,tas7246
-Zanac,review,tas4866 tas734
+Zanac,miss,tas4866 tas734
 Zelda II: The Adventure of Link,ending,legacy01 tas4234 tas4425
 Zen: Intergalactic Ninja,miss,tas1207 tas1282 tas1930
-Zoda's Revenge: StarTropics II,review,tas430
+Zoda's Revenge: StarTropics II,miss,tas430
 Zombie Nation,unrouted,

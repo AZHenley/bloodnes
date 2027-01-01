@@ -1,12 +1,12 @@
 route,game,status,observation,cart_sha256,frames,first_difference
 tas4258,Baseball,miss,Still playing at the frame of the original Game Set,438f6795a3d556872d831ffa3e25588c3885140ec3e36963b3bec637348fa93c,29512,1800
 tas4946,Battleship,miss,Lost battle 2-1 instead of winning the last battle,5eb3c11bf7c591770724dbd3e26add1941985dccf366e20b4c56e7863338ed97,390450,1800
-sub447,Bigfoot,review,Reached the next mud race menu,32fa00d52f39b053c30061d6789944fc61c0c88c885bd8248ff5771fd2f78ae6,116185,52200
+sub447,Bigfoot,milestone,Finish banner at frame 117000 followed by the next Mud Race menu at 119785,32fa00d52f39b053c30061d6789944fc61c0c88c885bd8248ff5771fd2f78ae6,116185,52200
 sub10639,Bomberman,miss,Returned to title,ffc8d542de0d1e21601563f3e51b4a06aaaaee43b00ea6a6263f3c02d6dd1d38,106530,1800
-tas472,Bucky O'Hare,review,Ice stage still on screen at the end,e3aea6a352d52d3bae6034f2206de557d411a44b9baf82e2a18a7e65f26d8c26,90138,16200
+tas472,Bucky O'Hare,miss,Ice stage persists from 90138 through 93738,e3aea6a352d52d3bae6034f2206de557d411a44b9baf82e2a18a7e65f26d8c26,90138,16200
 tas991,Bucky O'Hare,miss,Returned to title,e3aea6a352d52d3bae6034f2206de557d411a44b9baf82e2a18a7e65f26d8c26,80016,
-sub5336,Caveman Games,review,Playaround without verified competition result,c799abe7eae49521b91adc34d1fa03674fee10e81c314e9621f363cfc22d3e23,24263,3600
-tas5064,Championship Bowling,review,Lane visible after the score panel,c3019ec38721f88b1dac09685e8e08d8d5cb316408ae17c02c20cb0b44b29b9a,11019,10800
+sub5336,Caveman Games,miss,Two cavemen on the field at 24263 and 27863 with no final standings,c799abe7eae49521b91adc34d1fa03674fee10e81c314e9621f363cfc22d3e23,24263,3600
+tas5064,Championship Bowling,miss,Lane at 11019 followed by a partial scorecard through 12819,c3019ec38721f88b1dac09685e8e08d8d5cb316408ae17c02c20cb0b44b29b9a,11019,10800
 tas1163,Demon Sword,miss,Returned to title,c408dd19ca49e55173ff2c491868f437d8100671f7b9646ee20e3204e0ba216f,22293,1800
 tas6782,Demon Sword,miss,Still in the forest at the end,c408dd19ca49e55173ff2c491868f437d8100671f7b9646ee20e3204e0ba216f,22069,1800
 tas965,Demon Sword,miss,Returned to title,c408dd19ca49e55173ff2c491868f437d8100671f7b9646ee20e3204e0ba216f,32407,
@@ -22,4 +22,4 @@ tas2197,Mad Max,miss,Car on the desert map at end,16bd60e45a6ffaa33dc97c7df64009
 tas2251,Popeye,miss,Returned to title,70c307aa0b1a4ce11259bf861e9a3260ea56743d4987d3a82e500687212e1cc0,12674,1800
 tas5027,Rescue: The Embassy Mission,result,Mission report with clear time and newspaper,67367a1ea6b72e11f6441dfd5563955f78eada8f1424c7e161ffe67be81096e1,4323,
 match123,Shooting Range,miss,Incomplete cartridge. Garbled bonus and space graphics then Game Over,896494747076ecef1ffd82ae53a5dcb70438906a428bbf45880745f0db74c4ca,39320,19800
-tas4220,Short Order - Eggsplode,review,Original recording checksum matches this US release. Same 2200 score as the alternate copy,ac2b69cf35ece7f0405c71f8ab5e24b02eb4e0d069d721481c5f581985fa2ee2,9500,
+tas4220,Short Order - Eggsplode,milestone,Original recording checksum matches this US release. Score of 2200 at 5400 matches the top score at 9000 before player selection,ac2b69cf35ece7f0405c71f8ab5e24b02eb4e0d069d721481c5f581985fa2ee2,9500,

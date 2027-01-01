@@ -15,7 +15,7 @@ from quiz_inputs import QUIZZES, keyboard, response
 from route_inputs import archive_url, decode, unpack
 from route_evidence import counts
 from route_cartridges import identify, recorded_hash
-from playthrough_report import summarize
+from playthrough_report import PRIORITY, count_outcomes, group_misses, summarize
 
 
 FM2 = b'version 3\npalFlag 0\nport0 1\nport1 1\nport2 0\nfourscore 0\n'
@@ -306,10 +306,42 @@ class ControllerTests(unittest.TestCase):
         self.assertTrue(seen)
 
     def test_strict_goals(self):
-        goals = [dict(status=s) for s in ('ending', 'result', 'milestone')]
+        goals = [dict(status=s) for s in ('ending', 'result')]
         self.assertEqual(goal_status(goals), 0)
-        for status in ('miss', 'review', 'halt', 'loss', 'draw'):
+        for status in ('miss', 'review', 'halt', 'loss', 'draw', 'milestone'):
             self.assertEqual(goal_status(goals+[dict(status=status)]), 2)
+
+    def test_report_groups(self):
+        rows = [dict(game='A', cart_sha256=cart, status=status) for cart, status in
+                [('a', 'miss'), ('a', 'milestone'), ('b', 'ending'), ('b', 'ending')]]
+        self.assertEqual(count_outcomes(rows, 'game'), {'ending': 1})
+        self.assertEqual(count_outcomes(rows, 'cart_sha256'), {'ending': 1, 'milestone': 1})
+
+    def test_missed_game_comparisons(self):
+        rows = [dict(game=k[0], route=k, status='miss') for k in
+                ('A1', 'B1', 'C1', 'C2', 'D1', 'D2', 'E1')]
+        rows.append(dict(game='E', route='E2', status='ending'))
+        refs = [dict(route=k, neither=n, inconclusive=i) for k, n, i in
+                [('B1', '0', '2'), ('C1', '0', '0'), ('C2', '1', '0'),
+                 ('D1', '0', '0'), ('D2', '0', '1'), ('E1', '4', '0')]]
+        self.assertEqual(dict(group_misses(rows, refs)), {
+            'A': 'no comparison', 'B': 'partly inconclusive',
+            'C': 'differed from both', 'D': 'matched a reference throughout a route'})
+
+    def test_catalog_outcomes(self):
+        statuses = {}
+        for prefix, filename in [('', 'playthroughs.csv'), ('variant/', 'variant_routes.csv')]:
+            with (HERE/filename).open() as file:
+                for row in csv.DictReader(file):
+                    statuses[prefix+row['route']] = row['status']
+        with (HERE.parent/'docs/playthrough-coverage.csv').open() as file:
+            for row in csv.DictReader(file):
+                routes = row['routes'].split()
+                if routes:
+                    best = min((statuses[k] for k in routes), key=PRIORITY.index)
+                    self.assertEqual(row['status'], best, row['game'])
+                else:
+                    self.assertIn(row['status'], ('unavailable', 'unrouted'), row['game'])
 
     def test_saved_script(self):
         from playthroughs import saved_script

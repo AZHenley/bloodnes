@@ -1,4 +1,5 @@
 """Run the long-form NES regression corpus. Finishing an input is not a win."""
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 from pathlib import Path
@@ -199,7 +200,7 @@ def play(case, original, rom, args, work, expected, input_rom=None):
 
 
 def goal_status(cases):
-    return 2 if any(c['status'] in ('review', 'halt', 'miss', 'loss', 'draw') for c in cases) else 0
+    return 2 if any(c['status'] not in ('ending', 'result') for c in cases) else 0
 
 
 def main():
@@ -215,7 +216,7 @@ def main():
                    help='reuse verified script inputs from an earlier --output folder')
     p.add_argument('--variants', action='store_true',
                    help='use alternate cartridges with their own checkpoints')
-    p.add_argument('--require-goals', action='store_true', help='also fail on unresolved goals')
+    p.add_argument('--require-goals', action='store_true', help='require an ending or result on every route')
     args = p.parse_args()
     with (HERE/'playthroughs.csv').open() as f:
         cases = {r['route']: r for r in csv.DictReader(f)}
@@ -268,13 +269,15 @@ def main():
           f'{sum(f for _,f in results)} frames')
     if passed != len(cases):
         return 1
-    halts = sum(c['status']=='halt' for c in cases.values())
-    print(halts, 'known CPU halt reproductions')
-    unresolved = sum(c['status']=='review' for c in cases.values())
-    print(unresolved, 'recordings still need outcome review or resynchronization')
-    print(sum(c['status']=='miss' for c in cases.values()), 'recorded target misses')
-    print(sum(c['status']=='draw' for c in cases.values()), 'completed matches drawn')
-    print(sum(c['status']=='loss' for c in cases.values()), 'completed matches lost')
+    counts = Counter(c['status'] for c in cases.values())
+    print(counts['ending'], 'recordings reached an ending')
+    print(counts['result'], 'recordings met another goal')
+    print(counts['milestone'], 'recordings reached a milestone only')
+    print(counts['draw'], 'completed matches drawn')
+    print(counts['loss'], 'completed matches lost')
+    print(counts['miss'], 'recorded target misses')
+    print(counts['halt'], 'known CPU halt reproductions')
+    print(counts['review'], 'recordings awaiting outcome review')
     return goal_status(cases.values()) if args.require_goals else 0
 
 
