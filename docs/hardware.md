@@ -245,6 +245,16 @@ power-on phase of the console used for the recording.
 Sprite fetches use the copies that evaluation made in secondary OAM. A
 write to OAM in blanking reaches the picture at the next evaluation.
 
+The [pre-render line](https://www.nesdev.org/wiki/PPU_rendering#Pre-render_scanline_(-1_or_261))
+fetches the sprites that scanline 239 left there and compares them as
+scanline 5 (55 on PAL). A game that clears OAM with zeros can show
+[one corner pixel](https://forums.nesdev.org/viewtopic.php?t=26291) on
+scanline 0. It alternates between the right and left edge as NTSC frames
+skip a dot. If scanline 239 ends with the picture off, those copies
+[fade](https://www.nesdev.org/wiki/PPU_OAM#Dynamic_RAM_decay) and the line
+fetches empty slots. Rendering switched on or off inside a line's sprite
+clear, evaluation or fetch is still approximate.
+
 Bloodnes tracks NTSC [color emphasis](https://www.nesdev.org/wiki/Colour_emphasis)
 per pixel, including changes within a scanline. Desktop video, PNG
 captures and Zapper sensing share the same display colors. Frames with
