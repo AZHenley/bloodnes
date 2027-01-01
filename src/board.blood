@@ -466,6 +466,7 @@ fn cartridge(data: [u8]) -> Option<Board> {
     if id==31 { b.bank=[0,0,0,0,0,0,0,255] }
     if id==1 || id==105 || id==9 || id==10 { b.bank = [0,0,0,0,0,0,0,0] }
     if id==5 {
+        b.extra_banks=[0,0,0,0]
         b.split_save=v2 && data[10]==0x77
         b.m5.ram_bytes=ram
         mmc5_banks(mut b)

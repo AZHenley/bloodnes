@@ -86,6 +86,13 @@ fn mmc5_write(mut b: Board, mut p: Video, a: u16, data: u8) {
         }
         return
     }
+    // Shared snapshot slots hold $5200-$5202 and the scroll latched
+    // for this frame. No pattern or program page remapping is needed.
+    if a>=0x5200 && a<=0x5202 {
+        b.extra_banks[(a-0x5200).to_u64()]=data
+        if a==0x5201 && !b.m5.in_frame { b.extra_banks[3]=data }
+        return
+    }
     if a>=0x5113 && a<=0x5117 {
         b.m5.registers[(a-0x5113).to_u64()]=data
     } else if a>=0x5120 && a<=0x512b {
@@ -117,6 +124,7 @@ fn mmc5_write(mut b: Board, mut p: Video, a: u16, data: u8) {
 // the run length and the remaining M2 clocks before rendering times out.
 // All three survive a snapshot between the second and third reads.
 fn mmc5_idle(mut b: Board) {
+    b.extra_banks[3]=b.extra_banks[1]
     b.m5.in_frame=false
     b.last=0
     b.divider=0
@@ -175,4 +183,41 @@ fn mmc5_span(mut b: Bus) -> bool {
     if b.queued==0 && b.board.divider!=0 { return false }
     b.board.timer=4
     true
+}
+
+// Derive the screen column from the background fetch slot, independent
+// of coarse X. Dots 321-336 fetch the first two tiles of the next row.
+// Return the ExRAM tile address, or 1024 for an ordinary background fetch.
+@overflow(wrap)
+fn mmc5_split(p: Video, b: Board) -> u16 {
+    let control=b.extra_banks[0]
+    if control & 128==0 || b.m5.ex_mode>=2 { return 1024 }
+    let prefetch=p.dot>=321
+    let column=if prefetch { (p.dot-321)>>3 } else { 2+((p.dot-1)>>3) }
+    let right=column>=(control & 31).to_u16()
+    if column>=32 || right!=(control & 64 != 0) { return 1024 }
+    let line=if prefetch { if p.line==p.last_line { 0u16 } else { p.line+1 } } else { p.line }
+    let origin=b.extra_banks[3].to_u16()
+    let y=origin+line
+    // Starting in attribute rows 30/31 wraps at 256. Normal scroll
+    // skips those rows, as on the PPU.
+    if origin>=240 { y &= 255 } else if y>=240 { y-=240 }
+    ((y>>3)<<5) | column
+}
+
+fn mmc5_tile(mut p: Video, b: Board, latch: u16) {
+    let tile=mmc5_split(p,b)
+    p.extended=p.names[2048+(p.v & 1023).to_u64()]
+    p.tile=if tile<1024 { p.names[2048+tile.to_u64()] }
+        else { name_read(p,b,fetch_address(p.v,latch)) }
+}
+
+fn mmc5_quad(p: Video, b: Board, latch: u16) -> u8 {
+    let tile=mmc5_split(p,b)
+    if tile<1024 {
+        let index=2048+(attribute_address(tile) & 1023).to_u64()
+        let shift=((tile>>4) & 4) | (tile & 2)
+        return (p.names[index]>>shift.to_u8()) & 3
+    }
+    if b.m5.ex_mode==1 { p.extended>>6 } else { attribute(p,b,p.v,latch) }
 }

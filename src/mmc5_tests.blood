@@ -186,3 +186,91 @@ test "MMC5 rejects scanline zero and a late start without the dummy reads" {
     for _ in 0..5 { dot(mut p,mut b) }
     assert b.m5.in_frame && !b.m5.pending && !b.irq && b.counter==0
 }
+
+test "MMC5 vertical split selects ExRAM names, attributes and a 4 KiB bank only on its side" {
+    let b=cartridge(board_fixture(5)) ?? return assert false
+    let c=power(move b)
+    let p=display()
+    p.line=2
+    p.control=16
+    p.v=0x301b
+    p.names[27]=1
+    p.names[2048+27]=128
+    // Column two is fetched during the first visible tile. Its split
+    // scroll lands at tile row two and the lower right attribute quadrant.
+    p.names[2048+66]=3
+    p.names[2048+960]=192
+    c.bus.board.chr[4096+48+3]=0xaa
+    c.bus.board.chr[4096+48+11]=0x55
+    wr(mut c.bus,0x5104,1)
+    wr(mut c.bus,0x5200,0xc2)
+    wr(mut c.bus,0x5201,14)
+    wr(mut c.bus,0x5202,1)
+    let saved=freeze(c)
+    wr(mut c.bus,0x5200,0)
+    assert thaw(mut c,saved)
+    p.dot=1
+    load_tile(mut p,mut c.bus.board)
+    assert p.tile==3 && p.quad==3 && p.low==0xaa
+    assert p.pixels==tile_bits(0xaa,0x55,3)
+    assert p.v==0x301c
+    // Move the split to the left. Extended attributes resume on the right.
+    wr(mut c.bus,0x5200,0x82)
+    p.dot=1; p.v=0x301b
+    load_tile(mut p,mut c.bus.board)
+    assert p.tile==1 && p.quad==2
+    // Columns zero and one are fetched at the end of the previous row.
+    p.line=1; p.dot=329
+    p.names[2048+65]=7
+    load_tile(mut p,mut c.bus.board)
+    assert p.tile==7
+    wr(mut c.bus,0x5104,2)
+    p.v=0x301b
+    load_tile(mut p,mut c.bus.board)
+    assert p.tile==1
+}
+
+test "MMC5 split scroll wraps after row 29 and agrees between tile and dot rendering" {
+    let b=cartridge(board_fixture(5)) ?? return assert false
+    let c=power(move b)
+    wr(mut c.bus,0x5104,0)
+    wr(mut c.bus,0x5200,0x84)
+    wr(mut c.bus,0x5201,239)
+    for i in 0u64..1024 { c.bus.video.names[2048+i]=(17+i).to_u8() }
+    for i in 0u64..8192 { c.bus.board.chr[i]=(i*31).to_u8() }
+    for start in [321u16,329,1,9,17] {
+        let p=c.bus.video.clone()
+        p.mask=24
+        p.dot=start
+        p.line=if start>=321 { 0 } else { 1 }
+        let slow=p.clone()
+        load_tile(mut p,mut c.bus.board)
+        for d in start..start+8 {
+            slow.dot=d
+            shift_background(mut slow,mut c.bus.board,false,NO_LATCH)
+        }
+        let col=if start>=321 { (start-321)/8 } else { 2+(start-1)/8 }
+        assert p.tile==(if col<4 { 17+col.to_u8() } else { 0 })
+        assert slow.tile==p.tile && slow.quad==p.quad && slow.low==p.low
+        assert slow.pixels==p.pixels && slow.v==p.v
+    }
+}
+
+test "MMC5 split scroll is latched while rendering and reset preserves the CHR bank" {
+    let b=cartridge(board_fixture(5)) ?? return assert false
+    let c=power(move b)
+    wr(mut c.bus,0x5104,0)
+    wr(mut c.bus,0x5200,0xc0)
+    wr(mut c.bus,0x5201,8)
+    wr(mut c.bus,0x5202,7)
+    c.bus.video.dot=321
+    c.bus.video.line=c.bus.video.last_line
+    mmc5_line(mut c.bus.board)
+    mmc5_write(mut c.bus.board,mut c.bus.video,0x5201,16)
+    assert mmc5_split(c.bus.video,c.bus.board)==32
+    mmc5_idle(mut c.bus.board)
+    assert mmc5_split(c.bus.video,c.bus.board)==64
+    reset_button(mut c)
+    assert c.bus.board.extra_banks[0]==0 && c.bus.board.extra_banks[1]==0
+    assert c.bus.board.extra_banks[2]==7 && c.bus.board.extra_banks[3]==0
+}

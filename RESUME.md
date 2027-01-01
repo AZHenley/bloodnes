@@ -6,6 +6,31 @@ This log records individual experiments and the work that remains. Earlier
 entries describe the builds, cartridge sets and test limits at the time of
 each run. Use the linked reports for current coverage and reproduction steps.
 
+## PAL timing and cartridge checks on January 1, 2027
+
+The PAL scheduler now uses the 2A07 audio deadlines and batches pixels
+up to the next rendering boundary. Every fifth CPU clock still delivers
+its fourth video dot after interrupt sampling. The reference path agreed
+for 4,608 PAL and 2,048 NTSC programs over 60,416 frames. Reproduce with
+[the timing fuzzer](docs/fuzzing.md) using seeds 0 and 226000 for PAL
+(512 × 6 and 4096 × 10) and seed 226000 for NTSC (2048 × 8).
+
+Across the 22 [regional gameplay](docs/pal-play.md) PAL cartridges,
+4fa9e6a and ea3f87e averaged 741 and 2,745 FPS. These are geometric
+means of three-run medians using 900 frames per run, alternating build
+order. The benchmark took the first two pad bytes from the first case
+per payload and padded with neutral input. All sampled video and full
+PCM hashes agreed. Background playthrough workers were active throughout.
+This comparison measures local throughput under load.
+
+The [MMC5 split tests](docs/hardware.md) check both sides of the screen,
+the first two prefetched tiles, vertical wrap, attributes and state
+restoration. Eight local MMC5 cartridges retained their video and PCM
+hashes across 1,250 frames each after the split change. These short runs
+do not reach the Bandit Kings ending. The native suite passed 170 tests,
+15 MMC5 RAM reports, the 42-board agent and replay checks, and all
+25 PAL and four NTSC regional gameplay checks.
+
 ## Full-length recording campaign on December 31, 2026
 
 See the [playthrough tracker](docs/playthroughs.md) for commands, current

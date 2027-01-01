@@ -112,6 +112,11 @@ fn name_read(p: Video, b: Board, a: u16) -> u8 {
 }
 
 fn mmc5_background(p: Video, b: Board, a: u16) -> u8 {
+    if mmc5_split(p,b)<1024 {
+        // Commercial CL boards retain the PPU's fine Y address pins.
+        let page=b.extra_banks[2].to_u64()
+        return b.chr[(page*4096+(a & 4095).to_u64()) % b.chr.len()]
+    }
     if b.m5.ex_mode==1 {
         let page=(b.m5.upper.to_u64()>>2) | (p.extended & 63).to_u64()
         return b.chr[(page*4096+(a & 4095).to_u64()) % b.chr.len()]
@@ -474,11 +479,11 @@ fn shift_background(mut p: Video, mut b: Board, signal: bool, latch: u16) {
     let v=p.v
     if phase==1 && signal { address_line(mut b,0,p.ticks) }
     else if phase==2 {
-        p.tile=name_read(p,b,fetch_address(v,latch))
-        if b.id==5 { p.extended=p.names[2048+(v & 1023).to_u64()] }
+        if b.id==5 { mmc5_tile(mut p,b,latch) }
+        else { p.tile=name_read(p,b,fetch_address(v,latch)) }
     }
     else if phase==4 {
-        p.quad=if b.id==5 && b.m5.ex_mode==1 { p.extended>>6 } else { attribute(p,b,v,latch) }
+        p.quad=if b.id==5 { mmc5_quad(p,b,latch) } else { attribute(p,b,v,latch) }
     } else if phase==5 && signal { address_line(mut b,(p.control.to_u16() & 16)<<8,p.ticks) }
     else if phase==6 || phase==0 {
         let a=fetch_address(bg_address(p) | (if phase==6 { 0 } else { 8 }),latch)
@@ -848,9 +853,8 @@ fn evaluate_tile(mut p: Video) {
 fn load_tile(mut p: Video, mut b: Board) {
     let v=p.v
     if b.id==5 {
-        p.tile=name_read(p,b,v)
-        p.extended=p.names[2048+(v & 1023).to_u64()]
-        p.quad=if b.m5.ex_mode==1 { p.extended>>6 } else { attribute(p,b,v,NO_LATCH) }
+        mmc5_tile(mut p,b,NO_LATCH)
+        p.quad=mmc5_quad(p,b,NO_LATCH)
         let a=bg_address(p)
         p.low=mmc5_background(p,b,a)
         p.pixels=(p.pixels<<32) | tile_bits(p.low,mmc5_background(p,b,a+8),p.quad)

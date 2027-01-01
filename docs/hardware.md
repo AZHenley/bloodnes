@@ -101,8 +101,18 @@ precedence. Old MMC3 snapshots of these two games are incompatible.
 MMC5 has bank switching, ExRAM, fill mode, extended attributes, a
 multiplier and scanline interrupts. The [scanline detector](https://www.nesdev.org/wiki/MMC5#Scanline_detection_and_IRQ)
 watches three identical nametable reads and clocks on the next read,
-normally the attribute fetch at dot 4. MMC5 split screen and audio
-and most specialty controllers are still missing.
+normally the attribute fetch at dot 4. MMC5 audio remains unsupported.
+
+The [vertical split registers](https://www.nesdev.org/wiki/INES_Mapper_005#Vertical_Split_Mode_($5200))
+select an ExRAM region on the left or right, a vertical scroll origin
+and a 4 KiB pattern bank. Bloodnes models the commercial CL wiring,
+which retains the PPU's fine Y bits. It derives the split column from
+the normal background fetch schedule. Fine horizontal scrolling,
+rendering interrupted mid-row and unusual fetch patterns need hardware
+verification. In eight synthetic scenes, the color boundaries matched
+Nestopia in seven, FCEUmm in two and Mesen 2 in one. The case with
+three pixels of horizontal scrolling differed from all three. These
+comparisons do not decide which behavior matches a console.
 
 ## Regional timing
 

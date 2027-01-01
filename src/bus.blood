@@ -683,6 +683,9 @@ fn reset_button(mut c: Console) {
         layout(mut c.bus.board)
     }
     if c.bus.board.id==5 {
+        // MMC5 reset clears split control and scroll, retaining $5202.
+        c.bus.board.extra_banks[0]=0
+        c.bus.board.extra_banks[1]=0
         c.bus.board.m5=Mmc5 { ram_bytes:c.bus.board.m5.ram_bytes }
         mmc5_ack_frame(mut c.bus.board)
         c.bus.board.irq=false
