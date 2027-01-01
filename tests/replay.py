@@ -64,6 +64,15 @@ def main():
             assert predictions[0]!=predictions[1] and predictions[0]==nes.run(action)
             assert nes.ram()[1:7]==bytes([1,0])*3
 
+        # A failed read or write names the file and the reason.
+        lost=Path(tmp)/'missing'
+        for reason,*args in [('No such file or directory','info',lost),
+                             ('No such file or directory','bench',rom,lost),
+                             ('No such file or directory','run',rom,'2',lost/'end.png'),
+                             ('Is a directory','info',Path(tmp))]:
+            r=subprocess.run([BINARY,*args],capture_output=True,text=True)
+            assert (r.returncode,r.stderr)==(1,f'{args[-1]}: {reason}\n'),(args[0],r.stderr)
+
         data=bytes.fromhex('a5 46 19 b1')
         result=play(data,0)
         assert result['complete'] and not result['halt'] and result['polls']==2
