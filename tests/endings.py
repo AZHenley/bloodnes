@@ -132,6 +132,8 @@ def replay(case,rom,stream,screen):
             args=['run',rom,str(len(stream)//2+case['tail']),screen,pads]
         # Pin startup conditions per recording even if the shell overrides them.
         env=dict(os.environ,BLOODNES_POWER_RAM=case.get('power_ram','zero'),
+                 BLOODNES_POWER_DOT=str(case.get('power_dot','auto')),
+                 BLOODNES_POWER_ODD=str(case.get('power_odd',0)),BLOODNES_LXA='FF',
                  BLOODNES_REGION='ntsc',BLOODNES_POWER_PALETTE='measured')
         proc=subprocess.run([ROOT/'bin/bloodnes',*args],capture_output=True,timeout=300,env=env)
         if not proc.stdout:

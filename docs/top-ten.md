@@ -2,8 +2,8 @@
 
 We used [worldwide sales and shipments](https://en.wikipedia.org/wiki/List_of_best-selling_Nintendo_Entertainment_System_video_games#Games),
 including bundled games, as a proxy for popularity. The tests use local
-NTSC cartridges. Seven titles reached at least one reviewed outcome.
-Six have unresolved recording paths, including three of those seven.
+NTSC cartridges. Eight titles reached at least one reviewed outcome.
+Six have unresolved recording paths, including four of those eight.
 
 | Game | What Bloodnes reproduced | Open question |
 | --- | --- | --- |
@@ -15,8 +15,15 @@ Six have unresolved recording paths, including three of those seven.
 | The Legend of Zelda | [1685M](https://tasvideos.org/1685M) collected eight pieces, entered Level 9 and reached rescue at frame 82,222 on Rev A | Three additional Rev A routes stalled |
 | Dr. Mario | [4058M](https://tasvideos.org/4058M) cleared level 0 on Rev A. Adding one neutral frame before each reset cleared 0–4 | PRG0 replay uses 20 soft resets and a virus removal glitch |
 | Zelda II | [Warpless](https://tasvideos.org/3254M), six crystal placements, Triforce at frame 164,282 and Zelda awake at 166,682 | Remaining paths and physical timing |
-| Excitebike | Both input streams exhausted. The FM2 returned to selection and R08 returned to the title | First track already missed the [36.19 target](https://tasvideos.org/1348M) on the matching cartridge |
+| Excitebike | First place and [all six published times](https://tasvideos.org/1348M) with the archive’s R08 at dot 26, odd parity | The original FM2 still returns to track selection |
 | Golf | [18 holes in 32 strokes](https://tasvideos.org/3445M), 40 under par, 1,971 controller latches | The companion frame-based BK2 stalled on hole 12 |
+
+The Excitebike test replays 19,797 controller polls. It also checks the
+frame-based conversion against every poll, reads the time and ranking
+from each results screen, and checks final RAM and video. The times in
+order are 36.19, 37.84, 38.67, 41.96, 41.00 and 31.34 seconds. This
+recording needs a [different startup alignment](hardware.md#cpu-and-power-on-settings)
+from the default. At the default alignment the R08 returns to the title.
 
 ## Reproduction
 
@@ -26,6 +33,7 @@ is included. Omit it to use the cached recordings offline.
 
 ```sh
 python3 tests/top_ten.py "$GAMES" --fetch --jobs 4
+python3 tests/top_ten.py "$GAMES" --game excitebike
 python3 tests/top_ten.py "$GAMES" --game duck --repeat-duck
 python3 tests/top_ten.py "$GAMES" --game zelda --game smb3 --require-all
 python3 tests/endings.py "$GAMES" --jobs 6 --fetch

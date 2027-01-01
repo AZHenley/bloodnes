@@ -80,6 +80,11 @@ pub fn main() fails { std.sys.IoError } {
             machine.bus.video.frame=zeros(61440)
         }
         else if palette!="measured" { return fatal("BLOODNES_POWER_PALETTE must be measured or zero") }
+        let dot=std.os.env("BLOODNES_POWER_DOT") ?? "auto"
+        let odd=std.os.env("BLOODNES_POWER_ODD") ?? "0"
+        if !configure_raster(mut machine,dot,odd) {
+            return fatal("NTSC startup expects BLOODNES_POWER_DOT=0..340 and BLOODNES_POWER_ODD=0 or 1")
+        }
         if !configure_cpu(mut machine) { return fatal("BLOODNES_LXA must be EE or FF") }
         if args[0]=="latches" {
             if args.len()==5 && args[4]=="--unplugged" { machine.bus.accessory=UNPLUGGED }

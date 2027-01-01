@@ -26,8 +26,8 @@ GAMES = {
 }
 # A diagnostic can run correctly even when the published run desynchronizes.
 # Require a reviewed endpoint before promoting any of these games.
-NO_ENDPOINT = {'smb2','drmario','excitebike'}
-PARTIAL = {'smb3','zelda','golf'}
+NO_ENDPOINT = {'smb2','drmario'}
+PARTIAL = {'smb3','zelda','golf','excitebike'}
 
 
 def main():

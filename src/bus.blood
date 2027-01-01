@@ -632,6 +632,24 @@ struct Console {
     lxa_pinned: bool = false
 }
 
+// Set the raster position before the first opcode without shifting
+// the CPU, DMA or APU clocks. This is a replay alignment parameter.
+fn startup_raster(mut p: Video, first_dot: u16, odd: bool) {
+    p.dot=first_dot
+    p.ticks=first_dot.to_u64()
+    p.odd_origin=odd
+    for i in 1u64..p.dot.to_u64() { p.frame[i-1]=p.colors[0] }
+}
+
+fn configure_raster(mut c: Console, dot: str, odd: str) -> bool {
+    if dot=="auto" && odd=="0" { return true }
+    let start=if dot=="auto" { 21u64 } else { std.num.parse_u64(dot) ?? 341 }
+    if c.bus.board.pal || start>340 || (odd!="0" && odd!="1") { return false }
+    c.bus.video.frame=zeros(61440)
+    startup_raster(mut c.bus.video,start.to_u16(),odd=="1")
+    true
+}
+
 fn power(move board: Board) -> Console {
     let start = word(program(board,0xfffc),program(board,0xfffd))
     let video=display()
@@ -639,7 +657,8 @@ fn power(move board: Board) -> Console {
     if pal { video.last_line=311; video.dot=22; video.ticks=22 }
     // CPU startup already consumed seven clocks. Dot zero has no
     // pixel. The remaining dots output the backdrop with rendering off.
-    for i in 0u64..video.dot.to_u64()-1 { video.frame[i]=video.colors[0] }
+    let first=video.dot
+    startup_raster(mut video,first,false)
     Console { cpu: Registers { pc:start },bus:Bus { board, synth:Synth {pcm:[],pal,countdown:if pal { 398 } else { 428 }}, video, memory:zeros(2048) } }
 }
 

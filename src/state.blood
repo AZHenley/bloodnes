@@ -4,6 +4,7 @@ const STATE_LIMIT:u64=800000
 // A tagged schema includes the optional tint plane. Ordinary frames
 // retain the existing wire format and size.
 const TINT_FLAG:u32=0x54494e54
+const ODD_FLAG:u32=0x4f444400
 
 fn timing_schema(c: Console) -> u32 {
     let schema=board_schema(c.bus.board.id)
@@ -24,6 +25,7 @@ fn freeze(c: Console) -> Vec<u8> {
     let w=std.bytes.Bytes.with_capacity(71000+c.bus.video.tint.len()+c.bus.board.work.len()+c.bus.board.chr.len()-c.bus.board.rom_size)
     w.push_str("BNS2")
     let schema=timing_schema(c)
+    if c.bus.video.odd_origin { schema^=ODD_FLAG }
     // Optional serial device data keeps disconnected snapshots identical.
     if c.bus.paddle.limit!=0 { schema^=PADDLE_SCHEMA ^ STATE_SCHEMA }
     w.push_u32_le(if c.bus.video.tint.len()!=0 { schema ^ TINT_FLAG } else { schema })
@@ -100,13 +102,18 @@ fn thaw(mut c: Console, data: [u8]) -> bool {
     if std.hash.crc32(data[0..end])!=le32(data,end) { return false }
     let schema=timing_schema(c)
     let extended=schema ^ PADDLE_SCHEMA ^ STATE_SCHEMA
-    let paddle=le32(data,4)==extended || le32(data,4)==(extended ^ TINT_FLAG)
+    let tag=le32(data,4).to_u32()
+    let alternate=tag ^ ODD_FLAG
+    let odd=!c.bus.board.pal && (alternate==schema || alternate==(schema ^ TINT_FLAG) ||
+        alternate==extended || alternate==(extended ^ TINT_FLAG))
+    if odd { tag=alternate }
+    let paddle=tag==extended || tag==(extended ^ TINT_FLAG)
     if paddle { schema=extended }
-    if le32(data,4)==(schema ^ TINT_FLAG) {
+    if tag==(schema ^ TINT_FLAG) {
         if end<61454 { return false }
-        return restore_payload(mut c,data[14..end-61440],data[end-61440..end],mask,paddle)
+        return restore_payload(mut c,data[14..end-61440],data[end-61440..end],mask,paddle,odd)
     }
-    if le32(data,4)==schema { return restore_payload(mut c,data[14..end],data[0..0],mask,paddle) }
+    if tag==schema { return restore_payload(mut c,data[14..end],data[0..0],mask,paddle,odd) }
     if schema!=STATE_SCHEMA { return false }
     // Previous schemas lack one or more trailing device and video fields.
     let missing:u64=match le32(data,4) {
@@ -119,13 +126,14 @@ fn thaw(mut c: Console, data: [u8]) -> bool {
     }
     let payload=data[14..end].to_vec()
     for _ in 0u64..missing { payload.push(0) }
-    restore_payload(mut c,payload,data[0..0],mask,false)
+    restore_payload(mut c,payload,data[0..0],mask,false,false)
 }
 
-fn restore_payload(mut c: Console, payload: [u8], tint: [u8], mask: u8, paddle: bool) -> bool {
+fn restore_payload(mut c: Console, payload: [u8], tint: [u8], mask: u8, paddle: bool, odd: bool) -> bool {
     // Never install a partially decoded state, even on a valid checksum.
     let copy=c.clone()
     copy.cpu.lxa_mask=mask
+    copy.bus.video.odd_origin=odd
     let r=std.bytes.Reader.new(payload)
     let _=unpack_Console(mut r,mut copy) ?? return false
     if copy.bus.board.id==20 {

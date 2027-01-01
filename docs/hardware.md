@@ -232,6 +232,14 @@ for games such as Marble Madness and Rad Racer. For the Golf recording
 use `BLOODNES_POWER_RAM=ones` to fill all 2 KiB with $FF. Neither setting
 changes cartridge RAM or overwrites memory during a soft reset.
 
+For NTSC movie replay the first opcode normally starts on scanline 0
+at PPU dot 21, with even frame parity. Set `BLOODNES_POWER_DOT` (0–340)
+and `BLOODNES_POWER_ODD` (0 or 1) to change this alignment. Parity
+determines which rendered frames lose one dot. The CPU still starts
+after seven clocks. Save states retain the alignment. The setting that
+reproduces a recording can be ambiguous and does not establish the
+power-on phase of the console used for the recording.
+
 ## Video
 
 Bloodnes tracks NTSC [color emphasis](https://www.nesdev.org/wiki/Colour_emphasis)

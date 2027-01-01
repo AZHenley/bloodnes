@@ -1134,3 +1134,27 @@ test "first scanline includes backdrop pixels emitted during CPU startup" {
         assert c.bus.video.frame[start]==POWER_COLORS[0]
     }
 }
+
+test "alternate NTSC startup parity survives restore without inventing a host frame" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    let original=freeze(c)
+    assert !configure_raster(mut c,"341","0")
+    assert !configure_raster(mut c,"21","2")
+    assert freeze(c)==original
+    assert configure_raster(mut c,"0","0") && c.bus.video.frame[0]==0
+    assert configure_raster(mut c,"26","1")
+    assert c.bus.cycles==7 && c.bus.video.frames==0 && c.bus.video.dot==26
+    c.bus.video.mask=24
+    c.bus.video.tint=zeros(61440)
+    c.bus.video.tint[0]=1
+    let state=freeze(c)
+    assert thaw(mut c,original) && !c.bus.video.odd_origin
+    assert thaw(mut c,state) && c.bus.video.odd_origin && state==freeze(c)
+    c.bus.video.line=261
+    c.bus.video.dot=336
+    dot(mut c.bus.video,mut c.bus.board)
+    assert c.bus.video.odd_skip
+    assert thaw(mut c,original) && !c.bus.video.odd_origin
+    assert freeze(c)==original
+}

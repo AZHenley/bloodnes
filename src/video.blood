@@ -26,6 +26,9 @@ struct Video {
     inhibit: bool = false
     nmi: bool = false
     odd_skip: bool = false
+    // Startup parity affects the short pre-render line, never the
+    // number of pictures delivered to the host.
+    odd_origin: bool = false
     names: Vec<u8>
     colors: Vec<u8>
     frame: Vec<u8>
@@ -755,7 +758,7 @@ fn dot_latched(mut p: Video, mut b: Board, latch: u16) {
             // The short-frame decision sees the mask latch before
             // the pixel pipeline responds to an enable change.
             let mask=if p.pending_mask==0 { p.mask } else { (p.pending_mask & 255).to_u8() }
-            p.odd_skip=p.last_line==261 && mask & 24 != 0 && p.frames & 1 == 1
+            p.odd_skip=p.last_line==261 && mask & 24 != 0 && ((p.frames & 1 == 1) != p.odd_origin)
         }
     } else if p.line>=265 && d!=0 && d & 1 == 0 {
         // PAL refreshes dynamic OAM during the extra vblank lines.
