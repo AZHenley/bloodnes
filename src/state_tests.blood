@@ -90,3 +90,51 @@ test "snapshot rejects out-of-range palette and frame colors without changing th
         assert thaw(mut c,original)
     }
 }
+
+// Strobe the controllers once, as a game does before it reads them. The pads
+// latch on a put cycle, so let two cycles pass after each write.
+priv fn latch_pads(mut c: Console) {
+    for strobe in [1u8,0] {
+        wr(mut c.bus,0x4016,strobe)
+        for _ in 0..2 { clock_bus(mut c.bus) }
+    }
+}
+
+test "rewind and import return a loaded movie to its position" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    let plain=freeze(c)
+    c.bus.movie=[1,2,3,4,5,6]
+    latch_pads(mut c)
+    assert c.bus.pads==[1,2] && c.bus.movie_at==2
+    for tinted in [false,true] {
+        // The optional flags combine, so try the movie alone and with the others.
+        if tinted { c.bus.video.tint=zeros(61440) }
+        c.bus.video.odd_origin=tinted
+        let past=history(2)
+        remember(mut past,c)
+        let saved=freeze(c)
+        for _ in 0..8 { advance(mut c) }
+        latch_pads(mut c)
+        assert c.bus.pads==[3,4] && c.bus.movie_at==4
+        let later=freeze(c)
+        assert rewind(mut past,mut c,1) && c.bus.movie_at==2
+        latch_pads(mut c)
+        assert c.bus.pads==[3,4]
+        assert thaw(mut c,later) && c.bus.movie_at==4
+        assert thaw(mut c,saved) && c.bus.movie_at==2 && freeze(c)==saved
+        assert c.bus.video.odd_origin==tinted
+    }
+    // States made without a movie keep their format and say nothing about its
+    // position. Going back to one leaves a console that can still be saved.
+    assert plain.len()+8==freeze(c).len()-61440
+    assert thaw(mut c,plain) && c.bus.movie_at==2
+    let mine=freeze(c)
+    assert thaw(mut c,mine) && freeze(c)==mine
+    for wrong in [3u64,67108866] {
+        c.bus.movie_at=wrong
+        let bad=freeze(c)
+        c.bus.movie_at=2
+        assert !thaw(mut c,bad) && c.bus.movie_at==2
+    }
+}
