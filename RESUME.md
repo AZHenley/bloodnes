@@ -722,6 +722,18 @@ This measures static nonlinearity on one chip. Relative gain between
 pins, filtering, resampling, transitions and speaker output need
 separate checks.
 
+### Sweeps stop with the length counter
+
+A pulse sweep changes the period only while the length counter is nonzero.
+The [2A03 technical reference](https://www.nesdev.org/2A03%20technical%20reference.txt)
+lists that condition and
+[schematic notes from the die](https://github.com/emu-russia/breaks/blob/master/BreakingNESWiki_DeepL/APU/square.md)
+show the signal. Silent channels used to keep sweeping, so a note restarted
+through $4003 alone played at the wrong pitch. Mesen 2.2.1, Nestopia, FCEUmm
+and QuickNES still sweep them. NESdev's
+[pulse page](https://www.nesdev.org/wiki/APU_Pulse) does not list the
+condition, and none of the test ROMs run here covers it.
+
 ## Bot movies against other cores
 
 The `tests/differential.py` run used the Nestopia and FCEUmm builds
