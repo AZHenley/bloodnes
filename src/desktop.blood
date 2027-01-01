@@ -47,7 +47,10 @@ fn battery_bytes(b: Board) -> Vec<u8> {
     if namco_internal_save(b) { return b.n163.ram.clone() }
     if bandai(b.id) || taito_x(b.id) || b.id==210 { return b.work[0..b.ram_bytes].to_vec() }
     if b.split_save { return b.work[0..8192].to_vec() }
-    b.work.clone()
+    let saved=b.work.clone()
+    // The battery of a Namco 163 board also keeps the chip's own 128 bytes.
+    if b.id==19 { saved.append_copy(b.n163.ram) }
+    saved
 }
 
 fn load_battery(mut b: Board, stored: [u8]) -> bool {
@@ -63,8 +66,11 @@ fn load_battery(mut b: Board, stored: [u8]) -> bool {
     } else {
         let n=if bandai(b.id) || taito_x(b.id) || b.id==210 { b.ram_bytes } else if b.split_save { 8192 } else { b.work.len() }
         // Accept the old combined file and ignore its volatile half.
-        if stored.len()!=n && stored.len()!=b.work.len() { return false }
+        // Older Namco 163 files end before the chip RAM.
+        let chip=b.id==19 && stored.len()==n+128
+        if !chip && stored.len()!=n && stored.len()!=b.work.len() { return false }
         b.work.copy_from_slice(0,stored,0,n)
+        if chip { b.n163.ram.copy_from_slice(0,stored,n,128) }
     }
     true
 }

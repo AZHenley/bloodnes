@@ -99,8 +99,12 @@ pattern reads approximate an undriven bus with the low address byte.
 [Namco 163](https://www.nesdev.org/wiki/Namco_163) on mapper 19
 supports banked patterns and nametables, CPU cycle IRQs, protected
 external RAM and a shared 128-byte [wavetable and register file](https://www.nesdev.org/wiki/Namco_163_audio).
-For battery saves, use NES 2.0 to distinguish internal RAM from external
-RAM. Legacy images assume external RAM. Submappers 1 and 2 disable sound.
+A battery keeps both memories. The save file holds the external RAM and
+then the 128 chip bytes. Older 8 KiB files still load. Use NES 2.0 to
+declare a board without external RAM, which saves the chip bytes alone.
+Legacy images assume external RAM. Battery boards [hold the chip in reset](https://www.nesdev.org/wiki/Namcot_163_family_pinout)
+at power-on. This halts the sound, so a save stays intact until the
+program turns it on. Submappers 1 and 2 disable sound.
 The default gain assumes a 12 dB boost. The analog output, power-on
 contents and debug pins have no hardware validation here. Mixed CHR
 ROM and RAM on this mapper is unsupported.
