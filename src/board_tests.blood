@@ -1031,14 +1031,16 @@ test "SOROM battery saves retain only the nonvolatile chip" {
     b.bank[1]=8; layout(mut b)
     work_write(mut b,0x6000,77)
     let bytes=battery_bytes(b)
-    assert bytes.len()==8192 && bytes[0]==13
-    let fresh=cartridge(raw) ?? return assert false
-    assert load_battery(mut fresh,bytes)
-    assert work_read(fresh,0x6000,0)==13
-    fresh.bank[1]=8; layout(mut fresh)
-    assert work_read(fresh,0x6000,9)==0
-    assert load_battery(mut fresh,b.work)
-    assert work_read(fresh,0x6000,9)==0
+    assert bytes.len()==8192 && bytes[0]==77
+    // The old combined file holds both chips. Load its second half.
+    for stored in [bytes,b.work.clone()] {
+        let fresh=cartridge(raw) ?? return assert false
+        assert !load_battery(mut fresh,stored[0..8191])
+        assert load_battery(mut fresh,stored)
+        assert work_read(fresh,0x6000,9)==0
+        fresh.bank[1]=8; layout(mut fresh)
+        assert work_read(fresh,0x6000,9)==77
+    }
 }
 
 test "desktop rejects opposite directions on either axis without changing buttons" {

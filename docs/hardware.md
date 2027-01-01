@@ -172,7 +172,11 @@ that declare larger capacities. Mixed volatile and battery RAM generally
 share one save file. On [MMC5](https://www.nesdev.org/wiki/MMC5#PRG-RAM_configurations)
 boards with an explicit 8 KiB battery chip and 8 KiB volatile chip,
 the next desktop save writes only the first 8 KiB. Older combined saves
-load from their first half. Full snapshots still preserve both chips.
+load from their first half. [SOROM](https://www.nesdev.org/wiki/MMC1#SxROM_board_types)
+puts the battery on the second chip, selected while CHR bit 3 is set, so
+saves hold that chip and combined saves load from their second half.
+Earlier 8 KiB SOROM saves hold the volatile chip. Full snapshots still
+preserve both chips.
 Legacy MMC5 headers use a 64 KiB superset because they omit chip sizes.
 
 Mappers 3, 4, 11, 19, 24, 26, 66 and 78 use the NES 2.0 volatile CHR RAM size
