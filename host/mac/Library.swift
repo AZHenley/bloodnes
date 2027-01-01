@@ -298,7 +298,7 @@ struct Browser: View {
                 } description: {
                     Text("Choose a folder with .nes files, .fds disks or single-game ZIPs.")
                 } actions: {
-                    Button("Choose Folder", action: library.chooseFolder)
+                    Button("Choose Folder", action: library.chooseFolder).disabled(library.busy)
                 }
             }
         }
