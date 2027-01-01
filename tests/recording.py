@@ -53,6 +53,17 @@ def test(folder,region):
         run(command,env=env,capture_output=True,check=True)
         assert live.exists() and not recovery.exists()
         print('PASS recovery and retry after interrupted video export')
+        # Argparse exits 2 before the race, the session or the encoder starts.
+        def tool(name,*args):
+            return run([sys.executable,f'tools/{name}.py',rom,*args],env=env,capture_output=True).returncode
+        attempt,dangling=folder/'attempt.bin',folder/'dangling.bin'
+        dangling.symlink_to('nowhere')
+        assert tool('race','--frames','5','--output',attempt)==0 and attempt.read_bytes()==bytes(10)
+        for name in (folder/'missing/attempt.bin',dangling,attempt):
+            assert tool('race','--frames','5','--output',name)==2,name
+        for args in ([],['--inputs',movie]):
+            assert tool('video',folder/'missing/movie.mp4','--player',player,*args)==2,args
+        print('PASS race and video refuse an unusable destination before they start')
     print(f"PASS {region} recording, playback and 60-frame MP4 export, duration gap {skew*1000:.2f} ms")
 
 for region in ('ntsc','pal'):
