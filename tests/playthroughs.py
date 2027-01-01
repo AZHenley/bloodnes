@@ -111,6 +111,14 @@ def play(case, original, rom, args, work, expected, input_rom=None):
         cached = saved_script(case, args.reuse_scripts)
         if cached is not None:
             stream = cached
+        elif case['movie'] == 'match131':
+            from match_inputs import finish_tecmo_bowl
+            with (HERE/'playthroughs.csv').open() as file:
+                base = next(r for r in csv.DictReader(file) if r['route'] == 'sub524')
+            prefix, two = recording(base, args.inputs, args.fetch)
+            if not two or base['cart_sha256'] != case['cart_sha256']:
+                raise ValueError('incorrect Tecmo Bowl inputs')
+            stream = finish_tecmo_bowl(prefix)
         elif case['movie'] == 'match130':
             import pinball
             if case['cart_sha256'] != pinball.CART:
@@ -191,7 +199,7 @@ def play(case, original, rom, args, work, expected, input_rom=None):
 
 
 def goal_status(cases):
-    return 2 if any(c['status'] in ('review', 'halt', 'miss', 'loss') for c in cases) else 0
+    return 2 if any(c['status'] in ('review', 'halt', 'miss', 'loss', 'draw') for c in cases) else 0
 
 
 def main():
@@ -265,6 +273,7 @@ def main():
     unresolved = sum(c['status']=='review' for c in cases.values())
     print(unresolved, 'recordings still need outcome review or resynchronization')
     print(sum(c['status']=='miss' for c in cases.values()), 'recorded target misses')
+    print(sum(c['status']=='draw' for c in cases.values()), 'completed matches drawn')
     print(sum(c['status']=='loss' for c in cases.values()), 'completed matches lost')
     return goal_status(cases.values()) if args.require_goals else 0
 

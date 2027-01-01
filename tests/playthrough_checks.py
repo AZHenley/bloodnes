@@ -308,7 +308,7 @@ class ControllerTests(unittest.TestCase):
     def test_strict_goals(self):
         goals = [dict(status=s) for s in ('ending', 'result', 'milestone')]
         self.assertEqual(goal_status(goals), 0)
-        for status in ('miss', 'review', 'halt', 'loss'):
+        for status in ('miss', 'review', 'halt', 'loss', 'draw'):
             self.assertEqual(goal_status(goals+[dict(status=status)]), 2)
 
     def test_saved_script(self):
@@ -386,7 +386,7 @@ class ControllerTests(unittest.TestCase):
         for key, row in variants.items():
             self.assertNotEqual(cases[key]['cart_sha256'], row['cart_sha256'])
             self.assertEqual(cases[key]['stream_sha256'], row['stream_sha256'])
-            self.assertIn(row['status'], ('miss','review','ending','result','loss','milestone'))
+            self.assertIn(row['status'], ('miss','review','ending','result','loss','draw','milestone'))
             validate(other[key], other[key])
             end = other[key][-1]
             self.assertEqual(end['frames'], int(row['frames'])+int(row['tail']))
@@ -407,7 +407,7 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(len({row['input_sha256'] for row in cases}),len(cases))
         for r in cases:
             self.assertRegex(r['route'], r'^(?:(tas|sub|legacy|poll|match|track|duel|warp|duck)[0-9]+|duckgame)$')
-            self.assertIn(r['status'], ['ending','result','loss','milestone','miss','review','halt'])
+            self.assertIn(r['status'], ['ending','result','loss','draw','milestone','miss','review','halt'])
             self.assertIn(r['ram'], ['zero','striped','ones'])
             self.assertIn(r['port2'], ['empty','pad','mat','zapper','four-score'])
             if r['source']=='legacy':
@@ -448,6 +448,19 @@ class ControllerTests(unittest.TestCase):
                 self.assertEqual(len(data), int(r['frames'])*(5 if gun else 4))
                 for field in ('input_sha256', 'stream_sha256'):
                     self.assertEqual(r[field], sha256(data).hexdigest())
+            elif r['route'] == 'match131':
+                from match_inputs import finish_tecmo_bowl
+                prefix = next(c for c in cases if c['route'] == 'sub524')
+                self.assertEqual((r['source'], r['movie'], r['trim']), ('script', 'match131', '0'))
+                for key in ('ram', 'port2', 'cart_sha256'):
+                    self.assertEqual(r[key], prefix[key])
+                self.assertEqual(int(prefix['frames']), 72769)
+                with self.assertRaises(ValueError):
+                    finish_tecmo_bowl(b'')
+                data = finish_tecmo_bowl(bytes(72769*3))
+                self.assertEqual(len(data), int(r['frames'])*3)
+                self.assertEqual(data[72769*3:72770*3], bytes([0, 81, 0]))
+                self.assertEqual(r['input_sha256'], r['stream_sha256'])
             elif r['route'] == 'match130':
                 import pinball
                 self.assertEqual((r['source'], r['movie'], r['port2'], r['trim']),

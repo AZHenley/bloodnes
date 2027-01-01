@@ -1,4 +1,4 @@
-"""Controller scripts for single matches without a published movie.
+"""Controller scripts for sports matches and other game objectives.
 
 Each script stops on a reviewed result, including losses. The game runs
 from power-on. No memory writes, savestates or emulator cheats are used.
@@ -8,7 +8,15 @@ from power-on. No memory writes, savestates or emulator cheats are used.
 MATCHES = {
     'match000': (3, 0),  # 10-Yard Fight
     'match001': (2, 1),  # Soccer
+    'match006': (3, 0),  # Arch Rivals
+    'match008': (3, 2),  # All-Pro Basketball
+    'match009': (3, 3),  # Goal!
+    'match010': (3, 4),  # KlashBall
+    'match012': (6, 0),  # Wayne Gretzky Hockey
     'match015': (3, 3),  # Tecmo NBA Basketball
+    'match018': (3, 0),  # Ultimate Basketball
+    'match020': (3, 2),  # NFL
+    'match021': (6, 3),  # NES Play Action Football
     'match025': (3, 1),  # R.B.I. Baseball
     'match032': (7, 2),  # WCW World Championship Wrestling
 }
@@ -36,6 +44,17 @@ def match_stream(name, frames):
     stream = bytearray(3*frames)
     stream[1::3] = (intro + loop*(frames//len(loop)+1))[:frames]
     return bytes(stream)
+
+
+def finish_tecmo_bowl(prefix):
+    """Continue submission 524 after the third-quarter play selection."""
+    if len(prefix) != 72769*3:
+        raise ValueError('unexpected Tecmo Bowl prefix')
+    tail = bytearray((93600-72769)*3)
+    for t in range(len(tail)//3):
+        # Release the stick between plays and allow the CPU time to snap.
+        tail[3*t+1] = (80 if t%240 < 80 else 0) | (1 if t%97 < 7 else 0)
+    return prefix + tail
 
 
 # Frame offsets at which the runners take their marks. The opponent and

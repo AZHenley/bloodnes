@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PRIORITY = ('ending', 'result', 'loss', 'halt', 'miss', 'milestone', 'review')
+PRIORITY = ('ending', 'result', 'draw', 'loss', 'halt', 'miss', 'milestone', 'review')
 
 
 def summarize(rows):
@@ -14,10 +14,12 @@ def summarize(rows):
     for row in rows:
         outcomes[row['game']].append(row['status'])
     counts = Counter(min(statuses, key=PRIORITY.index) for statuses in outcomes.values())
+    draws = 'draw' if counts['draw'] == 1 else 'draws'
+    losses = 'loss' if counts['loss'] == 1 else 'losses'
     return (f"We tried {len(rows):,} distinct controller recordings on {len(outcomes):,} games.\n"
             f"We reviewed endings in {counts['ending']} games and match, race or score outcomes "
             f"in {counts['result']} more.\n"
-            f"We finished and lost matches in {counts['loss']} other games.\n"
+            f"Other completed matches included {counts['draw']} {draws} and {counts['loss']} {losses}.\n"
             f"Another {counts['milestone']} reached a milestone short of a full ending. "
             f"Of the rest, {counts['miss']} missed a target,\n"
             f"{counts['halt']} halted and {counts['review']} still need review.")

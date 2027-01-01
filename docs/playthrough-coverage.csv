@@ -26,12 +26,12 @@ Airwolf,unrouted,
 Al Unser Jr. Turbo Racing,unrouted,
 Alfred Chicken,review,tas3459 tas5767
 Alien³,review,tas2713 tas4485
-All-Pro Basketball,unrouted,
+All-Pro Basketball,loss,match008
 Alpha Mission,unrouted,
 Amagon,miss,tas1924 tas710
 American Gladiators,review,tas2168
 Anticipation,unrouted,
-Arch Rivals: A Basketbrawl!,unrouted,
+Arch Rivals: A Basketbrawl!,loss,match006
 Archon,result,legacy14 tas2124 tas2211
 Arkanoid,ending,tas5328
 Arkista's Ring,unrouted,
@@ -230,7 +230,7 @@ Ghostbusters,review,tas1956
 Ghostbusters II,miss,tas4973
 Ghosts 'n Goblins,milestone,tas3032 tas3173 tas4469 tas7456
 Ghoul School,ending,tas1587
-Goal!,unrouted,
+Goal!,loss,match009
 Goal! Two,unrouted,
 Godzilla 2: War of the Monsters,miss,tas4575
 Godzilla: Monster of Monsters!,review,tas5003
@@ -314,7 +314,7 @@ King's Quest V,miss,tas2134 tas4441
 Kings of the Beach,unrouted,
 Kirby's Adventure,miss,tas3226
 Kiwi Kraze: A Bird-Brained Adventure!,miss,tas1340 tas3059 tas4438 tas587
-KlashBall,unrouted,
+KlashBall,loss,match010
 Knight Rider,unrouted,
 "Krion Conquest, The",ending,tas337 tas3868 tas596
 Krusty's Fun House,unrouted,
@@ -398,8 +398,8 @@ Muppet Adventure: Chaos at the Carnival,unrouted,
 Mystery Quest,miss,tas2416
 NARC,unrouted,
 NES Open Tournament Golf,unrouted,
-NES Play Action Football,unrouted,
-NFL,unrouted,
+NES Play Action Football,loss,match021
+NFL,loss,match020
 Nigel Mansell's World Championship Racing,miss,tas5385
 "Nightmare on Elm Street, A",ending,tas248 tas780
 Nightshade,review,poll022 tas509
@@ -571,7 +571,7 @@ Tag Team Wrestling,unrouted,
 "TaleSpin, Disney's",review,tas2141
 Target: Renegade,unrouted,
 Tecmo Baseball,unrouted,
-Tecmo Bowl,review,sub524
+Tecmo Bowl,loss,match131 sub524
 Tecmo Cup: Soccer Game,unrouted,
 Tecmo NBA Basketball,loss,match015
 Tecmo Super Bowl,miss,tas5171
@@ -617,7 +617,7 @@ Ultima: Exodus,review,tas2061
 Ultima: Quest of the Avatar,ending,tas2809
 Ultima: Warriors of Destiny,review,tas4141
 Ultimate Air Combat,unrouted,
-Ultimate Basketball,unrouted,
+Ultimate Basketball,loss,match018
 "Uncanny X-Men, The",ending,tas2172
 Uncharted Waters,unrouted,
 Uninvited,ending,tas1152 tas382 tas930
@@ -630,7 +630,7 @@ Volleyball,review,sub7993
 Wacky Races,review,tas4953
 Wall Street Kid,ending,tas4844
 Wario's Woods,unrouted,
-Wayne Gretzky Hockey,review,tas5099
+Wayne Gretzky Hockey,draw,match012 tas5099
 Wayne's World,review,tas2554
 WCW World Championship Wrestling,loss,match032
 Werewolf: The Last Warrior,miss,tas1263 tas361
