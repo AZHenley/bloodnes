@@ -28,6 +28,11 @@ struct Bus {
     mat_shift: u16 = 0
     // Second controller byte and Four Score signature behind each pad.
     tails: [u16;2] = [0,0]
+    // The latest controller port read. A read of the same port on the next
+    // cycle continues its /OE pulse. A restored snapshot starts a new one.
+    pad_port: u16 = 0
+    pad_cycle: u64 = 0
+    pad_data: u8 = 0
     // Transient only during frame(). A pending span contains no CPU
     // accesses to video memory or changes to cartridge mapping.
     batch: bool = false
@@ -355,9 +360,7 @@ fn dma_rd(mut b: Bus, a: u16) -> u8 {
     if b.synth.aborted && b.dma==256 {
         if b.cycles==b.synth.request_at {
             clock_bus(mut b)
-            // No DMA get separates the halt from the resumed read.
-            // The pad sees a single continuous /OE pulse.
-            if a!=0x4016 && a!=0x4017 { let _=read_port(mut b,a) }
+            let _=read_port(mut b,a)
         }
         b.synth.aborted=false
         b.synth.request_at=NO_DMA
@@ -405,9 +408,10 @@ fn dma_read(mut b: Bus, held: u16, address: u16) -> u8 {
         return (internal & 32) | read_status(mut b)
     }
     if reg==0x4016 || reg==0x4017 {
-        if reg==held { return data }
+        // A get that decodes the held port keeps its /OE low. Decoding
+        // any other register releases it, so the resumed read clocks again.
         let input=read_port(mut b,reg)
-        if address<8192 { b.latch=data; return data }
+        if reg==held || address<8192 { b.latch=data; return data }
         return input
     }
     data
@@ -445,14 +449,7 @@ fn transfer(mut b: Bus, held: u16) {
             video_write(mut b.video,mut b.board,4,byte)
             pending=false
             index+=1
-        } else if held!=0x4016 && held!=0x4017 {
-            let _=read_port(mut b,held)
-        } else if initial && (page<256 || b.synth.location & 31 != held & 31) {
-            // On NES-001 the DMC get only releases /OE if it decodes a
-            // different register. Otherwise the resumed CPU read
-            // accounts for the whole pulse. OAM always interrupts it.
-            let _=read_port(mut b,held)
-        }
+        } else { let _=read_port(mut b,held) }
         initial=false
     }
 }
@@ -500,15 +497,27 @@ fn read_port(mut b: Bus, a: u16) -> u8 {
         b.latch=video_read(mut b.video,a & 7)
         if a & 7 == 2 && b.video.line==241 && b.video.dot<=3 { b.video.nmi=false; b.edge=false }
     } else if a == 0x4016 || a == 0x4017 {
+        // NES-001 clocks a pad once per contiguous run of reads. /OE stays
+        // low through adjacent cycles that read the same port. A Zapper has
+        // nothing to clock, so every cycle samples its light.
+        // https://www.nesdev.org/wiki/DMA#Register_conflicts
+        let held=b.pad_port==a && b.pad_cycle+1==b.cycles
+        b.pad_port=a
+        b.pad_cycle=b.cycles
+        if held && (a==0x4016 || b.accessory & 65536 == 0) {
+            b.latch=(b.latch & 224) | b.pad_data
+            return b.latch
+        }
+        b.pad_data=0
         if a==0x4017 && b.accessory!=0 && b.accessory & FOUR_SCORE == 0 {
             // An empty NES port reads low indefinitely, including DMC
             // overreads that would shift ones out of a standard pad.
             if b.accessory==UNPLUGGED { b.latch &= 224; return b.latch }
             sync_video(mut b)
-            let reading=if b.accessory & MAT_ATTACHED != 0 { mat_read(mut b) }
+            b.pad_data=if b.accessory & MAT_ATTACHED != 0 { mat_read(mut b) }
                 else if b.accessory & PADDLE_ATTACHED != 0 { paddle_read(mut b) }
                 else { zapper_read(b.video,b.accessory) }
-            b.latch=(b.latch & 224) | reading
+            b.latch=(b.latch & 224) | b.pad_data
             return b.latch
         }
         let port = (a & 1).to_u64()
@@ -521,6 +530,7 @@ fn read_port(mut b: Bus, a: u16) -> u8 {
             }
             b.serial[port]=incoming | (b.serial[port]>>1)
         }
+        b.pad_data=bit
         b.latch = (b.latch & 224) | bit
     } else if a == 0x4015 { return (b.latch & 32) | read_status(mut b) }
     else {
