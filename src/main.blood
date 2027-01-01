@@ -31,8 +31,8 @@ fn movie_result(machine: Console, at: u64, complete: bool) needs { std.sys.Stdio
     std.sys.Stdio.write_out("{\"polls\":${machine.bus.movie_at/2},\"last_cycle\":${machine.bus.movie_cycle},\"input_frame\":$at,\"frames\":${machine.bus.video.frames},\"halt\":${machine.cpu.halt},\"complete\":$complete,\"video\":${std.hash.crc32(machine.bus.video.frame)},\"ram\":${std.hash.crc32(machine.bus.memory)}}\n")?
 }
 
-pub fn main() fails { std.sys.IoError } {
-    provide { std.sys.Host, Desktop } {
+pub fn main() {
+    provide { std.sys.Host, Desktop } { try {
         let args = std.os.args()
         if args.len() < 2 { return fatal("usage: bloodnes info FILE") }
         let bytes = std.sys.Fs.read(args[1])?
@@ -319,7 +319,7 @@ pub fn main() fails { std.sys.IoError } {
             return
         }
         fatal("unknown command")
-    }
+    } catch { e => fatal("$e") } }
 }
 
 test "PCM checksum includes signed samples across frame splits" {
