@@ -307,6 +307,14 @@ for games such as Marble Madness and Rad Racer. For the Golf recording
 use `BLOODNES_POWER_RAM=ones` to fill all 2 KiB with $FF. Neither setting
 changes cartridge RAM or overwrites memory during a soft reset.
 
+The reset button follows the [front-loading NES-001](https://www.nesdev.org/wiki/PPU_power_up_state),
+where it also resets the PPU. The picture restarts on scanline 0, and the
+first frame has its full length whatever the startup settings below.
+PPUCTRL, PPUMASK, the scroll latches and the PPUDATA buffer are cleared.
+RAM, OAM, palettes and nametables stay. The console also ignores some PPU
+writes for about one frame. Bloodnes accepts them at once. Disk System
+images follow the Famicom, where the picture keeps running.
+
 For NTSC movie replay the first opcode normally starts on scanline 0
 at PPU dot 21, with even frame parity. Set `BLOODNES_POWER_DOT` (0–340)
 and `BLOODNES_POWER_ODD` (0 or 1) to change this alignment. Parity

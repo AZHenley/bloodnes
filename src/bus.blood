@@ -764,6 +764,21 @@ fn reset_button(mut c: Console) {
     c.bus.video.control=0
     c.bus.video.second=false
     c.bus.video.nmi=false
+    // On an NES-001 the button also drives the PPU reset pin. A Famicom,
+    // and with it the Disk System, keeps drawing. The new picture starts
+    // with a full-length frame. The address v and video memory stay.
+    if c.bus.board.id!=20 {
+        c.bus.video.line=0
+        c.bus.video.dot=0
+        c.bus.video.odd_origin=!c.bus.board.pal && c.bus.video.frames & 1 == 0
+        c.bus.video.t=0
+        c.bus.video.fine=0
+        c.bus.video.buffer=0
+        c.bus.video.inhibit=false
+        // The new picture has the number of the one it cut off. Single
+        // dots may have drawn over rows cached under that number.
+        c.bus.video.rows=[]
+    }
     c.bus.synth.frame_irq=false
     sound_write(mut c.bus.synth,0x4015,0,c.bus.cycles)
     c.bus.synth.pending=0

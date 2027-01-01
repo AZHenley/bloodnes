@@ -615,6 +615,80 @@ test "palette aliases agree on cold boot, writes and reset" {
     }
 }
 
+test "reset restarts the picture and clears the scroll and read latches" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    while c.bus.video.line<241 { clock_bus(mut c.bus) }
+    wr(mut c.bus,0x2003,9)
+    wr(mut c.bus,0x2006,0x23)
+    wr(mut c.bus,0x2006,8)
+    c.bus.video.names[nametable(c.bus.board,0x2308)]=0x5a
+    let _=rd(mut c.bus,0x2007)
+    clock_bus(mut c.bus)
+    clock_bus(mut c.bus)
+    wr(mut c.bus,0x2005,5)
+    assert c.bus.video.buffer==0x5a && c.bus.video.t!=0 && c.bus.video.fine==5 && c.bus.video.second
+    // A status read one dot before vblank must not hide the next one.
+    c.bus.video.inhibit=true
+    reset_button(mut c)
+    let p=c.bus.video.clone()
+    assert p.line==0 && p.dot==21 && !p.inhibit
+    assert p.t==0 && p.fine==0 && !p.second && p.buffer==0
+    assert p.v==0x2309 && p.pointer==9 && p.flags & 128 != 0
+}
+
+test "the first frame after reset has its full length whatever came before" {
+    for before in [0u64,1,2,3] {
+        let b=cartridge(board_fixture(0)) ?? return assert false
+        let c=power(move b)
+        c.bus.video.line=100
+        c.bus.video.frames=before & 1
+        c.bus.video.odd_origin=before>1
+        reset_button(mut c)
+        let saved=freeze(c)
+        assert thaw(mut c,saved) && freeze(c)==saved
+        c.bus.video.mask=24
+        let start=c.bus.video.ticks-21
+        for length in [89342u64,89341,89342,89341] {
+            while c.bus.video.line==0 { dot(mut c.bus.video,mut c.bus.board) }
+            while c.bus.video.line!=0 { dot(mut c.bus.video,mut c.bus.board) }
+            assert c.bus.video.ticks-start==length
+            start=c.bus.video.ticks
+        }
+    }
+    // PAL frames all have the same length. Their snapshots carry no parity.
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    b.pal=true
+    let c=power(move b)
+    reset_button(mut c)
+    let saved=freeze(c)
+    assert thaw(mut c,saved) && freeze(c)==saved
+}
+
+test "reset in mid-picture never reuses a row that the cut-off picture drew over" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    // JMP $0000 leaves the PPU alone, so every row can come from the cache.
+    c.bus.memory[0]=0x4c
+    c.cpu.pc=0
+    for i in 0u64..1024 { c.bus.video.names[i]=(i%5).to_u8() }
+    for i in 0u64..8192 { c.bus.board.chr[i]=(i*13 & 255).to_u8() }
+    c.bus.video.mask=10
+    frame(mut c)
+    frame(mut c)
+    // Step through half of a scrolled picture, then draw the first one again.
+    c.bus.video.t=12
+    while c.bus.video.line!=120 { advance(mut c) }
+    reset_button(mut c)
+    c.cpu.pc=0
+    c.bus.video.v=0
+    c.bus.video.mask=10
+    let slow=c.clone()
+    frame(mut c)
+    while slow.bus.video.frames<c.bus.video.frames { advance(mut slow) }
+    assert freeze(c)==freeze(slow)
+}
+
 test "consecutive PPUDATA reads during blanking queue two refills" {
     let b=cartridge(board_fixture(0)) ?? return assert false
     let c=power(move b)

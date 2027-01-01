@@ -68,6 +68,14 @@ test "FDS write leaves the other side intact and carries its CRC and phase throu
     assert fresh.disk.track[FDS_TRACK+2]==29
 }
 
+test "the reset button of a Famicom leaves the picture running" {
+    let b=test_disk() ?? return assert false
+    let c=power(move b)
+    c.bus.video.line=100
+    reset_button(mut c)
+    assert c.bus.video.line==100 && c.bus.video.dot==42
+}
+
 test "FDS audio gates wave RAM and preserves modulation and envelope phases" {
     let b=test_disk() ?? return assert false
     let d=b.disk
