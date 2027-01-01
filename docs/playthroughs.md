@@ -1,10 +1,10 @@
 # Full-length playthroughs
 
 We tried 888 distinct controller recordings on 493 games.
-We reviewed endings in 109 games and match, race or score outcomes in 42 more.
-Other completed matches included 1 draw and 29 losses.
-Another 4 reached a milestone short of a full ending. Of the rest, 191 missed a target,
-2 halted and 115 still need review.
+We reviewed endings in 111 games and match, race or score outcomes in 44 more.
+Other completed matches included 1 draw and 31 losses.
+Another 4 reached a milestone short of a full ending. Of the rest, 186 missed a target,
+2 halted and 114 still need review.
 We count each game once by its strongest observed outcome. A game with a
 successful route can still have other routes that fail. These are selected
 paths, including tool-assisted shortcuts and glitches.
@@ -644,12 +644,31 @@ listed under the filename in the route log.
 
 ## Compare independent cores
 
-The [comparison log](route-comparisons.csv) covers 273 recordings across
-229 games. Of 11,349 sampled pictures, 1,532 matched both cores, 2,328
-matched only FCEUmm, 851 matched only Nestopia, 6,476 differed from both
-and 162 were inconclusive. The sample includes 71 missed routes and
+The [comparison log](route-comparisons.csv) covers 275 recordings across
+231 games. Of 11,415 sampled pictures, 1,517 matched both cores, 2,301
+matched only FCEUmm, 910 matched only Nestopia, 6,524 differed from both
+and 163 were inconclusive. The sample includes 68 missed routes and
 favors recordings with reviewed outcomes. Longer routes contribute more
 samples. These totals do not estimate the percentage of games that work.
+
+Two extra idle frames at startup led to endings in Faxanadu and
+Bonk’s Adventure. Nestopia matched 52 of 53 pictures in Faxanadu,
+including the restored landscape. The other sample was inconclusive.
+FCEUmm matched none at the original timing and 42 with identical inputs.
+In Bonk’s Adventure, neither reference matched the crown scene or the
+credits at either timing. The ending repeated on Bloodnes.
+
+We also checked who won. Tennis showed a double fault and You Lost.
+In Nobunaga’s Ambition the command unit fell before Thanks for Playing.
+Neither reference matched the loss screens.
+
+In The Chessmaster the board showed 1. e4 e5 2. Qh5 Ke7 3. Qxe5#.
+The game confirmed checkmate at frame 706 with striped startup RAM.
+Neither reference matched any of the seven samples. In Battle Chess
+the recording used a takeback. The red queen then captured on f7,
+protected by the bishop on c4, and occupied the king’s square on e8
+after the battle. That recording uses controller polls, outside this
+frame-based comparison.
 
 American Gladiators reached the podium before the old test stopped.
 Letting the game run without more input revealed Grand Champion and
