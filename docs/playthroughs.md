@@ -1,9 +1,9 @@
 # Full-length playthroughs
 
-We tried 430 distinct controller recordings on 304 games.
-We reviewed endings in 69 games and match, race or score outcomes in 9 more.
-Another 2 reached a milestone short of a full ending. Of the rest, 118 missed a target,
-1 halted and 105 still need review.
+We tried 513 distinct controller recordings on 310 games.
+We reviewed endings in 81 games and match, race or score outcomes in 9 more.
+Another 2 reached a milestone short of a full ending. Of the rest, 128 missed a target,
+1 halted and 89 still need review.
 We count each game once by its strongest observed outcome. A game with a
 successful route can still have other routes that fail. These are selected
 paths, including tool-assisted shortcuts and glitches.
@@ -87,6 +87,17 @@ A milestone such as the Tetris score cap is distinct from an ending.
 
 ## Findings to reproduce
 
+- **Uninvited.** The original test (tas1152) missed the ending despite
+  matching both reference cores at every sampled picture. A different
+  recording (tas382) reached The End with a portrait and heart at frame
+  33,716. Both runs remain in the regression suite.
+- **Battletoads, poll030.** Four neutral controller polls at startup
+  brought the two-player warp recording to the Dark Queen's defeat and
+  farewell at frame 42,216. This checks the warp route only.
+- **Ninja Gaiden II, poll018.** The dialogue about Jaquio's defeat
+  looked promising until the extended capture showed the title screen
+  again. The scene was part of the opening. This route counts as a miss.
+
 - **Metroid, poll013.** With no adjustment the same controller recording
   ended at the password screen. Two neutral latch records at startup
   reached the escape and mission success message at frame 41,400, followed
@@ -106,7 +117,9 @@ A milestone such as the Tetris score cap is distinct from an ending.
   on stage 15-10 of the [bonus levels](https://tasvideos.org/7438M).
   Ghosts ’n Goblins (tas7456) reached the illusion message after the
   first loop at frame 29,402, then returned to the graveyard. Neither
-  counts as a complete game ending.
+  counts as a complete game ending. A separate Fire ’n Ice route
+  (tas2160) reached The End at frame 239,400 before the bonus invitation.
+  Quattro Adventure (poll051) completed Boomerang Kid only.
 - **Treasure Master, tas2635.** The untrimmed recording
   uses one connected pad. The CPU halted on frame 61,141 with PC 41204
   after visible corruption. Repeating with zeroed or striped RAM and
