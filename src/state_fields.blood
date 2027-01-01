@@ -6,6 +6,7 @@ const VRC6_SCHEMA: u32 = 0x0e0ba44f
 const NAMCO_SCHEMA: u32 = 0x275da03c
 const PADDLE_SCHEMA: u32 = 0xa0f2325e
 const EEPROM_SCHEMA: u32 = 0xdc8960f8
+const DISK_SCHEMA: u32 = 0x0bbc2cac
 
 fn pack_Console(mut w: std.bytes.Bytes, x: Console) {
     pack_Registers(mut w,x.cpu)
@@ -59,6 +60,54 @@ fn pack_Eeprom(mut w: std.bytes.Bytes, x: Eeprom) {
     w.push_byte(x.shift)
     w.push_byte(x.address)
     w.push_byte(if x.out { 1 } else { 0 })
+}
+
+fn pack_Disk(mut w: std.bytes.Bytes, x: Disk) {
+    w.push_bytes(x.track[0..])
+    w.push_byte(x.side)
+    w.push_byte(x.selected)
+    w.push_byte(if x.dirty { 1 } else { 0 })
+    w.push_u32_le(x.position)
+    w.push_u32_le(x.seek)
+    w.push_u16_le(x.phase)
+    w.push_byte(if x.ready { 1 } else { 0 })
+    w.push_byte(if x.end { 1 } else { 0 })
+    w.push_byte(if x.synced { 1 } else { 0 })
+    w.push_byte(if x.transfer { 1 } else { 0 })
+    w.push_byte(x.data)
+    w.push_byte(x.output)
+    w.push_u16_le(x.check)
+    w.push_byte(if x.bad { 1 } else { 0 })
+    w.push_byte(x.master)
+    w.push_byte(x.port)
+    w.push_byte(x.mode)
+    w.push_u16_le(x.period)
+    w.push_u16_le(x.count)
+    w.push_byte(if x.repeat_irq { 1 } else { 0 })
+    w.push_byte(if x.counting { 1 } else { 0 })
+    w.push_byte(if x.pending { 1 } else { 0 })
+    w.push_bytes(x.wave[0..])
+    w.push_bytes(x.modulation[0..])
+    w.push_u32_le(x.wave_phase)
+    w.push_u32_le(x.mod_phase)
+    w.push_u16_le(x.pitch)
+    w.push_u16_le(x.mod_pitch)
+    w.push_byte(x.bias)
+    w.push_byte(x.wave_mode)
+    w.push_byte(x.mod_mode)
+    w.push_byte(x.volume)
+    w.push_byte(x.master_gain)
+    w.push_byte(x.speed)
+    for i in 0u64..2 {
+        w.push_byte(x.env[i])
+    }
+    for i in 0u64..2 {
+        w.push_byte(x.gain[i])
+    }
+    for i in 0u64..2 {
+        w.push_u32_le(x.elapsed[i])
+    }
+    w.push_byte(x.divider)
 }
 
 fn pack_Registers(mut w: std.bytes.Bytes, x: Registers) {
@@ -310,6 +359,55 @@ fn unpack_Eeprom(mut r: std.bytes.Reader, mut x: Eeprom) -> Option<()> {
     x.shift=r.u8() ?? return .None
     x.address=r.u8() ?? return .None
     x.out=unpack_flag(mut r) ?? return .None
+    .Some(())
+}
+
+fn unpack_Disk(mut r: std.bytes.Reader, mut x: Disk) -> Option<()> {
+    unpack_bytes(mut r,mut x.track,0) ?? return .None
+    x.side=r.u8() ?? return .None
+    x.selected=r.u8() ?? return .None
+    x.dirty=unpack_flag(mut r) ?? return .None
+    x.position=r.u32_le() ?? return .None
+    x.seek=r.u32_le() ?? return .None
+    x.phase=r.u16_le() ?? return .None
+    x.ready=unpack_flag(mut r) ?? return .None
+    x.end=unpack_flag(mut r) ?? return .None
+    x.synced=unpack_flag(mut r) ?? return .None
+    x.transfer=unpack_flag(mut r) ?? return .None
+    x.data=r.u8() ?? return .None
+    x.output=r.u8() ?? return .None
+    x.check=r.u16_le() ?? return .None
+    x.bad=unpack_flag(mut r) ?? return .None
+    x.master=r.u8() ?? return .None
+    x.port=r.u8() ?? return .None
+    x.mode=r.u8() ?? return .None
+    x.period=r.u16_le() ?? return .None
+    x.count=r.u16_le() ?? return .None
+    x.repeat_irq=unpack_flag(mut r) ?? return .None
+    x.counting=unpack_flag(mut r) ?? return .None
+    x.pending=unpack_flag(mut r) ?? return .None
+    unpack_bytes(mut r,mut x.wave,0) ?? return .None
+    unpack_bytes(mut r,mut x.modulation,0) ?? return .None
+    x.wave_phase=r.u32_le() ?? return .None
+    x.mod_phase=r.u32_le() ?? return .None
+    x.pitch=r.u16_le() ?? return .None
+    x.mod_pitch=r.u16_le() ?? return .None
+    x.bias=r.u8() ?? return .None
+    x.wave_mode=r.u8() ?? return .None
+    x.mod_mode=r.u8() ?? return .None
+    x.volume=r.u8() ?? return .None
+    x.master_gain=r.u8() ?? return .None
+    x.speed=r.u8() ?? return .None
+    for i in 0u64..2 {
+        x.env[i]=r.u8() ?? return .None
+    }
+    for i in 0u64..2 {
+        x.gain[i]=r.u8() ?? return .None
+    }
+    for i in 0u64..2 {
+        x.elapsed[i]=r.u32_le() ?? return .None
+    }
+    x.divider=r.u8() ?? return .None
     .Some(())
 }
 

@@ -1,0 +1,96 @@
+namespace bloodnes
+
+fn test_disk() -> Option<Board> {
+    let raw=zeros(FDS_SIDE*2)
+    for index in 0u64..2 {
+        raw[index*FDS_SIDE]=1
+        raw[index*FDS_SIDE+56]=2
+    }
+    disk_board(raw,zeros(8192))
+}
+
+test "FDS timer and disk transfer have independent IRQ acknowledges" {
+    let b=test_disk() ?? return assert false
+    disk_register(mut b.disk,0x4020,1)
+    disk_register(mut b.disk,0x4022,3)
+    assert !b.disk.counting
+    disk_register(mut b.disk,0x4023,1)
+    disk_register(mut b.disk,0x4025,0xe5)
+    disk_register(mut b.disk,0x4022,3)
+    disk_lines(mut b)
+    b.disk.seek=0
+    b.disk.position=3537
+    for _ in 0..299 { board_tick(mut b) }
+    assert b.irq && b.disk.pending && b.disk.transfer && b.disk.data==1
+    disk_ack(mut b,0x4030)
+    assert b.irq && !b.disk.pending
+    disk_ack(mut b,0x4031)
+    assert !b.irq
+    board_tick(mut b)
+    assert b.irq
+    disk_register(mut b.disk,0x4023,0)
+    disk_lines(mut b)
+    assert !b.irq && !b.running
+}
+
+test "FDS write leaves the other side intact and carries its CRC and phase through a snapshot" {
+    let b=test_disk() ?? return assert false
+    insert_side(mut b,2)
+    disk_register(mut b.disk,0x4023,1)
+    disk_register(mut b.disk,0x4025,0x61)
+    disk_lines(mut b)
+    b.disk.seek=0
+    for value in [128u8,1,29] {
+        disk_register(mut b.disk,0x4024,value)
+        disk_lines(mut b)
+        while !b.disk.transfer { board_tick(mut b) }
+    }
+    disk_register(mut b.disk,0x4025,0x71)
+    for _ in 0..55 { board_tick(mut b) }
+    let c=power(move b)
+    let state=freeze(c)
+    let other=test_disk() ?? return assert false
+    let copy=power(move other)
+    assert thaw(mut copy,state)
+    for _ in 0..260 {
+        board_tick(mut c.bus.board)
+        board_tick(mut copy.bus.board)
+    }
+    let disk=copy.bus.board.disk
+    assert disk.dirty && disk.side==2 && disk.position==5 && disk.track[2]==0
+    assert disk.track[FDS_TRACK+2]==29
+    let crc=0u16
+    for i in FDS_TRACK..FDS_TRACK+5 { crc=disk_crc(crc,disk.track[i]) }
+    assert crc==0
+    assert std.hash.crc32(freeze(c))==std.hash.crc32(freeze(copy))
+    let fresh=test_disk() ?? return assert false
+    assert load_battery(mut fresh,battery_bytes(c.bus.board))
+    assert fresh.disk.track[FDS_TRACK+2]==29
+}
+
+test "FDS audio gates wave RAM and preserves modulation and envelope phases" {
+    let b=test_disk() ?? return assert false
+    let d=b.disk
+    disk_sound_write(mut d,0x4041,63)
+    assert d.wave[1]==0
+    disk_register(mut d,0x4023,3)
+    disk_sound_write(mut d,0x4089,128)
+    disk_sound_write(mut d,0x4041,255)
+    assert disk_sound_read(d,0x4041,64)==127
+    disk_sound_write(mut d,0x4089,0)
+    disk_sound_write(mut d,0x4080,0xa0)
+    disk_sound_write(mut d,0x4082,0)
+    disk_sound_write(mut d,0x4083,8)
+    disk_sound_write(mut d,0x408a,1)
+    disk_sound_write(mut d,0x4084,64)
+    disk_sound_clocks(mut d,32)
+    assert disk_sound_read(d,0x4040,0)==63 && disk_sound_read(d,0x4092,0)==2
+    assert disk_level(d)>0.0
+    for _ in 0..32 { disk_sound_write(mut d,0x4088,1) }
+    disk_sound_write(mut d,0x4085,127)
+    disk_sound_write(mut d,0x4087,64)
+    disk_sound_clocks(mut d,16)
+    assert d.bias==0
+    disk_sound_clocks(mut d,16)
+    assert d.bias==1
+}

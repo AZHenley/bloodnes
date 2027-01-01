@@ -36,6 +36,14 @@ fn load_file(mut c: Console, path: str) -> bool needs { std.sys.Fs } {
 // Snapshots always carry all RAM. On ETROM and SOROM boards with
 // 8 KiB NVRAM + 8 KiB RAM only the first chip survives power loss.
 fn battery_bytes(b: Board) -> Vec<u8> {
+    if b.id==20 {
+        let file=std.bytes.Bytes.new()
+        file.push_str("BNDT")
+        file.push_u32_le(b.fingerprint)
+        file.push_u32_le(std.hash.crc32(b.disk.track))
+        file.push_bytes(b.disk.track)
+        return file.view_of().to_vec()
+    }
     if namco_internal_save(b) { return b.n163.ram.clone() }
     if bandai(b.id) || taito_x(b.id) || b.id==210 { return b.work[0..b.ram_bytes].to_vec() }
     if b.split_save { return b.work[0..8192].to_vec() }
@@ -43,6 +51,12 @@ fn battery_bytes(b: Board) -> Vec<u8> {
 }
 
 fn load_battery(mut b: Board, stored: [u8]) -> bool {
+    if b.id==20 {
+        if stored.len()!=b.disk.track.len()+12 || le32(stored,0)!=0x54444e42 ||
+            le32(stored,4)!=b.fingerprint || le32(stored,8)!=std.hash.crc32(stored[12..]) { return false }
+        b.disk.track=stored[12..].to_vec()
+        return true
+    }
     if namco_internal_save(b) {
         if stored.len()!=128 { return false }
         b.n163.ram.copy_from_slice(0,stored,0,128)
@@ -98,11 +112,11 @@ fn edit_memory(mut search: Cheats, mut ram: Vec<u8>) -> bool needs { Desktop } {
 }
 
 fn play(move c: Console, path: str, limit: u64, race: bool, record: str, inputs: [u8]) needs { Desktop, std.sys.Fs, std.sys.Stdio, std.sys.Process, std.sys.Env } fails { std.sys.IoError } {
-    let sav="${path}.sav"
+    let sav=if c.bus.board.id==20 { "${path}.track" } else { "${path}.sav" }
     let persist=c.bus.board.battery && limit==0
     if persist && (std.sys.Fs.exists(sav) ?? false) {
         let stored=std.sys.Fs.read(sav)?
-        if !load_battery(mut c.bus.board,stored) { return fatal("invalid save file length") }
+        if !load_battery(mut c.bus.board,stored) { return fatal("invalid or incompatible save file") }
     }
     let slot=0u32
     if !race && limit==0 {
@@ -130,6 +144,15 @@ fn play(move c: Console, path: str, limit: u64, race: bool, record: str, inputs:
     while limit==0 || shown<limit {
         let keys=desktop_keys(Desktop.poll(),race)
         if keys>>31 != 0 { break }
+        if c.bus.board.id==20 && keys & 0x06000000 != 0 {
+            let sides=(c.bus.board.disk.track.len()/FDS_TRACK).to_u8()
+            let selected=c.bus.board.disk.selected
+            let side=if keys & 0x04000000 != 0 { selected%sides+1 }
+                else if c.bus.board.disk.side==0 { selected } else { 0u8 }
+            insert_side(mut c.bus.board,side)
+            c.bus.stable_until=0
+            Desktop.slot(side.to_u32(),6)
+        }
         if !race && keys & 4194304 != 0 {
             if !edit_memory(mut search,mut c.bus.memory) { break }
             continue
@@ -192,5 +215,5 @@ fn play(move c: Console, path: str, limit: u64, race: bool, record: str, inputs:
         std.sys.Fs.write_atomic(record,captured)?
     }
     if race { print_result(c)? }
-    if persist { std.sys.Fs.write_atomic(sav,battery_bytes(c.bus.board))? }
+    if persist && (c.bus.board.id!=20 || c.bus.board.disk.dirty) { std.sys.Fs.write_atomic(sav,battery_bytes(c.bus.board))? }
 }

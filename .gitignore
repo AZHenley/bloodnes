@@ -12,3 +12,7 @@ __pycache__/
 .DS_Store
 *.mp4
 *.bin
+*.fds
+*.FDS
+*.track
+disksys.rom

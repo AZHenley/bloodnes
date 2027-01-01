@@ -62,7 +62,7 @@ fn audio_span(mut a: Synth, first: u64, n: u16) {
 
 fn plan_audio(mut b: Bus) {
     b.audio_at=b.cycles
-    b.audio_due=b.cycles+audio_distance(b.synth,vrc6(b.board.id) || b.board.id==19).to_u64()
+    b.audio_due=b.cycles+audio_distance(b.synth,vrc6(b.board.id) || b.board.id==19 || b.board.id==20).to_u64()
 }
 
 // An internal PCM sample cannot change anything the CPU can observe.
@@ -99,7 +99,8 @@ fn sync_audio(mut b: Bus) {
 }
 
 fn cartridge_clocks(mut b: Board, clocks: u16) {
-    if vrc6(b.id) { vrc6_clocks(mut b.v6,clocks) }
+    if b.id==20 { disk_sound_clocks(mut b.disk,clocks) }
+    else if vrc6(b.id) { vrc6_clocks(mut b.v6,clocks) }
     else if b.id==19 && namco_audio(b) && b.extra_banks[0] & 64 == 0 {
         namco_clocks(mut b.n163,clocks)
     }
@@ -114,6 +115,8 @@ fn cartridge_tick(mut b: Bus, clocks: u16) {
         let gain=namco_gain(b.board.sub)
         let level=if b.board.extra_banks[0] & 64 == 0 { b.board.n163.level } else { 120 }
         mixed_tick(mut b.synth,b.cycles,level.to_f64()*gain/225.0,1.0/(1.0+gain))
+    } else if b.board.id==20 {
+        mixed_tick(mut b.synth,b.cycles,disk_level(b.board.disk),0.70)
     } else { audio_tick(mut b.synth,b.cycles) }
 }
 

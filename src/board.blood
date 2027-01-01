@@ -6,6 +6,7 @@ struct Board {
     pal: bool = false
     fingerprint: u32 = 0
     id: u8
+    disk: Disk = Disk { track:[] }
     eeprom: Eeprom = Eeprom {}
     n163: Namco = Namco { ram:[] }
     v6: Vrc6Sound = Vrc6Sound {}
@@ -51,6 +52,11 @@ struct Board {
 fn zeros(n: u64) -> Vec<u8> { Vec.filled(n, 0u8) }
 
 fn layout(mut b: Board) {
+    if b.id==20 {
+        for i in 0u64..8 { b.tiles[i]=1024*i }
+        b.code[7]=4096
+        return
+    }
     if b.id==65 { h3001_layout(mut b); return }
     if b.id==67 || b.id==68 || b.id==73 { fixed_upper_layout(mut b); return }
     if b.id==85 { windows_8k(mut b); return }
@@ -532,6 +538,7 @@ fn cartridge(data: [u8]) -> Option<Board> {
 }
 
 fn program(b: Board, a: u16) -> u8 {
+    if b.id==20 && a<0xe000 { return b.work[a.to_u64()-0x6000] }
     b.prg[b.code[((a >> 12) & 7).to_u64()] + (a & 4095).to_u64()]
 }
 
@@ -805,6 +812,7 @@ fn rambo_clock(mut b: Board) {
 
 @overflow(wrap)
 fn board_tick(mut b: Board) {
+    if b.id==20 { disk_tick(mut b); return }
     if b.irq_delay>0 {
         b.irq_delay-=1
         if b.irq_delay==0 { b.irq=true }

@@ -2,7 +2,7 @@
 
 [Bloodnes](../README.md) · [All guides](README.md)
 
-[Cartridges](#cartridges) · [Regional timing](#regional-timing) · [CPU and power-on settings](#cpu-and-power-on-settings) · [Video](#video)
+[Cartridges](#cartridges) · [Disk System](#disk-system) · [Regional timing](#regional-timing) · [CPU and power-on settings](#cpu-and-power-on-settings) · [Video](#video)
 
 ## Cartridges
 
@@ -162,6 +162,32 @@ verification. In eight synthetic scenes, the color boundaries matched
 Nestopia in seven, FCEUmm in two and Mesen 2 in one. The case with
 three pixels of horizontal scrolling differed from all three. These
 comparisons do not decide which behavior matches a console.
+
+## Disk System
+
+The native player and agent accept headered and raw `.fds` images with
+one to eight 65,500-byte sides. Supply your own 8 KiB BIOS in the working
+directory as `disksys.rom` or set its path before launching.
+
+```sh
+export BLOODNES_FDS_BIOS="/path/to/disksys.rom"
+bin/bloodnes play "/path/to/disk.fds"
+```
+
+Side 1 starts inserted. Press F2 to eject or reinsert it. Press F3 to
+insert the next side. For a disk-change prompt, eject first and wait for
+the game to detect removal. In an agent session use `nes.request("disk")`
+for drive status, `nes.request("disk", side=0)` to eject and a one-based
+side number to insert. The player stores changed tracks in a private
+`.track` sidecar on exit. Keep this and any disk snapshots private since
+they include disk content. The source image and BIOS stay unchanged.
+
+This support is experimental. The [disk controller](https://www.nesdev.org/wiki/FDS)
+models block gaps, checksums, read and write transfers, IRQs and a
+wavetable channel. The drive seek time and audio mix are approximate.
+The diagnostic in `tests/fds.py` boots original code, loads it into RAM
+and checks mid-transfer replay. Commercial BIOS and game behavior,
+unusual disk layouts and physical drive timing still need verification.
 
 ## Regional timing
 

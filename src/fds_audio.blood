@@ -1,0 +1,104 @@
+namespace bloodnes
+
+// RP2C33 wavetable, pitch modulator and the two gain envelopes.
+fn disk_sound_write(mut d: Disk, a: u16, v: u8) {
+    if a<0x4080 {
+        if d.master_gain & 128 != 0 { d.wave[(a & 63).to_u64()]=v & 63 }
+        return
+    }
+    match a {
+        0x4080|0x4084 => {
+            let i=((a>>2) & 1).to_u64()
+            d.env[i]=v
+            d.elapsed[i]=0
+            if v & 128 != 0 { d.gain[i]=v & 63 }
+            if i==0 && d.gain[0]==0 { d.volume=0 }
+        }
+        0x4082 => { d.pitch=(d.pitch & 0xf00) | v.to_u16() }
+        0x4083 => {
+            d.pitch=(d.pitch & 255) | ((v & 15).to_u16()<<8)
+            d.wave_mode=v
+            if v & 128 != 0 { d.wave_phase=0 }
+            if v & 64 != 0 { d.elapsed=[0,0] }
+        }
+        0x4085 => { d.bias=v & 127 }
+        0x4086 => { d.mod_pitch=(d.mod_pitch & 0xf00) | v.to_u16() }
+        0x4087 => {
+            d.mod_mode=v
+            d.mod_pitch=(d.mod_pitch & 255) | ((v & 15).to_u16()<<8)
+            if v & 128 != 0 { d.mod_phase &= 0x3e000 }
+        }
+        0x4088 => {
+            if d.mod_mode & 128 != 0 {
+                d.modulation[(d.mod_phase>>13).to_u64()]=v & 7
+                d.mod_phase=(d.mod_phase+8192) & 0x3ffff
+            }
+        }
+        0x4089 => { d.master_gain=v }
+        0x408a => { d.speed=v }
+        _ => ()
+    }
+}
+
+fn disk_sound_read(d: Disk, a: u16, bus: u8) -> u8 {
+    let index=(d.wave_phase>>18).to_u64()
+    if a<0x4080 {
+        return (bus & 192) | d.wave[if d.master_gain & 128 != 0 { (a & 63).to_u64() } else { index }]
+    }
+    match a {
+        0x4090 => (bus & 192) | d.gain[0],
+        0x4091 => (d.wave_phase>>12).to_u8(),
+        0x4092 => (bus & 192) | d.gain[1],
+        0x4093 => (bus & 128) | ((d.mod_phase>>5) & 127).to_u8(),
+        0x4096 => (bus & 192) | (if d.volume==0 { 0u8 } else { d.wave[index] }),
+        0x4097 => (bus & 128) | d.bias,
+        _ => bus,
+    }
+}
+
+fn disk_sound_clocks(mut d: Disk, clocks: u16) {
+    if d.master & 2 == 0 { return }
+    for _ in 0u16..clocks {
+        if d.wave_mode & 192 == 0 && d.speed!=0 {
+            for i in 0u64..2 {
+                if d.env[i] & 128 == 0 {
+                    d.elapsed[i]+=1
+                    if d.elapsed[i]>=8*(d.speed.to_u32()+1)*((d.env[i] & 63).to_u32()+1) {
+                        d.elapsed[i]=0
+                        if d.env[i] & 64 != 0 {
+                            if d.gain[i]<32 { d.gain[i]+=1 }
+                        } else if d.gain[i]>0 { d.gain[i]-=1 }
+                    }
+                }
+            }
+        }
+        d.divider=(d.divider+1) & 15
+        if d.divider==0 {
+            if d.mod_mode & 128 == 0 {
+                let prev=d.mod_phase
+                let add=if d.mod_mode & 64 != 0 { 4096u32 } else { d.mod_pitch.to_u32() }
+                d.mod_phase=(prev+add) & 0x3ffff
+                if (prev ^ d.mod_phase) & 4096 != 0 {
+                    let step=d.modulation[(prev>>13).to_u64()]
+                    let delta:u8=match step { 3=>4, 5=>124, 6=>126, 7=>127, _=>step }
+                    d.bias=if step==4 { 0 } else { (d.bias+delta) & 127 }
+                }
+            }
+            if d.wave_phase<0x40000 { d.volume=if d.gain[0]>32 { 32 } else { d.gain[0] } }
+            if d.wave_mode & 128 == 0 && d.master_gain & 128 == 0 {
+                // Signed seven-bit modulation, rounded before multiplication.
+                let signed=if d.bias<64 { d.bias.to_u32() } else { 3968+d.bias.to_u32() }
+                let product=signed*d.gain[1].to_u32()
+                if product & 2048 == 0 && product & 15 != 0 { product+=32 }
+                let scale=((product>>4)+64) & 255
+                d.wave_phase=(d.wave_phase+d.pitch.to_u32()*scale) & 0xffffff
+            }
+        }
+    }
+}
+
+fn disk_level(d: Disk) -> f64 {
+    if d.master & 2 == 0 || d.master_gain & 128 != 0 { return 0.0 }
+    let sample=d.wave[(d.wave_phase>>18).to_u64()]
+    sample.to_f64()*d.volume.to_f64()*0.0004/(2+(d.master_gain & 3)).to_f64()
+}

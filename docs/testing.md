@@ -10,6 +10,8 @@ Start with the native tests and the agent protocol tests. Both run without a gam
 ```sh
 ./dev test
 python3 tests/protocol.py
+python3 tests/outer_banks.py
+python3 tests/fds.py
 ```
 
 For game tests, set `GAMES` to the directory containing your cartridges.

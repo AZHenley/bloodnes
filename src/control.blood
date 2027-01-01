@@ -163,6 +163,19 @@ fn control(mut t: Timeline, bytes: [u8]) -> str {
         if !u.is_array() || u.len()!=2 || a>=65536 || v>256 { return error_reply("until requires [address, byte or 256 for change]") }
         stop=.Some(Trigger { address:a.to_u16(),value:v.to_u16(),initial:peek(t.live.bus,a.to_u16()) })
     }
+    if op=="disk" {
+        if t.live.bus.board.id!=20 { return error_reply("no disk drive") }
+        let sides=t.live.bus.board.disk.track.len()/FDS_TRACK
+        if q.get_view("side") is .Some(_) {
+            let side=number(q,"side") ?? 255
+            if side>sides { return error_reply("invalid disk side") }
+            forget(mut t.past)
+            insert_side(mut t.live.bus.board,side.to_u8())
+            t.live.bus.stable_until=0
+        }
+        let d=t.live.bus.board.disk
+        return "{\"sides\":$sides,\"side\":${d.side},\"ready\":${d.ready},\"dirty\":${d.dirty}}"
+    }
     if op=="history" {
         if q.get_view("frames") is .Some(_) {
             let n=number(q,"frames") ?? 601
@@ -292,11 +305,11 @@ fn serve(move c: Console) needs { std.sys.Stdio } fails { std.sys.IoError } {
         if std.sys.Stdio.read_in(mut chunk)?==0 { return }
         for byte in chunk.view_of() {
             if byte==10 {
-                let result=if line.len()>409600 { error_reply("request too large") } else { control(mut t,line.view_of()) }
+                let result=if line.len()>1100000 { error_reply("request too large") } else { control(mut t,line.view_of()) }
                 std.sys.Stdio.write_out(result)?
                 std.sys.Stdio.write_out("\n")?
                 line.clear()
-            } else if line.len()<=409600 { line.push_byte(byte) }
+            } else if line.len()<=1100000 { line.push_byte(byte) }
         }
     }
 }

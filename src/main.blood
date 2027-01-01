@@ -37,7 +37,11 @@ pub fn main() fails { std.sys.IoError } {
         if args.len() < 2 { return fatal("usage: bloodnes info FILE") }
         let bytes = std.sys.Fs.read(args[1])?
         let data = unpack(move bytes) ?? return fatal("invalid or unsupported ZIP")
-        let board = cartridge(data) ?? return fatal("invalid header, unsupported mapper or truncated data")
+        let board = if disk_sides(data)>0 {
+            let path=std.os.env("BLOODNES_FDS_BIOS") ?? "disksys.rom"
+            let bios=std.sys.Fs.read_regular_bounded(path,8192) ?? return fatal("Set BLOODNES_FDS_BIOS to the path of your 8192-byte disksys.rom")
+            disk_board(data,bios.view_of()) ?? return fatal("invalid FDS blocks or BIOS length")
+        } else { cartridge(data) ?? return fatal("invalid header, unsupported mapper or truncated data") }
         // This legacy image contains only the soccer half of the QJ board.
         // Keep it runnable for diagnostics without overriding its MMC3 header.
         if board.fingerprint==0x43497edb && board.id==4 && board.prg.len()==131072 && board.chr.len()==131072 {

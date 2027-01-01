@@ -89,8 +89,9 @@ to compare motion and idle from identical machine states.
 For cross-process replay, write `nes.export_state()` to a binary file and
 pass the bytes to `nes.import_state(data)` in another session. The JSON
 operations are `export` and `import` with a base64 `state` field on import.
-The request limit is 409,600 bytes. States contain RAM and video, including
-private gameplay data, and omit cartridge ROM. Format changes can invalidate
+The native request limit is 1,100,000 bytes. States contain RAM and video, including
+private gameplay data, and omit cartridge ROM. FDS states include full
+mutable disk tracks. Keep them private. Format changes can invalidate
 old states. After editing machine structs regenerate the codec using
 `python3 tools/state_codec.py` and run `python3 tests/states.py`.
 

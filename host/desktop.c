@@ -35,7 +35,10 @@ void bn_slot(uint32_t number,uint32_t status) {
     static const char *messages[]={"selected","saved","save failed","loaded",
                                     "saved, no preview","empty or invalid"};
     char text[32];
-    SDL_snprintf(text,sizeof text,"Slot %u %s",number,messages[status]);
+    if(status==6) {
+        if(number) SDL_snprintf(text,sizeof text,"Disk side %u",number);
+        else SDL_strlcpy(text,"Disk ejected",sizeof text);
+    } else SDL_snprintf(text,sizeof text,"Slot %u %s",number,messages[status]);
     fprintf(stderr,"%s\n",text);
     notify_player(text);
 }
@@ -171,6 +174,8 @@ uint32_t bn_poll(void) {
         case SDL_SCANCODE_PERIOD: keys |= 1u<<17; break;
         case SDL_SCANCODE_LEFTBRACKET: keys |= 1u<<23; break;
         case SDL_SCANCODE_RIGHTBRACKET: keys |= 1u<<24; break;
+        case SDL_SCANCODE_F2: if(mapper==20) keys |= 1u<<25; break;
+        case SDL_SCANCODE_F3: if(mapper==20) keys |= 1u<<26; break;
         case SDL_SCANCODE_F5: keys |= 1u<<18; break;
         case SDL_SCANCODE_F6:
             paddle=mat=false;
