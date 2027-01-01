@@ -34,6 +34,7 @@ python3 tests/slots.py
 python3 tests/settings.py
 python3 tests/desktop.py
 python3 tests/recording.py
+python3 tests/app_bundle.py
 ```
 
 The checks exercise slot compatibility and previews, resume failures,
