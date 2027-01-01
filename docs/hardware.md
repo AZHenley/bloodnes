@@ -122,6 +122,12 @@ mirroring unless the old alternative nametable flag selects H/V.
 [Inverted UNROM](https://www.nesdev.org/wiki/UxROM) switches the upper
 PRG window on mapper 180.
 
+[Oversize](https://www.nesdev.org/wiki/Oversize) images reach all their
+banks on [AxROM](https://www.nesdev.org/wiki/AxROM) up to 512 KiB of PRG,
+on [GxROM](https://www.nesdev.org/wiki/GxROM) up to 512 KiB of PRG and
+128 KiB of CHR, and on mappers 2, 3, 34, 101 and 180, which use the whole
+register byte.
+
 ### Cartridge RAM and saves
 
 NES 2.0 headers can specify absent or mirrored PRG RAM. [MMC1](https://www.nesdev.org/wiki/MMC1)
