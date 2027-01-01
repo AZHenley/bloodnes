@@ -214,6 +214,15 @@ fn play(move c: Console, path: str, limit: u64, race: bool, record: str, inputs:
         if std.sys.Fs.exists(record) ?? true { return fatal("Choose a new recording filename") }
         std.sys.Fs.write_atomic(record,captured)?
     }
+    // Save before reporting. A closed pipe or a full disk ends the process in the report.
+    let saved=true
+    if persist && (c.bus.board.id!=20 || c.bus.board.disk.dirty) {
+        let _=std.sys.Fs.write_atomic(sav,battery_bytes(c.bus.board)) ?? {
+            std.sys.Stdio.eprintln("Could not write save file ${sav}")
+            saved=false
+        }
+    }
     if race { print_result(c)? }
-    if persist && (c.bus.board.id!=20 || c.bus.board.disk.dirty) { std.sys.Fs.write_atomic(sav,battery_bytes(c.bus.board))? }
+    // The session ran, only its save is lost. Status 3 lets the Mac library say so.
+    if !saved { std.sys.Process.exit(3) }
 }
