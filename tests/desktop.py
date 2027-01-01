@@ -56,6 +56,7 @@ def main():
         subprocess.run([exe,'play',rom,'8'],env=env,check=True,timeout=15)
         print('PASS RAM search, trackpad scrolling, decimal and hex edits, freeze across frames, unlock and bounds',flush=True)
         print('PASS info panel rate, pause, mute, step, rewind, fast-forward and toggle',flush=True)
+        print('PASS paddle position before, inside and past both edges of the window',flush=True)
         stream = bytes(b for i in range(256) for b in [i,255-i])
         movie = folder/'two pads.bin'
         frames = str(len(stream)//2)

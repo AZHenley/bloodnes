@@ -1,5 +1,9 @@
 // Drive both SDL gamepads through a temporary build. The shipping player
 // never reads simulated device input from stdin.
+#include <SDL3/SDL.h>
+static struct { float x; bool inside; } mouse;
+#define SDL_GetMouseState(left,top) (*(left)=mouse.x,*(top)=360,0)
+#define SDL_GetMouseFocus() (mouse.inside ? window : NULL)
 #define bn_poll poll_desktop
 #define bn_editor editor_desktop
 #include "player.c"
@@ -110,6 +114,20 @@ static uint32_t check_panel(void) {
         break;
     case 9:
         if (editing || frozen || visits!=2 || view_width()!=256) exit(25);
+        // The paddle starts in the middle, follows the pointer and stays at
+        // the edge where the pointer left the window.
+        paddle=true;
+        int width;
+        if (!SDL_GetWindowSize(window,&width,NULL)) exit(27);
+        const struct { float x; bool inside; unsigned position; } path[]={
+            {0,false,72},{width/2.f,true,72},{0,true,0},{0,false,0},{width-1.f,true,144},{width-1.f,false,144}
+        };
+        for (size_t i=0;i<SDL_arraysize(path);i++) {
+            mouse.x=path[i].x;
+            mouse.inside=path[i].inside;
+            if (bn_accessory()!=((1u<<20) | path[i].position)) exit(27);
+        }
+        paddle=false;
         break;
     }
     return poll_desktop();

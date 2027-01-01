@@ -174,7 +174,8 @@ Press the same key again to return to a gamepad.
   `1234`, `QWER` and `ASDF` map to side B sensors 1–12. Side A reverses each row.
 - **F9 · [Vaus paddle](https://www.nesdev.org/wiki/Arkanoid_controller)**. Move
   the mouse horizontally and left-click to launch. The window maps to the
-  145 positions available with the normal bat in US Arkanoid.
+  145 positions available with the normal bat in US Arkanoid. The bat stays
+  at the edge when the pointer leaves the window.
 
 ## Recordings
 
