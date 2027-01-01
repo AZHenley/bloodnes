@@ -395,6 +395,13 @@ Kingdoms II and a shapes activity in Sesame Street 123. Super Team Games
 started its obstacle race with Power Pad sensors 5 and 6. The fifth file
 was the incomplete combination cartridge described below.
 
+At the 493-game checkpoint, 223 local files still lacked a selected route.
+We tried 96 rounds per file with varied menu timing and 321,120 candidate
+inputs overall. All 223 ran without a CPU halt on these inputs. Fresh runs
+from power-on reproduced all 21,408 sampled CPU, RAM and picture checks
+over 42,396,389 frames. Nine files showed only one or two distinct pictures.
+These runs count as exploration and earn no completion credit.
+
 **Super Spike V’Ball / Nintendo World Cup.** An incomplete local copy
 (CRC32 `69da7649` without header) identifies as mapper 4 and contains
 only 128 KiB each of program and graphics data. Pressing Start on both
@@ -420,6 +427,8 @@ python3 tests/library_scout.py "$GAMES" .cache/scout
 python3 tests/library_scout.py "$GAMES" .cache/scout --verify
 python3 tests/library_scout.py "$GAMES" .cache/retry --retry-static .cache/scout
 python3 tests/library_scout.py "$GAMES" .cache/retry --verify
+python3 tests/library_scout.py "$GAMES" .cache/long-scout --rounds 96 --alternate-start
+python3 tests/library_scout.py "$GAMES" .cache/long-scout --verify
 python3 tests/library_scout_test.py
 ```
 

@@ -241,14 +241,15 @@ def main():
     parser.add_argument('output', type=Path)
     parser.add_argument('--jobs', type=int, default=4)
     parser.add_argument('--rounds', type=int, default=20)
-    parser.add_argument('--retry-static', type=Path, metavar='CAPTURE',
-                        help='retry files with one or two sampled pictures using different timings')
-    parser.add_argument('--verify', action='store_true', help='replay a completed report from power-on')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--retry-static', type=Path, metavar='CAPTURE',
+                      help='retry files with one or two sampled pictures using different timings')
+    mode.add_argument('--alternate-start', action='store_true',
+                      help='use alternate menu inputs and varied timing on every unrouted file')
+    mode.add_argument('--verify', action='store_true', help='replay a completed report from power-on')
     args = parser.parse_args()
     if not 1 <= args.rounds <= 500 or args.jobs < 1:
         parser.error('expected positive jobs and 1 to 500 rounds')
-    if args.verify and args.retry_static:
-        parser.error('verify and retry are separate operations')
     if args.verify:
         return verify_report(args.roms, args.output, args.jobs)
     covered = set()
@@ -265,7 +266,8 @@ def main():
         if path.is_file() and path.suffix.lower() in ('.nes','.zip'):
             digest = sha256(read_cart(path)[16:]).hexdigest()
             if (path.name in retry if args.retry_static else digest not in covered):
-                jobs.append((path, args.output, digest, args.rounds, bool(args.retry_static)))
+                alternate = args.alternate_start or args.retry_static is not None
+                jobs.append((path, args.output, digest, args.rounds, alternate))
     if not jobs:
         parser.error('no eligible cartridges')
     args.output.mkdir(parents=True)

@@ -5,12 +5,30 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
-from library_scout import scout, verify, verify_report
+from library_scout import main, scout, verify, verify_report
 from protocol import probe
 
 
 class CaptureTest(unittest.TestCase):
+    def test_alternate_start_without_prior_report(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            out = root/'capture'
+            rom = root/'pad.nes'
+            rom.write_bytes(probe())
+            args = ['library_scout.py', str(root), str(out), '--rounds', '2']
+            with patch('sys.argv', args + ['--alternate-start']):
+                self.assertEqual(main(), 0)
+            evidence, = out.glob('*/evidence.json')
+            data = json.loads(evidence.read_text())
+            self.assertTrue(data['retry'])
+            self.assertEqual(len(data['checks']), 2)
+            self.assertGreater(data['checks'][0]['frame'], 2150)
+            with patch('sys.argv', args + ['--verify']):
+                self.assertEqual(main(), 0)
+
     def test_controller_paths(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
