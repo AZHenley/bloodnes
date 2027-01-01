@@ -215,6 +215,9 @@ MMC5 has bank switching, ExRAM, fill mode, extended attributes, a
 multiplier and scanline interrupts. The [scanline detector](https://www.nesdev.org/wiki/MMC5#Scanline_detection_and_IRQ)
 watches three identical nametable reads and clocks on the next read,
 normally the attribute fetch at dot 4. MMC5 audio remains unsupported.
+The reset button changes only the registers that have
+[reset detection](https://www.nesdev.org/wiki/MMC5#Configuration).
+Nametables, fill mode, the multiplier and most banks keep their values.
 
 The [vertical split registers](https://www.nesdev.org/wiki/INES_Mapper_005#Vertical_Split_Mode_($5200))
 select an ExRAM region on the left or right, a vertical scroll origin

@@ -751,11 +751,17 @@ fn reset_button(mut c: Console) {
         // MMC5 reset clears split control and scroll, retaining $5202.
         c.bus.board.extra_banks[0]=0
         c.bus.board.extra_banks[1]=0
-        c.bus.board.m5=Mmc5 { ram_bytes:c.bus.board.m5.ram_bytes }
-        mmc5_ack_frame(mut c.bus.board)
+        // CHR and the lower PRG banks, nametables, fill mode, multiplier,
+        // compare line and pending flag have no reset detection either.
+        c.bus.board.m5.mode=3
+        c.bus.board.m5.key1=1
+        c.bus.board.m5.key2=2
+        c.bus.board.m5.ex_mode=3
+        c.bus.board.m5.upper=0
+        c.bus.board.m5.registers[4]=255
         c.bus.board.irq=false
         c.bus.board.armed=false
-        c.bus.board.latch=0
+        mmc5_idle(mut c.bus.board)
         mmc5_banks(mut c.bus.board)
     }
     c.bus.video.port=0
