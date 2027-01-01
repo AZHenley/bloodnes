@@ -374,12 +374,13 @@ fn dma_rd(mut b: Bus, a: u16) -> u8 {
         clock_bus(mut b)
         return read_port(mut b,a)
     }
-    let prior=b.latch
     transfer(mut b,a)
     if a==0x4015 {
         clock_bus(mut b)
         b.resume_cycle=b.cycles
-        return (prior & 32) | read_status(mut b)
+        // Bit 5 floats at the level the fetch left on the internal data
+        // bus. The sample buffer received the same byte.
+        return (b.synth.byte & 32) | read_status(mut b)
     }
     b.resume_cycle=b.cycles+1
     clock_bus(mut b)
