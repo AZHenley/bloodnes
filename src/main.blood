@@ -301,7 +301,9 @@ pub fn main() fails { std.sys.IoError } {
                     if c.bus.board.work[0]<128 { break }
                     if c.bus.board.work[0]==129 {
                         waiting+=1
-                        if waiting==9 { reset_button(mut c) }
+                        // A program can restart and ask again within a frame.
+                        // Press once more for each second it keeps asking.
+                        if waiting%60==9 { reset_button(mut c) }
                     } else { waiting=0 }
                 }
             }
@@ -309,7 +311,7 @@ pub fn main() fails { std.sys.IoError } {
             let status=c.bus.board.work
             if args[0]=="test" && status[0]!=0 && status[1]==222 && status[2]==176 && status[3]==97 {
                 let msg=std.bytes.Bytes.new()
-                for j in 4u64..256 {
+                for j in 4u64..status.len() {
                     if status[j]==0 { break }
                     msg.push_byte(status[j])
                 }

@@ -112,7 +112,7 @@ pub fn web_test(handle: u64, limit: u32) {
             if b[0]<128 { break }
             if b[0]==129 {
                 waiting+=1
-                if waiting==9 { reset_button(mut t.live) }
+                if waiting%60==9 { reset_button(mut t.live) }
             } else { waiting=0 }
         }
     }
