@@ -68,7 +68,7 @@ fn valid_pipeline(p: Video) -> bool {
     // exported directly as PNG indices into a 64-entry palette.
     for color in p.colors { if color>63 { return false } }
     for pixel in p.frame { if pixel>63 { return false } }
-    p.port<=7 && p.line<=p.last_line && p.dot<=340 && p.fine<8 && p.count<=8 && p.scan<=511 && p.oam_row<32 &&
+    p.port & 24==0 && p.line<=p.last_line && p.dot<=340 && p.fine<8 && p.count<=8 && p.scan<=511 && p.oam_row<32 &&
         p.skip<=3 && p.scan>=p.skip.to_u64() && p.quad<=3 &&
         p.v<32768 && p.t<32768 && p.refreshed<=p.ticks && p.ticks<0x8000000000000000 &&
         p.frames<=p.ticks

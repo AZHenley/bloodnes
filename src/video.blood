@@ -64,6 +64,11 @@ const RELOAD_V:u8=1
 const BEGIN_READ:u8=2
 const COMPLETE_READ:u8=4
 const NO_LATCH:u16=256
+// PPUCTRL bits 3 to 5 pass a second latch that opens when the CPU
+// releases the register. The top port bits hold their pending changes.
+const HOLD_CONTROL:u8=224
+
+fn release_control(mut p: Video, pending: u8) { p.control ^= (pending & HOLD_CONTROL)>>2 }
 
 fn rendering(p: Video) -> bool {
     (p.line<240 || p.line==p.last_line) && p.mask & 24 != 0
@@ -358,7 +363,9 @@ fn video_write(mut p: Video, mut b: Board, reg: u16, v: u8) {
     match reg {
         0 => {
             if p.control & 128 == 0 && v & 128 != 0 && p.flags & 128 != 0 { p.nmi=true }
-            p.control=v
+            let held=(p.control ^ v) & 56
+            p.port |= held<<2
+            p.control=v ^ held
             p.t=(p.t & ~3072) | ((x & 3)<<10)
         }
         1 => {
