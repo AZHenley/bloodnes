@@ -370,6 +370,8 @@ class ControllerTests(unittest.TestCase):
             self.assertFalse(any(stream[::3]) or any(stream[2::3]))
             self.assertEqual(stream[1::3][300:304], bytes([8, 8, 8, 0]))
             self.assertEqual(stream[:1800], match_stream(name, 600))
+            for n in (3599, 3600, 3601):
+                self.assertEqual(stream[:3*n], match_stream(name, n))
         for name, frames in (('invalid', 1), ('match001', 0), ('match001', 1000001)):
             with self.assertRaises(ValueError):
                 match_stream(name, frames)

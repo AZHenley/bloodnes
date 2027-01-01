@@ -1,8 +1,8 @@
 # Full-length playthroughs
 
-We tried 877 distinct controller recordings on 484 games.
-We reviewed endings in 102 games and match, race or score outcomes in 36 more.
-Other completed matches included 1 draw and 22 losses.
+We tried 880 distinct controller recordings on 487 games.
+We reviewed endings in 102 games and match, race or score outcomes in 37 more.
+Other completed matches included 1 draw and 24 losses.
 Another 4 reached a milestone short of a full ending. Of the rest, 192 missed a target,
 2 halted and 125 still need review.
 We count each game once by its strongest observed outcome. A game with a
@@ -257,7 +257,7 @@ runs straight through without restoring a saved state.
 
 ## Scripted matches
 
-[Twenty controller scripts](../tests/match_inputs.py) play sports games
+[Twenty-three controller scripts](../tests/match_inputs.py) play sports games
 from power-on. These tests use the normal game controls. They confirm
 the menus, play and postgame transition on the specific path tested.
 Holding the pad neutral from frame 3,600 changed the picture at frame
@@ -278,6 +278,9 @@ can verify the postgame transition even if the bot lost badly.
 | Bad News Baseball | San Francisco 0–10 Los Angeles | 22,590 |
 | Pro Sport Hockey | Chicago 0–24 Philadelphia | 89,220 |
 | George Foreman’s KO Boxing | Referee raised Luciano’s hand after three knockdowns | 5,701 |
+| John Elway’s Quarterback | End of Game, New York lost to San Francisco | 81,140 |
+| Roundball | Gold beat Blue 99–0 | 82,800 |
+| Magic Darts | Solo 301, first-place screen | 7,920 |
 | Magic Johnson’s Fast Break | Fourth-quarter statistics, 0–250 | 88,200 |
 | Hoops | Jammer beat Mr. Doc in a game to ten | 14,610 |
 | Ultimate Basketball | New York 0–42 Los Angeles | 45,000 |
@@ -295,6 +298,14 @@ Nestopia matched all 17 pictures sampled in Bad News Baseball. Both
 reference cores matched all eight in George Foreman’s KO Boxing.
 Neither core matched a sampled picture in Hoops, Magic Johnson’s Fast
 Break or Pro Sport Hockey.
+
+In Magic Darts we tested five ways to time the A button over each
+600-frame window. The bot kept the ten selected sequences and replayed
+them without saving or restoring state. It had three points left in round
+six, went bust, and finished on exactly zero in round seven at frame 7,020.
+The solo winner screen appeared during the following 900 idle frames.
+This tests one 301 game. Neither reference core matched any of the eight
+sampled pictures. Other darts modes still need their own tests.
 
 The first Tecmo Super Bowl script kept switching defenders before the snap.
 The Cyberball run stalled with 2:51 on the clock. After frame 3,600 we
@@ -573,9 +584,9 @@ listed under the filename in the route log.
 
 ## Compare independent cores
 
-The [comparison log](route-comparisons.csv) covers 251 recordings across
-209 games. Of 10,842 sampled pictures, 1,428 matched both cores, 2,253
-matched only FCEUmm, 755 matched only Nestopia, 6,244 differed from both
+The [comparison log](route-comparisons.csv) covers 254 recordings across
+212 games. Of 10,949 sampled pictures, 1,442 matched both cores, 2,265
+matched only FCEUmm, 757 matched only Nestopia, 6,323 differed from both
 and 162 were inconclusive. The sample includes 69 missed routes and
 favors recordings with reviewed outcomes. Longer routes contribute more
 samples. These totals do not estimate the percentage of games that work.

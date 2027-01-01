@@ -26,7 +26,18 @@ MATCHES = {
     'match134': (7, 2),  # Bad News Baseball
     'match135': (5, 1),  # Pro Sport Hockey
     'match136': (9, 0),  # George Foreman's KO Boxing
+    'match137': (3, 0),  # John Elway's Quarterback
+    'match138': (5, 1),  # Roundball
+    'match139': (3, 0),  # Magic Darts
 }
+
+
+# Delay, repeat period, A hold time and D-pad mask in solo 301.
+DARTS = (
+    (30, 48, 24, 0), (20, 56, 41, 0), (58, 41, 38, 0), (38, 34, 27, 64),
+    (30, 45, 6, 0), (5, 51, 22, 0), (21, 39, 29, 0), (53, 67, 17, 64),
+    (46, 42, 5, 0), (6, 67, 52, 0),
+)
 
 
 def match_stream(name, frames):
@@ -41,6 +52,16 @@ def match_stream(name, frames):
     # Hold and release Start, then confirm default options with A.
     intro = bytes(300) + (bytes([8])*3 + bytes(117))*starts
     intro += (bytes([1])*4 + bytes(44))*35
+    if name == 'match139':
+        # The bot tried five different cadences per 600-frame window.
+        # Keep just the selected controller timings for deterministic replay.
+        buttons = bytearray(intro[:1020])
+        for wait, period, hold, direction in DARTS:
+            pattern = bytes([direction|1])*hold + bytes([direction])*(period-hold)
+            buttons.extend((bytes(wait) + pattern*(600//period+1))[:600])
+        stream = bytearray(3*frames)
+        stream[1::3] = buttons[:frames].ljust(frames, b'\0')
+        return bytes(stream)
     if name == 'match136':
         # Alternate punches every four frames. Advance past the punch
         # statistics once and let the referee announce the decision.
@@ -59,11 +80,11 @@ def match_stream(name, frames):
     # Preserve the opening menu and first play when trying a different
     # cadence. In particular, rapid changes can prevent the football snap.
     cycle = None
-    if name in ('match017', 'match132'):
+    if name in ('match017', 'match132', 'match137'):
         cycle = bytes([129])*6 + bytes([128])*42 + bytes(312)
     elif name in ('match019', 'match134'):
         cycle = bytes([65])*6 + bytes([64])*42 + bytes(17) + bytes([2])*6 + bytes(169)
-    elif name in ('match133', 'match135'):
+    elif name in ('match133', 'match135', 'match138'):
         cycle = loop
     split = min(3600, frames) if cycle else frames
     stream = bytearray(3*frames)
