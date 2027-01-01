@@ -249,3 +249,7 @@ emphasis use RGB PNGs. Other frames keep the indexed format. Agent
 `image_crc` and the `run` and `replay` video checksums still cover the raw
 palette indices. Use the PNG when comparing tints. See the
 [color tests](../RESUME.md#ntsc-color-emphasis) for calibration limits.
+
+PPUDATA reaches palette RAM only while the PPU is not rendering. Colors
+still being uploaded when the [pre-render line](https://www.nesdev.org/wiki/PPU_rendering#Pre-render_scanline_(-1_or_261))
+starts are lost.

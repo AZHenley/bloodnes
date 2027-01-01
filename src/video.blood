@@ -336,7 +336,8 @@ fn video_read(mut p: Video, reg: u16) -> u8 {
         7 => {
             let a=p.v & 0x3fff
             let result=p.buffer
-            if a>=0x3f00 {
+            // The pixel pipeline addresses palette RAM during rendering.
+            if a>=0x3f00 && !rendering(p) {
                 result = (p.io & 192) | (p.colors[color_slot(a)] & if p.mask & 1 == 0 { 63 } else { 48 })
             }
             p.io=result
@@ -395,9 +396,13 @@ fn video_write(mut p: Video, mut b: Board, reg: u16, v: u8) {
         7 => {
             let a=p.v & 0x3fff
             if a >= 0x3f00 {
-                let k=color_slot(a)
-                if p.colors[k]!=v & 63 { p.picture_revision+=1 }
-                p.colors[k]=v & 63
+                // During rendering the byte is lost. It does not fall
+                // through to the nametable behind the palette either.
+                if !rendering(p) {
+                    let k=color_slot(a)
+                    if p.colors[k]!=v & 63 { p.picture_revision+=1 }
+                    p.colors[k]=v & 63
+                }
             }
             else if a>=8192 {
                 let index=nametable(b,a)
