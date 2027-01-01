@@ -6,9 +6,11 @@ from pathlib import Path
 from subprocess import check_output, run
 import sys
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from protocol import probe
 from agent import EXE
+import video as exporter
 
 def test(folder,region):
     env=dict(os.environ,SDL_VIDEO_DRIVER='dummy',SDL_AUDIO_DRIVER='dummy',SDL_RENDER_DRIVER='software',
@@ -46,7 +48,20 @@ def test(folder,region):
         assert run([*command,'--ffmpeg','/usr/bin/false'],env=env,capture_output=True).returncode!=0
         assert not live.exists() and recovery.read_bytes()==bytes(24)
         assert run(command,env=env,capture_output=True).returncode!=0
-        run([*command,'--inputs',recovery],env=env,capture_output=True,check=True)
+        # Fill the disk while the finished video is copied to its destination.
+        def full(src,dst):
+            dst.write(src.read(1000))
+            raise OSError('disk full')
+        retry=[*command,'--inputs',recovery]
+        with patch('shutil.copyfileobj',full), patch('sys.argv',list(map(str,retry[1:]))), patch.dict(os.environ,env):
+            try:
+                exporter.main()
+            except OSError as error:
+                assert str(error)=='disk full'
+            else:
+                raise AssertionError('ignored a failed copy')
+        assert not live.exists(),'left a cut MP4'
+        run(retry,env=env,capture_output=True,check=True)
         assert live.exists() and recovery.exists()
         live.unlink()
         recovery.unlink()

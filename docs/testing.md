@@ -41,7 +41,8 @@ The checks exercise slot compatibility and previews, resume failures,
 remapping, filtering, volume, speed and race pacing. The virtual pads
 send all 256 masks and change inputs during playback to verify isolation.
 The export test checks NTSC and PAL frame counts, codecs and stream
-durations, then forces an encoder failure and retries from the saved inputs.
+durations, then forces an encoder failure and a full disk and retries from
+the saved inputs.
 
 ## Accuracy checks
 
