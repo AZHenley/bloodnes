@@ -455,6 +455,38 @@ test "NES 2.0 missing RAM floats and small RAM mirrors within the window" {
     assert work_read(small,0x67ff,0)==42
 }
 
+// Write the last byte of the PRG RAM window, then read one address.
+// The open bus value is 93.
+fn stored_ram(raw: [u8], a: u16) -> u8 {
+    let b=cartridge(raw) ?? return 0
+    work_write(mut b,0x7fff,42)
+    work_read(b,a,93)
+}
+
+test "boards without stock PRG RAM map the size that a header declares" {
+    for id in [28u8,67,75,78,180,206] {
+        let raw=board_fixture(id)
+        assert stored_ram(raw,0x7fff)==93
+        raw[6]|=2
+        assert stored_ram(raw,0x7fff)==42
+        raw[6]&=253
+        raw[7]|=8
+        assert stored_ram(raw,0x7fff)==93
+        raw[10]=7
+        assert stored_ram(raw,0x7fff)==42 && stored_ram(raw,0x67ff)==0
+        // 2 KiB of battery RAM repeats four times.
+        raw[10]=0x50
+        assert stored_ram(raw,0x67ff)==42
+    }
+    // A bank register answers in the same window on these boards.
+    for id in [86u8,87,101,140,184] {
+        let raw=board_fixture(id)
+        raw[7]|=8
+        raw[10]=7
+        assert stored_ram(raw,0x7fff)==93
+    }
+}
+
 test "SNROM gates RAM independently of the PRG register" {
     let raw=board_fixture(1)
     raw[7]=8; raw[10]=0x70
