@@ -10,14 +10,20 @@ Use `bin/bloodnes info FILE` to identify the cartridge mapper, the hardware
 that controls which memory the NES can access. See the [compatibility report](compatibility.md)
 for which cartridges have been tested.
 
-Bloodnes implements 63 mapper IDs. Support varies by board.
+Bloodnes implements 68 mapper IDs. Support varies by board.
 
 0, 1, 2, 3, 4, 5, 7, 9, 10, 11, 13, 16, 18, 19, 21, 22, 23, 24, 25, 26, 28,
-31, 32, 34, 37, 47, 64, 66, 69, 70, 71, 72, 75, 76, 77, 78, 79, 86, 87, 88,
-89, 92, 93, 94, 95, 96, 97, 101, 105, 113, 118, 119, 140, 152, 153, 154, 159,
-180, 184, 185, 206, 210 and 232.
+31, 32, 33, 34, 37, 47, 48, 64, 66, 69, 70, 71, 72, 75, 76, 77, 78, 79, 80,
+82, 86, 87, 88, 89, 92, 93, 94, 95, 96, 97, 101, 105, 113, 118, 119, 140, 152,
+153, 154, 159, 180, 184, 185, 206, 207, 210 and 232.
 
 ### Board variants and bank switching
+
+Taito 33 and 48 switch two program banks. Mapper 48 counts filtered PPU
+address edges for scanline interrupts. The [X1 boards](https://www.nesdev.org/wiki/INES_Mapper_080)
+use 128 bytes of mirrored RAM on 80 and 207, or three independently
+protected regions totaling 5 KiB on 82. Mapper 207 selects nametables
+through its graphics registers.
 
 [PAL-ZZ](https://www.nesdev.org/wiki/INES_Mapper_037) and
 [NES-EVENT](https://www.nesdev.org/wiki/INES_Mapper_105) have synthetic bank and reset tests.

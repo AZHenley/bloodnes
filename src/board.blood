@@ -51,6 +51,7 @@ struct Board {
 fn zeros(n: u64) -> Vec<u8> { Vec.filled(n, 0u8) }
 
 fn layout(mut b: Board) {
+    if taito_tc(b.id) || taito_x(b.id) { taito_layout(mut b); return }
     if discrete(b.id) { discrete_layout(mut b); return }
     if namcot_variant(b.id) { namcot_layout(mut b); return }
     if bandai(b.id) { bandai_layout(mut b); return }
@@ -302,7 +303,7 @@ fn cartridge(data: [u8]) -> Option<Board> {
     // header with an empty mapper and multiple CHR banks can describe
     // CNROM. Limit this fallback to the standard CNROM capacities.
     if signed && id==0 && data[4]<=2 && (tiles==2 || tiles==4) { id=3 }
-    match id { 0|1|2|3|4|5|7|9|10|11|13|16|18|19|21|22|23|24|25|26|28|31|32|34|37|47|64|66|69|70|71|72|75|76|77|78|79|86|87|88|89|92|93|94|95|96|97|101|105|113|118|119|140|152|153|154|159|180|184|185|206|210|232 => (), _ => return .None }
+    match id { 0|1|2|3|4|5|7|9|10|11|13|16|18|19|21|22|23|24|25|26|28|31|32|33|34|37|47|48|64|66|69|70|71|72|75|76|77|78|79|80|82|86|87|88|89|92|93|94|95|96|97|101|105|113|118|119|140|152|153|154|159|180|184|185|206|207|210|232 => (), _ => return .None }
     if (id==9 && data[4]<2) || (id==119 && stop==end) { return .None }
     let sub=if v2 { data[8] >> 4 } else { 0 }
     if id==77 && tiles==0 { return .None }
@@ -441,11 +442,12 @@ fn cartridge(data: [u8]) -> Option<Board> {
         // Legacy Family Circuit '91 boards mirror a 2 KiB save chip.
         else if !v2 && crc==0xc247cc80 { ram=2048 }
     }
+    if taito_x(id) { ram=if id==82 { 5120 } else { 128 } }
     if no_prg_ram(id) || id==37 || id==47 || id==206 { ram=0 }
     let b = Board {
         pal:if v2 { data[12] & 3 == 1 } else { auto_pal || (!signed && data[9]==1 && le32(data,12)==0) },
         fingerprint, ram_bytes:ram,
-        mmc3:id==4 || id==37 || id==47 || id==64 || id==118 || id==119, rom_size:stop-chr_start,
+        mmc3:id==48 || id==4 || id==37 || id==47 || id==64 || id==118 || id==119, rom_size:stop-chr_start,
         nina:id==34 && (sub==1 || (sub==0 && data[5]>1)),
         legacy_camerica:id==71 && !v2,
         id, sub,
@@ -495,6 +497,11 @@ fn cartridge(data: [u8]) -> Option<Board> {
             for i in 0u64..ram { b.work[i]=255 }
         }
     }
+    if taito_x(id) || taito_tc(id) {
+        b.enabled=false
+        b.control=0
+        b.bank=[0,2,4,5,6,7,0,0]
+    }
     if id==18 || id==210 {
         b.bank=[0,1,2,3,4,5,6,7]
         b.enabled=false
@@ -524,7 +531,7 @@ fn program(b: Board, a: u16) -> u8 {
 
 fn mmc6(b: Board) -> bool { b.id==4 && b.sub==1 }
 
-fn no_prg_ram(id: u8) -> bool { discrete(id) || namcot_variant(id) || id==28 || id==75 || id==78 || id==180 || low_register(id) }
+fn no_prg_ram(id: u8) -> bool { taito_tc(id) || discrete(id) || namcot_variant(id) || id==28 || id==75 || id==78 || id==180 || low_register(id) }
 
 // These boards decode writes in the usual PRG RAM window.
 fn low_register(id: u8) -> bool { id==87 || id==101 || id==140 || id==184 }
@@ -548,6 +555,10 @@ fn work_address(b: Board, a: u16) -> u64 {
 // MMC6 has two 512-byte regions, each with separate read/write enables.
 // The upper 3 KiB of the window repeats those same bytes.
 fn work_read(b: Board, a: u16, open_bus: u8) -> u8 {
+    if taito_x(b.id) {
+        if !taito_ram(b,a) { return if b.id==82 { 0 } else { open_bus } }
+        return b.work[work_address(b,a)]
+    }
     if bandai(b.id) && !bandai_wram(b) {
         if b.ram_bytes==0 { return open_bus }
         return (open_bus & 239) | (if b.eeprom.out { 16 } else { 0 })
@@ -567,6 +578,10 @@ fn work_read(b: Board, a: u16, open_bus: u8) -> u8 {
 }
 
 fn work_write(mut b: Board, a: u16, value: u8) {
+    if taito_x(b.id) {
+        if taito_ram(b,a) { b.work[work_address(b,a)]=value }
+        return
+    }
     if b.id==19 {
         let mask:u8=1<<((a>>11) & 3).to_u8()
         if b.ram_permissions & (240 | mask) != 64 { return }
@@ -590,6 +605,8 @@ fn work_write(mut b: Board, a: u16, value: u8) {
 }
 
 fn switch_bank(mut b: Board, a: u16, data: u8, cycle: u64) {
+    if taito_x(b.id) { taito_x_write(mut b,a,data); return }
+    if taito_tc(b.id) { taito_tc_write(mut b,a,data); return }
     if discrete(b.id) { discrete_write(mut b,a,data); return }
     if namcot_variant(b.id) {
         if a<0x8000 { return }
@@ -778,6 +795,11 @@ fn board_tick(mut b: Board) {
         if b.irq_delay==0 { b.irq=true }
     }
     if !b.running { return }
+    if b.id==82 {
+        if b.timer>0 { b.timer-=1 }
+        if b.timer==0 { b.irq=b.armed }
+        return
+    }
     if bandai(b.id) {
         b.timer-=1
         if b.timer==0 { b.irq=true }

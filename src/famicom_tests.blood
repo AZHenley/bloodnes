@@ -177,3 +177,43 @@ test "Jaleco strobes latch on rising edges after ROM bus conflicts" {
     switch_bank(mut b,0x8001,0x81,0)
     assert program(b,0x8000)==2
 }
+
+test "Taito X1 unlocks only the selected RAM windows" {
+    let b=cartridge(board_fixture(82)) ?? return assert false
+    for i in 0u16..3 {
+        let a=0x6000+i*2048
+        let key:u8=match i { 0=>0xca,1=>0x69,_=>0x84 }
+        work_write(mut b,a,111)
+        switch_bank(mut b,0x7ef7+i,key,0)
+        assert work_read(b,a,123)==0
+        work_write(mut b,a,77)
+        assert work_read(b,a,123)==77
+    }
+    switch_bank(mut b,0x7ef8,0,0)
+    assert work_read(b,0x6800,123)==0 && work_read(b,0x7000,123)==77
+    assert work_read(b,0x7400,123)==0
+    for id in [80u8,207] {
+        let x=cartridge(board_fixture(id)) ?? return assert false
+        switch_bank(mut x,0x7ef8,0xa3,0)
+        work_write(mut x,0x7f03,29)
+        assert work_read(x,0x7f83,0)==29
+        switch_bank(mut x,0x7ef9,0,0)
+        assert work_read(x,0x7f03,83)==83
+    }
+}
+
+test "Taito TC0190 IRQ is delayed after the counted A12 edge" {
+    let b=cartridge(board_fixture(48)) ?? return assert false
+    switch_bank(mut b,0xc000,254,0)
+    switch_bank(mut b,0xc001,0,0)
+    switch_bank(mut b,0xc002,0,0)
+    address_line(mut b,0x1000,15)
+    address_line(mut b,0,20)
+    address_line(mut b,0x1000,35)
+    for i in 0..3 { board_tick(mut b) }
+    assert !b.irq
+    board_tick(mut b)
+    assert b.irq
+    switch_bank(mut b,0xc003,0,0)
+    assert !b.irq
+}

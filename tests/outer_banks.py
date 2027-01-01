@@ -85,6 +85,31 @@ def cartridge(mapper,sub=0):
         if mapper==154:
             write(0xc000,64)
             nametables([13]*4)
+    elif mapper in (33,48,80,82,207):
+        banks=[20,21,32,33,43,51,63,74]
+        if mapper in (33,48):
+            for i,v in enumerate([7,11,10,16]):
+                write(0x8000+i,v)
+            for i,v in enumerate(banks[4:]):
+                write(0xa000+i,v)
+            if mapper==48:
+                write(0xe000,0)
+            windows(7,11,30,31)
+        else:
+            for i,v in enumerate([20,160 if mapper==207 else 32,*banks[4:]]):
+                write(0x7ef0+i,v)
+            for i,v in enumerate([7,11,13]):
+                if mapper==82:
+                    write(0x7efa+i,4*v)
+                else:
+                    write(0x7efa+2*i,v)
+            write(0x7ef6,3)
+            if mapper==82:
+                banks=banks[4:]+banks[:4]
+            windows(7,11,13,31)
+        for i,v in enumerate(banks):
+            ppu_read(1024*i,v)
+        nametables([11,11,13,13] if mapper==207 else [12,13,12,13])
     elif mapper==185:
         write(0x9100,sub-4)
         ppu_read(0x400,1)
@@ -198,7 +223,7 @@ def cartridge(mapper,sub=0):
         page[256:256+len(code)]=code
         page[-6:]=b'\x00\xe1'*3
         program.extend(page)
-    pages=8 if mapper==185 else count*8
+    pages=8 if mapper==185 else 128 if mapper==207 else count*8
     tiles=b'' if mapper in (93,94,96,97,105) else b''.join(bytes([i])*1024 for i in range(pages))
     nes2=8 if mapper in (16,18,32,75,159,185,210) else 0
     header=b'NES\x1a'+bytes([count//2,len(tiles)//8192,(mapper&15)<<4,(mapper&240)|nes2,sub<<4])+bytes(7)
@@ -219,7 +244,7 @@ def main():
         pads.write_bytes(bytes(12))
         failed=False
         cases=[(37,0),(47,0),(105,0),(32,0),(32,1),(75,0),(18,0),(210,1),(210,2),(16,4),(16,5),(159,0)]
-        cases.extend((m,0) for m in (70,72,76,77,86,88,89,92,93,94,95,96,97,152,154))
+        cases.extend((m,0) for m in (33,48,80,82,207,70,72,76,77,86,88,89,92,93,94,95,96,97,152,154))
         cases.extend((185,s) for s in range(4,8))
         for mapper,sub in cases:
             data,expected=cartridge(mapper,sub)

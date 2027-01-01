@@ -1,0 +1,80 @@
+namespace bloodnes
+
+fn taito_x(id: u8) -> bool { id==80 || id==82 || id==207 }
+fn taito_tc(id: u8) -> bool { id==33 || id==48 }
+
+fn taito_layout(mut b: Board) {
+    let n=b.prg.len()/8192
+    let tc=taito_tc(b.id)
+    for i in 0u64..3 {
+        page8(mut b,i,if tc && i==2 { n-2 } else { (b.extra_banks[i] & 63).to_u64() })
+    }
+    page8(mut b,3,n-1)
+    for i in 0u64..8 {
+        let j=if b.id==82 && b.control & 2 != 0 { i ^ 4 } else { i }
+        let page=b.bank[if j<4 { j/2 } else { j-2 }].to_u64()
+        if j<4 {
+            if b.id==207 {
+                b.name_pages[j]=(page & 128)<<3
+                page &= 127
+            }
+            page=(if tc { page*2 } else { page & 254 })+j%2
+        }
+        b.tiles[i]=page*1024%b.chr.len()
+    }
+}
+
+fn taito_tc_write(mut b: Board, a: u16, data: u8) {
+    if a<0x8000 { return }
+    let reg=a & 0xe003
+    if reg<=0x8001 {
+        b.extra_banks[(reg & 1).to_u64()]=data & 63
+        if b.id==33 && reg==0x8000 { b.mirror=1-((data>>6) & 1) }
+    } else if reg<=0x8003 { b.bank[(reg & 1).to_u64()]=data }
+    else if reg<=0xa003 { b.bank[2+(reg & 3).to_u64()]=data }
+    else if b.id==48 {
+        match reg {
+            0xc000 => { b.latch=~data }
+            0xc001 => { b.reload=true }
+            0xc002 => { b.armed=true }
+            0xc003 => { b.armed=false; b.irq=false; b.irq_delay=0 }
+            0xe000 => { b.mirror=1-((data>>6) & 1) }
+            _ => ()
+        }
+        return
+    } else { return }
+    taito_layout(mut b)
+}
+
+fn taito_ram(b: Board, a: u16) -> bool {
+    if b.id!=82 { return a>=0x7f00 && b.enabled }
+    a<0x7400 && b.ram_permissions & (1u8<<((a>>11) & 3).to_u8()) != 0
+}
+
+fn taito_x_write(mut b: Board, a: u16, data: u8) {
+    if a & 0xfff0 != 0x7ef0 { return }
+    let reg=(a & 15).to_u64()
+    if reg<6 { b.bank[reg]=data }
+    else if reg==6 {
+        b.control=data
+        if b.id!=207 { b.mirror=data & 1 }
+    } else if b.id!=82 {
+        if reg==8 || reg==9 { b.enabled=data==0xa3 }
+        if reg>=10 { b.extra_banks[(reg-10)/2]=data & 63 }
+    } else if reg<=9 {
+        let bit=1u8<<(reg-7).to_u8()
+        let key:u8=match reg { 7 => 0xca, 8 => 0x69, _ => 0x84 }
+        if data==key { b.ram_permissions |= bit } else { b.ram_permissions &= ~bit }
+    } else if reg<=12 { b.extra_banks[reg-10]=(data>>2) & 15 }
+    else if reg==13 { b.latch=data }
+    else if reg==14 {
+        b.armed=data & 2 != 0
+        b.running=data & 5 == 1
+        if data & 1 == 0 { b.timer=if b.latch==0 { 17 } else { (b.latch.to_u16()+2)*16 } }
+        b.irq=b.armed && b.timer==0
+    } else {
+        b.irq=false
+        b.timer=if b.latch==0 { 1 } else { (b.latch.to_u16()+1)*16 }
+    }
+    taito_layout(mut b)
+}
