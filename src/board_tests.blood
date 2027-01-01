@@ -443,6 +443,24 @@ test "inverted UNROM fixes the low half and honors bus conflicts" {
     assert work_read(b,0x6000,33)==33
 }
 
+test "Color Dreams and BNROM honor bus conflicts on submapper 2 only" {
+    for id in [11u8,34] {
+        let raw=board_fixture(id)
+        raw[7]|=8
+        raw[18]=255
+        for sub in [0u8,1,2] {
+            // Mapper 34 submapper 1 is NINA-001, without a register here.
+            if id==34 && sub==1 { continue }
+            raw[8]=sub<<4
+            let b=cartridge(raw) ?? return assert false
+            switch_bank(mut b,0x8001,1,1)
+            assert program(b,0x8000)==(if sub==2 { 0 } else { 4 })
+            switch_bank(mut b,0x8002,1,2)
+            assert program(b,0x8000)==4
+        }
+    }
+}
+
 test "NES 2.0 missing RAM floats and small RAM mirrors within the window" {
     let raw=board_fixture(0)
     raw[7]=8

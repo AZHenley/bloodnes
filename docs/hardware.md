@@ -123,6 +123,9 @@ to check pitch, silence, relative level and replay after state import.
 
 ### Graphics and program banks
 
+NES 2.0 submapper 2 selects AND-type [bus conflicts](https://www.nesdev.org/wiki/Bus_conflict)
+on mappers 2, 3, 7, 11 and 34.
+
 [Action 53](https://www.nesdev.org/wiki/INES_Mapper_028) supports
 switchable 8 KiB CHR RAM pages and 16 or 32 KiB PRG windows.
 [Mapper 78](https://www.nesdev.org/wiki/INES_Mapper_078) implements

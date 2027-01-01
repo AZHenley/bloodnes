@@ -783,7 +783,7 @@ fn switch_bank(mut b: Board, a: u16, data: u8, cycle: u64) {
         return
     } else {
         let conflict=b.id==78 || (b.id==180 && b.sub!=1) ||
-            (b.sub==2 && (b.id==2 || b.id==3 || b.id==7))
+            (b.sub==2 && (b.id==2 || b.id==3 || b.id==7 || b.id==11 || b.id==34))
         b.select=if conflict { data & program(b,a) } else { data }
     }
     layout(mut b)
