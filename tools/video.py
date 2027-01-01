@@ -8,6 +8,11 @@ import subprocess
 import tempfile
 
 PLAYER = Path(__file__).resolve().parents[1] / 'bin' / 'bloodnes'
+# FFmpeg turns RGB into BT.601 by default. Chrome, Firefox, mpv and VLC read an
+# unlabeled picture this tall as BT.709, and ffplay reads it as BT.601. Convert
+# to BT.709 and label the stream so that no player has to guess.
+PICTURE = ('scale=768:720:flags=neighbor:out_color_matrix=bt709,'
+           'setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709')
 
 
 def exact(stream, n):
@@ -28,7 +33,7 @@ def encode(player, rom, inputs, folder, ffmpeg):
     video, audio, clip = folder/'picture.mp4', folder/'sound.pcm', folder/'clip.mp4'
     command = [ffmpeg, '-nostdin', '-loglevel', 'error', '-f', 'rawvideo',
                '-pixel_format', 'bgr0', '-video_size', '256x240', '-framerate', rate,
-               '-i', 'pipe:0', '-vf', 'scale=768:720:flags=neighbor', '-c:v', 'libx264',
+               '-i', 'pipe:0', '-vf', PICTURE, '-c:v', 'libx264',
                '-preset', 'veryfast', '-crf', '16', '-pix_fmt', 'yuv420p', video]
     with audio.open('xb') as sound, subprocess.Popen(command, stdin=subprocess.PIPE) as encoder:
         with subprocess.Popen([player, 'frames', rom, inputs], stdout=subprocess.PIPE) as source:
