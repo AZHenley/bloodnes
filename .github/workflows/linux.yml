@@ -1,0 +1,43 @@
+# The native, protocol and replay tests, then every ROM in tests/diagnostics.sha256. No game library is needed.
+name: Linux
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/library
+          key: diagnostics-${{ hashFiles('tests/diagnostics.sha256') }}
+      - name: Install Clang, SDL3 and Blood 0.0.25
+        env:
+          URL: https://github.com/anomalyco/blood/releases/download/v0.0.25/blood-0.0.25-linux-x86_64.tar.gz
+          SHA256: 0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang pkg-config libsdl3-dev
+          curl -fsSL --retry 3 "$URL" -o "$RUNNER_TEMP/blood.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/blood.tar.gz" | sha256sum --check
+          mkdir "$RUNNER_TEMP/blood"
+          tar -xzf "$RUNNER_TEMP/blood.tar.gz" -C "$RUNNER_TEMP/blood"
+          echo "$RUNNER_TEMP/blood" >> "$GITHUB_PATH"
+      - run: ./dev build
+      - run: ./dev test
+      - run: python3 tests/protocol.py
+      - run: python3 tests/replay.py
+      - run: python3 tests/diagnostics.py --extended
+      - run: python3 tests/diagnostics.py --accuracycoin
+        env:
+          BLOODNES_LXA: EE
