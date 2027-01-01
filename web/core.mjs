@@ -1,13 +1,14 @@
 // One Wasm instance per game. Refresh typed views whenever linear memory grows.
 export class Bloodnes {
-  constructor(module, cart, {region='auto', ram='zero', ee=false}={}) {
+  constructor(module, cart, {region='auto', ram='zero', ee=false, lxa=ee?'EE':'auto'}={}) {
     const e = this.e = new WebAssembly.Instance(module, {}).exports;
     e.__wasm_call_ctors?.();
     const timing = ['auto','ntsc','pal'].indexOf(region);
     const pattern = ['zero','striped','ones'].indexOf(ram);
-    if (timing<0 || pattern<0) throw Error('Invalid power-on settings');
+    const model = ['auto','EE','FF'].indexOf(lxa);
+    if (timing<0 || pattern<0 || model<0) throw Error('Invalid power-on settings');
     if (!cart.length || cart.length>8388608) throw Error('Choose a cartridge up to 8 MiB');
-    this.handle = this.input(cart, (p,n)=>e.bn_open(p,n,timing,pattern,Number(ee)));
+    this.handle = this.input(cart, (p,n)=>e.bn_open(p,n,timing,pattern,model));
     if (!this.handle) throw Error('Unsupported or invalid cartridge');
     this.buffer = this.allocate(61440*4 + 2048);
     this.out = this.allocate(1048576);

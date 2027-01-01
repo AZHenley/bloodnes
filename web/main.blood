@@ -3,8 +3,8 @@ namespace bloodnes
 // Every instance owns its console. The JS host holds only a checked handle
 // and scratch buffers. No browser objects or native pointers cross this ABI.
 @export("bn_open")
-pub fn web_open(data: [u8], timing: u32, ram: u32, ee: bool) -> u64 {
-    if data.len()>8388608 { return 0 }
+pub fn web_open(data: [u8], timing: u32, ram: u32, model: u32) -> u64 {
+    if data.len()>8388608 || model>2 { return 0 }
     let image=unpack(data.to_vec()) ?? return 0
     let board=cartridge(image) ?? return 0
     if timing!=0 { board.pal=timing==2 }
@@ -14,7 +14,11 @@ pub fn web_open(data: [u8], timing: u32, ram: u32, ee: bool) -> u64 {
             if ram==2 || i & 4 != 0 { c.bus.memory[i]=255 }
         }
     }
-    if ee { c.cpu.lxa_mask=0xee; c.lxa_pinned=true }
+    // Preserve the original 0 (automatic) and 1 (EE) ABI values.
+    // Explicit FF also rejects snapshots from a different CPU model.
+    if model==1 { c.cpu.lxa_mask=0xee }
+    if model==2 { c.cpu.lxa_mask=0xff }
+    c.lxa_pinned=model!=0
     std.hot.box_new(timeline(move c))
 }
 

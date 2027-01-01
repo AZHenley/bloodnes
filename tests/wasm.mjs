@@ -10,7 +10,7 @@ const env = process.env;
 let nes;
 try {
   nes = new Bloodnes(module,readFileSync(path),{
-    region:env.BLOODNES_REGION, ram:env.BLOODNES_POWER_RAM, ee:env.BLOODNES_LXA==='EE'
+    region:env.BLOODNES_REGION, ram:env.BLOODNES_POWER_RAM, lxa:env.BLOODNES_LXA
   });
 } catch (error) {
   if (error.message!=='Unsupported or invalid cartridge') throw error;
