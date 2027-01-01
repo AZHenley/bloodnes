@@ -15,6 +15,11 @@ MATCHES = {
 
 
 def match_stream(name, frames):
+    if name in WHEEL:
+        data = wheel(name)
+        if len(data) != 3*frames:
+            raise ValueError('expected a full Wheel of Fortune match')
+        return data
     if name not in MATCHES or not 1 <= frames <= 1_000_000:
         raise ValueError('unknown match or invalid frame count')
     starts, phase = MATCHES[name]
@@ -144,3 +149,101 @@ def super_team(course):
         for step in (3, 2, None, None, 1):
             stream.extend(hold(20) if choice % 4 == step else slide)
     return bytes(stream) + hold(7500)
+
+
+# Family, Junior and Vanna White editions, respectively. The first two
+# use the END key to submit, the third uses Start and wraps the alphabet.
+WHEEL = {
+    'match100': ('MARTIN LUTHER', 'FUNGO BAT', 'ANDRE AGASSI', 'THE LOVE OF MY LIFE'),
+    'match101': ('BACK TO THE FUTURE', 'FIREHOUSE', 'MISSISSIPPI RIVER', 'SCRAMBLED EGGS'),
+    'match102': ('PERSIMMON TREE', 'HOT DOG STAND BY ME', 'ANDY HARDY', 'NELLIE BLY'),
+}
+
+
+def wheel(name):
+    """Re-enter the solutions with ordinary pad presses from cold boot."""
+    a, start, left, right = 1, 8, 64, 128
+    pads = bytearray()
+    white = name == 'match102'
+
+    def tap(button, frames, times=1):
+        pads.extend((bytes([button, button])+bytes(frames-2))*times)
+
+    def enter(phrase, shown=''):
+        gap = 5 if white else 10
+        cursor = 0
+        for letter in phrase:
+            if letter == ' ' or letter in shown:
+                continue
+            target = ord(letter)-65
+            delta = target-cursor
+            if white:
+                delta %= 26
+                if delta > 13:
+                    delta -= 26
+            tap(right if delta > 0 else left, gap, abs(delta))
+            tap(a, gap)
+            cursor = target
+        if not white:
+            tap(right, gap, 26-cursor)
+            pads.extend(bytes(40))
+            tap(right, 40, 2)
+            tap(a, 10)
+
+    puzzles = WHEEL[name]
+    if white:
+        pads.extend(bytes(1000))
+        tap(start, 180, 3)
+        tap(right, 30)
+        tap(a, 180)
+        tap(a, 30)
+        tap(start, 240)
+        tap(a, 780)
+        for phrase, duration in zip(puzzles, (2050, 2250, 2250, 2100)):
+            tap(right, 30, 2)
+            tap(a, 100)
+            enter(phrase)
+            tap(start, duration)
+        # Select W and add D, F, G and I to the default bonus letters.
+        tap(a, 260)
+        tap(start, 1650)
+        tap(right, 10, 2)
+        tap(a, 60, 3)
+        tap(right, 20)
+        tap(a, 1100)
+        tap(right, 10, 7)  # O is the only missing letter.
+        tap(a, 30)
+        tap(start, 1450)
+    else:
+        pads.extend(bytes(1200))
+        tap(start, 80, 2)
+        tap(right, 20)
+        tap(a, 90)
+        tap(a, 20)
+        tap(left, 20)
+        tap(a, 540)
+        for phrase, delay in zip(puzzles[:2], (1680, 2050)):
+            tap(left, 20)
+            tap(a, 90)
+            enter(phrase)
+            pads.extend(bytes(delay))
+        tap(right, 10, 18)
+        tap(a, 750)
+        tap(a, 100)
+        enter(puzzles[2], 'S')
+        pads.extend(bytes(1650))
+        tap(right, 20)
+        tap(a, 400)
+        # Choose B, C, D, F, G and E before solving the bonus round.
+        for steps in (1, 1, 1, 2, 1):
+            tap(right, 20 if steps == 2 else 10, steps)
+            tap(a, 20)
+        pads.extend(bytes(80))
+        tap(left, 20, 2)
+        tap(a, 790)
+        tap(left, 10, 4)
+        enter(puzzles[3], 'BCDFGE')
+        pads.extend(bytes(1500))
+    stream = bytearray(3*len(pads))
+    stream[1::3] = pads
+    return bytes(stream)

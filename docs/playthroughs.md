@@ -1,7 +1,7 @@
 # Full-length playthroughs
 
-We tried 851 distinct controller recordings on 464 games.
-We reviewed endings in 101 games and match, race or score outcomes in 23 more.
+We tried 854 distinct controller recordings on 467 games.
+We reviewed endings in 101 games and match, race or score outcomes in 26 more.
 We finished and lost matches in 6 other games.
 Another 4 reached a milestone short of a full ending. Of the rest, 194 missed a target,
 2 halted and 134 still need review.
@@ -358,11 +358,32 @@ remains open.
 - **Stack-Up, sub3069.** Direct mode reached the 9,999 point limit.
   This checks the on-screen score only. A physical R.O.B. was not connected.
 
+## Wheel of Fortune
+
+We read puzzle letters from RAM to plan the [controller scripts](../tests/match_inputs.py).
+Replay uses only buttons from a cold boot. Each run uses solo mode without
+a computer opponent. Family and Junior finish three rounds and the prize
+puzzle. The Vanna White edition finishes four rounds and the bonus puzzle.
+
+| Edition | Prize | Final frame |
+| --- | --- | ---: |
+| Family | Emerald necklace | 16,460 |
+| Junior | Stereo equipment | 16,170 |
+| Vanna White | $25,000 | 18,710 |
+
+At frame 1,800 all three pictures matched both reference cores. By 2,700
+the first puzzle differed on every edition. For example, Family drew
+*Martin Luther* in Bloodnes, *Steak Sauce* in FCEUmm and *Radio City Music
+Hall Rockettes* in Nestopia. Changing the initial RAM pattern in Bloodnes
+gave the same puzzle each time. Removing two idle frames gave FCEUmm the
+same first Family puzzle. These tests establish repeatability on Bloodnes.
+The cause of the different selections is still open.
+
 ## Compare independent cores
 
-The [comparison log](route-comparisons.csv) covers 224 recordings across
-184 games. Of 7,673 sampled pictures, 1,412 matched both cores, 1,985
-matched only FCEUmm, 665 matched only Nestopia, 3,462 differed from both
+The [comparison log](route-comparisons.csv) covers 227 recordings across
+187 games. Of 7,703 sampled pictures, 1,415 matched both cores, 1,985
+matched only FCEUmm, 665 matched only Nestopia, 3,489 differed from both
 and 149 were inconclusive. The sample includes 69 missed routes and
 favors recordings with reviewed outcomes. Longer routes contribute more
 samples. These totals do not estimate the percentage of games that work.
