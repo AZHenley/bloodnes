@@ -77,6 +77,8 @@ fn web_step(mut c: Console, pads: u32, mut video: [u32], mut pcm: [i16]) -> i32 
 pub fn web_frame(handle: u64, pads: u32, mut video: [u32], mut pcm: [i16]) -> i32 {
     let t:Timeline=std.hot.box_take(handle)
     remember(mut t.past,t.live)
+    // The console keeps the pads of this frame.
+    t.held=.None
     let n=web_step(mut t.live,pads,mut video,mut pcm)
     std.hot.box_put(handle,move t)
     n
