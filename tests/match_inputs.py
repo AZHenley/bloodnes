@@ -35,6 +35,29 @@ MATCHES = {
 }
 
 
+# Start taps, throttle button, and whether to tap Start between shifts.
+RACES = {
+    'match143': (3, 1, False),  # Monster Truck Rally
+    'match145': (9, 2, True),   # Galaxy 5000
+    'match146': (7, 1, True),   # Ferrari Grand Prix Challenge
+}
+
+
+def racing_stream(name, frames):
+    starts, gas, tap = RACES[name]
+    intro = bytes(300) + (bytes([8])*3 + bytes(117))*starts
+    intro += (bytes([1])*4 + bytes(44))*18
+    loop = bytearray()
+    for direction in (0, 64, 128, 0, 128, 64):
+        loop.extend(bytes([gas])*180 + bytes([gas|16])*12 + bytes([gas])*100)
+        loop.extend(bytes([gas|direction])*32 + bytes([3])*8 + bytes([gas])*80 + bytes(8))
+        if tap:
+            loop.extend(bytes([8])*2 + bytes(178))
+    stream = bytearray(3*frames)
+    stream[1::3] = (intro + loop*(frames//len(loop)+1))[:frames]
+    return bytes(stream)
+
+
 # Delay, repeat period, A hold time and D-pad mask in solo 301.
 DARTS = (
     (30, 48, 24, 0), (20, 56, 41, 0), (58, 41, 38, 0), (38, 34, 27, 64),
@@ -49,6 +72,8 @@ def match_stream(name, frames):
         if len(data) != 3*frames:
             raise ValueError('expected a full Wheel of Fortune match')
         return data
+    if name in RACES and 1 <= frames <= 1_000_000:
+        return racing_stream(name, frames)
     if name not in MATCHES or not 1 <= frames <= 1_000_000:
         raise ValueError('unknown match or invalid frame count')
     starts, phase = MATCHES[name]

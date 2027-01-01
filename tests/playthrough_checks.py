@@ -364,7 +364,8 @@ class ControllerTests(unittest.TestCase):
                          [1, 128, 1, 16, 1] + [32]*3 + [128]*8 + [1])
 
     def test_match_inputs(self):
-        for name in MATCHES:
+        from match_inputs import RACES
+        for name in (*MATCHES, *RACES):
             stream = match_stream(name, 4000)
             self.assertEqual(len(stream), 12000)
             self.assertFalse(any(stream[::3]) or any(stream[2::3]))

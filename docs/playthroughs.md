@@ -1,8 +1,8 @@
 # Full-length playthroughs
 
-We tried 883 distinct controller recordings on 490 games.
+We tried 886 distinct controller recordings on 493 games.
 We reviewed endings in 102 games and match, race or score outcomes in 37 more.
-Other completed matches included 1 draw and 27 losses.
+Other completed matches included 1 draw and 30 losses.
 Another 4 reached a milestone short of a full ending. Of the rest, 192 missed a target,
 2 halted and 125 still need review.
 We count each game once by its strongest observed outcome. A game with a
@@ -257,7 +257,7 @@ runs straight through without restoring a saved state.
 
 ## Scripted matches
 
-[Twenty-six controller scripts](../tests/match_inputs.py) play sports games
+[Twenty-nine controller scripts](../tests/match_inputs.py) play sports games
 from power-on. These tests use the normal game controls. They confirm
 the menus, play and postgame transition on the specific path tested.
 Holding the pad neutral from frame 3,600 changed the picture at frame
@@ -286,6 +286,9 @@ can verify the postgame transition even if the bot lost badly.
 | Ultimate League Soccer | France 0–27 England | 60,900 |
 | Magic Johnson’s Fast Break | Fourth-quarter statistics, 0–250 | 88,200 |
 | Hoops | Jammer beat Mr. Doc in a game to ten | 14,610 |
+| Monster Truck Rally | Combo Course, blue 259–577 red | 68,400 |
+| Galaxy 5000 | Game Over on Mercury, player one scored zero | 7,200 |
+| Ferrari Grand Prix Challenge | San Marino results, A. Sessions won | 104,400 |
 | Ultimate Basketball | New York 0–42 Los Angeles | 45,000 |
 | NFL | Bills 0–88 Falcons, prompt to play again | 205,200 |
 | NES Play Action Football | San Francisco wins against Los Angeles | 363,600 |
@@ -320,6 +323,12 @@ displayed the result at frame 60,900 and Game Over at 61,200. Continuing
 past the title screen produced a France–Brazil demo. Its 3–2 score belongs
 to the demo. Nestopia matched the France–England result screen at frame
 60,900. That was its only match in 37 samples. FCEUmm matched none.
+
+For the three racing runs, Nestopia matched 104 of 109 sampled pictures,
+including the results in Monster Truck Rally and Ferrari Grand Prix
+Challenge and the Game Over screen in Galaxy 5000. FCEUmm matched 24
+pictures and missed all three of those screens. These runs cover one
+course or race attempt per game.
 
 The first Tecmo Super Bowl script kept switching defenders before the snap.
 The Cyberball run stalled with 2:51 on the clock. After frame 3,600 we
@@ -598,9 +607,9 @@ listed under the filename in the route log.
 
 ## Compare independent cores
 
-The [comparison log](route-comparisons.csv) covers 257 recordings across
-215 games. Of 11,001 sampled pictures, 1,451 matched both cores, 2,265
-matched only FCEUmm, 759 matched only Nestopia, 6,364 differed from both
+The [comparison log](route-comparisons.csv) covers 260 recordings across
+218 games. Of 11,110 sampled pictures, 1,475 matched both cores, 2,265
+matched only FCEUmm, 839 matched only Nestopia, 6,369 differed from both
 and 162 were inconclusive. The sample includes 69 missed routes and
 favors recordings with reviewed outcomes. Longer routes contribute more
 samples. These totals do not estimate the percentage of games that work.
