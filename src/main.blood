@@ -117,11 +117,13 @@ pub fn main() fails { std.sys.IoError } {
             let pads=std.sys.Fs.read(args[2])?
             if pads.len()==0 || pads.len()%2!=0 { return fatal("expected two pad bytes per latch") }
             machine.bus.movie=move pads
+            let at:u64=0
             while machine.bus.video.frames<limit && machine.bus.movie_at<machine.bus.movie.len() && !machine.cpu.halt {
+                let before=machine.bus.movie_at
                 frame(mut machine)
+                if machine.bus.movie_at!=before { at=machine.bus.video.frames }
             }
             let complete=machine.bus.movie_at==machine.bus.movie.len()
-            let at=machine.bus.video.frames
             if complete {
                 for _ in 0u64..tail {
                     if machine.cpu.halt { break }
