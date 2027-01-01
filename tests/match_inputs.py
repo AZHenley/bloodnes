@@ -54,3 +54,27 @@ def tournament(name):
         stream.extend(both*210)
         stream.extend(hurdles if race % 2 else sprint)
     return bytes(stream)
+
+
+def wild_gunman():
+    """Game A. Trigger offsets from our search for the 999,900 score."""
+    shots = (
+        875, 1904, 2913, 3894, 4907, 5890, 6895, 7876,
+        8867, 9833, 10867, 11852, 12821, 13818, 14834, 15807,
+        16799, 17782, 18775, 19769, 20751, 21746, 22743, 23729,
+        24706, 25673, 26743, 27726, 28723, 29620, 30580, 31547,
+        32482, 33438, 34442, 35358, 36350, 37284, 38264, 39219,
+        40176, 41132, 42114, 43042, 43982, 44980, 45925, 46910,
+        47858, 48796, 49769, 50703, 51677, 52651, 53608, 54558,
+        55551, 56461, 57386, 58389, 59322, 60302, 61269, 62193,
+        63178, 64118, 65091, 66054, 66999, 67973, 68929, 69825,
+        70780, 71734, 72658, 73623, 74587, 75499, 76460, 77431,
+    )
+    # Keep the light sensor on target after releasing the trigger. The
+    # game checks the screen flash several frames after the last press.
+    frames = shots[-1] + 5 + 1000
+    data = bytearray((0, 0, 128, 120, 0))*frames
+    data[8*5+1] = 8
+    for t in shots:
+        data[5*t+4:5*(t+5):5] = bytes([1])*5
+    return bytes(data)

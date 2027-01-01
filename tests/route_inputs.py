@@ -81,8 +81,12 @@ def legacy_events(movie):
     return data
 
 
+FOUR_KEY = b''.join(
+    f'#P{n} A|P{n} B|P{n} Select|P{n} Start|P{n} Up|P{n} Down|P{n} Left|P{n} Right|'.encode()
+    for n in range(1, 5))
 MAT_ORDER = (2, 1, 5, 9, 6, 10, 11, 7, 4, 3, 12, 8)
 PORT2_KEYS = {
+    'four-score': FOUR_KEY,
     'mat': b'#' + b''.join(f'P2 PP{n}|'.encode() for n in MAT_ORDER),
     'zapper': b'#P2 Zapper X|P2 Zapper Y|P2 Fire|',
 }
@@ -109,9 +113,10 @@ def accessory_row(field, device, bk):
 
 def decode(movie, trim, device="pad"):
     """Return reset, pad 1 and pad 2 bytes per frame, plus port 2 topology."""
-    if device not in ('pad', 'mat', 'zapper'):
+    if device != 'pad' and device not in PORT2_KEYS:
         raise ValueError('unknown accessory')
     accessory = device != 'pad'
+    four = device == 'four-score'
     if movie.startswith(b'FCM\x1a'):
         if accessory:
             raise ValueError('expected standard controllers')
@@ -144,7 +149,7 @@ def decode(movie, trim, device="pad"):
         controls = pad + (pad.replace(b'P1', b'P2') if two else b'')
         if accessory:
             two = True
-            controls = pad + PORT2_KEYS[device]
+            controls = FOUR_KEY if four else pad + PORT2_KEYS[device]
         if key not in (b'LogKey:#Power|Reset|'+controls, b'LogKey:#Reset|Power|'+controls):
             raise ValueError('unsupported BK2 controllers')
         lines = lines[1:]
@@ -157,6 +162,9 @@ def decode(movie, trim, device="pad"):
         required = {'port0 1', 'port1 1' if two else 'port1 0', 'fourscore 0'}
         if device == 'mat':
             raise ValueError('expected BK2 for Power Pad')
+        if four:
+            required = {'fourscore 1'}
+            two = True
         if device == 'zapper':
             required = {'port0 1', 'port1 2', 'fourscore 0'}
             two = True
@@ -177,8 +185,9 @@ def decode(movie, trim, device="pad"):
             fields.insert(3, b'........')
         if bk and len(fields) == 5 and not two and fields[3:] == [b'', b'']:
             fields.pop()
-        if (len(fields) != ((5 if two else 4) if bk else 6) or
-                fields[0] or any(fields[4:]) or (not two and fields[3])):
+        width = (7 if bk else 8) if four else ((5 if two else 4) if bk else 6)
+        if (len(fields) != width or fields[0] or any(fields[6 if four else 4:]) or
+                (not two and fields[3])):
             raise ValueError('malformed controller frame')
         command = fields[1]
         if bk:
@@ -197,6 +206,11 @@ def decode(movie, trim, device="pad"):
         if power and data:
             raise ValueError('mid-run power cycle')
         # First-frame power/reset coincides with a cold boot.
+        if four:
+            data.append(int(bool(data) and reset))
+            # Four Score BK2 uses A..Right, the reverse of FM2's Right..A.
+            data.extend(buttons(pad[::-1] if bk else pad, False) for pad in fields[2:6])
+            continue
         data.extend((int(bool(data) and reset), buttons(fields[2], bk)))
         if accessory:
             data.extend(accessory_row(fields[3], device, bk))
@@ -207,7 +221,8 @@ def decode(movie, trim, device="pad"):
         if trim not in (-1, 0, 1) or len(data) <= width*trim or not data:
             raise ValueError('invalid accessory startup trim')
         first = data[:width]
-        if trim and (any(first[:2]) or (any(first[2:]) if device == 'mat' else first[4])):
+        active = any(first) if device != 'zapper' else any(first[:2]) or first[4]
+        if trim and active:
             raise ValueError('active accessory input at startup')
         # Keep the initial sight position when adding an idle gun frame.
         return bytes(first*max(-trim, 0) + data[max(trim, 0)*width:]), True

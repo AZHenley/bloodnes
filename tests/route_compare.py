@@ -77,7 +77,7 @@ def main():
 
         def check(case):
             key = case['route']
-            if case['port2'] in ('mat', 'zapper'):
+            if case['port2'] in ('mat', 'zapper', 'four-score'):
                 return dict(route=key, skipped='accessory input')
             if (case['movie'].endswith('.r08') or case['status']=='halt' or
                     any((args.captures/key/'inputs.bin').read_bytes()[::3])):

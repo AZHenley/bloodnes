@@ -2,7 +2,7 @@
 import csv
 from io import BytesIO
 from hashlib import sha256
-from match_inputs import match_stream, MATCHES, tournament, TRACK_MEETS
+from match_inputs import match_stream, MATCHES, tournament, TRACK_MEETS, wild_gunman
 import json
 from pathlib import Path
 import unittest
@@ -91,6 +91,20 @@ class ControllerTests(unittest.TestCase):
             z.writestr('other.nes', b'')
         with self.assertRaises(ValueError):
             unpack(data.getvalue())
+
+    def test_four_score(self):
+        header = FM2.replace(b'fourscore 0', b'fourscore 1')
+        fm2 = header + b'|0|.......A|......B.|....T...|R.......||'
+        key = b'LogKey:#Power|Reset|' + b''.join(
+            f'#P{n} A|P{n} B|P{n} Select|P{n} Start|P{n} Up|P{n} Down|P{n} Left|P{n} Right|'.encode()
+            for n in range(1, 5))
+        bk = bk2(b'|..|A.......|.B......|...S....|.......R|\n', key)
+        for movie in (fm2, bk):
+            self.assertEqual(decode(movie, 0, 'four-score'), (bytes([0,1,2,8,128]), True))
+            with self.assertRaises(ValueError):
+                decode(movie, 0)
+        with self.assertRaises(ValueError):
+            decode(fm2.replace(b'R.......|', b'|'), 0, 'four-score')
 
     def test_power_pad(self):
         key = KEY+b'#P2 PP2|P2 PP1|P2 PP5|P2 PP9|P2 PP6|P2 PP10|P2 PP11|P2 PP7|P2 PP4|P2 PP3|P2 PP12|P2 PP8|'
@@ -198,10 +212,10 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(len(checks), len(cases))
         self.assertEqual(len({row['input_sha256'] for row in cases}),len(cases))
         for r in cases:
-            self.assertRegex(r['route'], r'^(?:(tas|legacy|poll|match|track)[0-9]+|duckgame)$')
+            self.assertRegex(r['route'], r'^(?:(tas|legacy|poll|match|track|duel)[0-9]+|duckgame)$')
             self.assertIn(r['status'], ['ending','result','loss','milestone','miss','review','halt'])
             self.assertIn(r['ram'], ['zero','striped','ones'])
-            self.assertIn(r['port2'], ['empty','pad','mat','zapper'])
+            self.assertIn(r['port2'], ['empty','pad','mat','zapper','four-score'])
             if r['source']=='legacy':
                 ref = old.pop(r['movie'])
                 for field in ('cart_sha256','input_sha256'):
@@ -210,11 +224,12 @@ class ControllerTests(unittest.TestCase):
                 self.assertEqual((r['movie'], r['source'], r['port2'], r['frames']),
                                  ('duckgame', 'script', 'zapper', '341329'))
                 self.assertEqual(r['input_sha256'], r['stream_sha256'])
-            elif r['route'] in TRACK_MEETS:
-                data = tournament(r['route'])
+            elif r['route'] in TRACK_MEETS or r['route'] == 'duel002':
+                gun = r['route'] == 'duel002'
+                data = wild_gunman() if gun else tournament(r['route'])
                 self.assertEqual((r['source'], r['movie'], r['port2'], r['trim']),
-                                 ('script', r['route'], 'mat', '0'))
-                self.assertEqual(len(data), int(r['frames'])*4)
+                                 ('script', r['route'], 'zapper' if gun else 'mat', '0'))
+                self.assertEqual(len(data), int(r['frames'])*(5 if gun else 4))
                 for field in ('input_sha256', 'stream_sha256'):
                     self.assertEqual(r[field], sha256(data).hexdigest())
             elif r['source']=='script':

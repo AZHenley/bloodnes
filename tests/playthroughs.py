@@ -13,7 +13,7 @@ from zipfile import BadZipFile
 
 from endings import ROOT, cartridges, inputs
 from route_inputs import recording
-from match_inputs import match_stream, tournament, TRACK_MEETS
+from match_inputs import match_stream, tournament, TRACK_MEETS, wild_gunman
 
 HERE = Path(__file__).resolve().parent
 FIELDS = ('frames', 'input_frame', 'polls', 'cycles', 'pc', 'halt',
@@ -76,6 +76,8 @@ def play(case, original, rom, args, work, expected):
             if case['cart_sha256'] != record_duck.CART:
                 raise ValueError('unexpected Duck Hunt cartridge')
             stream = record_duck.recording(rom, env)
+        elif case['movie'] == 'duel002':
+            stream = wild_gunman()
         elif case['movie'] in TRACK_MEETS:
             stream = tournament(case['movie'])
         else:
@@ -91,13 +93,13 @@ def play(case, original, rom, args, work, expected):
     else:
         stream, connected = recording(case, args.inputs, args.fetch)
         mode = 'frames'
-    if case['port2'] in ('mat', 'zapper'):
+    if case['port2'] in ('mat', 'zapper', 'four-score'):
         mode = case['port2']
     if sha256(stream).hexdigest() != case['stream_sha256']:
         raise ValueError('decoded input checksum mismatch')
-    if connected != (case['port2'] in ('pad', 'mat', 'zapper')):
+    if connected != (case['port2'] in ('pad', 'mat', 'zapper', 'four-score')):
         raise ValueError('controller topology mismatch')
-    width = {'frames': 3, 'mat': 4, 'zapper': 5}.get(mode)
+    width = {'frames': 3, 'mat': 4, 'zapper': 5, 'four-score': 5}.get(mode)
     if width and len(stream) != width*int(case['frames']):
         raise ValueError('wrong frame count')
     pad = work/'inputs.bin'

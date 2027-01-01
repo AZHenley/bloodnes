@@ -117,15 +117,16 @@ pub fn main() fails { std.sys.IoError } {
         // Frame records are reset, pad 1, pad 2. Poll records are pad pairs.
         if args[0]=="survey" {
             if args.len()==8 && args[7]=="--unplugged" { machine.bus.accessory=UNPLUGGED }
-            else if args.len()!=7 { return fatal("survey ROM frames|polls|mat|zapper inputs.bin limit tail directory [--unplugged]") }
+            else if args.len()!=7 { return fatal("survey ROM frames|polls|mat|zapper|four-score inputs.bin limit tail directory [--unplugged]") }
             let polls=args[2]=="polls"
             let mat=args[2]=="mat"
             let gun=args[2]=="zapper"
-            let width=if gun { 5u64 } else if mat { 4u64 } else { 3u64 }
-            if (gun || mat) && args.len()==8 { return fatal("accessory requires port two") }
+            let four=args[2]=="four-score"
+            let width=if gun || four { 5u64 } else if mat { 4u64 } else { 3u64 }
+            if (gun || mat || four) && args.len()==8 { return fatal("accessory requires port two") }
             let limit=std.num.parse_u64(args[4]) ?? 0
             let tail=std.num.parse_u64(args[5]) ?? 10000001
-            if (!polls && !mat && !gun && args[2]!="frames") || limit==0 || limit>10000000 || tail>10000000 {
+            if (!polls && !mat && !gun && !four && args[2]!="frames") || limit==0 || limit>10000000 || tail>10000000 {
                 return fatal("invalid survey mode or frame budget")
             }
             let data=std.sys.Fs.read_regular_bounded(args[3],67108864)?
@@ -151,11 +152,15 @@ pub fn main() fails { std.sys.IoError } {
                         } else if gun {
                             if row[pos+3]>240 || row[pos+4]>1 { return fatal("invalid Zapper input") }
                             machine.bus.accessory=aim(row[pos+2].to_u64(),row[pos+3].to_u64(),row[pos+4].to_u64())
-                        } else { machine.bus.pads[1]=row[pos+2] }
+                        } else {
+                            machine.bus.pads[1]=row[pos+2]
+                            if four { machine.bus.accessory=FOUR_SCORE | row[pos+3].to_u32() | (row[pos+4].to_u32()<<8) }
+                        }
                     } else {
                         machine.bus.pads=[0,0]
                         if mat { machine.bus.accessory=MAT_ATTACHED }
                         if gun { machine.bus.accessory=aim(0,240,0) }
+                        if four { machine.bus.accessory=FOUR_SCORE }
                     }
                 }
                 frame(mut machine)

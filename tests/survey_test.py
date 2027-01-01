@@ -56,6 +56,17 @@ def main():
         assert other[-2]['ram'] == raw['ram']
         short = survey('polls', 'timeout', limit=1, code=2)
         assert short[-1]['input_frame'] == 0 and short[-1]['frames'] == 1
+        # Read sixteen bits per port to include the two extra controllers.
+        rom.write_bytes(probe().replace(bytes.fromhex('a2 08 ad 16 40'),
+                                        bytes.fromhex('a2 10 ad 16 40')))
+        pad.write_bytes(bytes([0, 8, 1, 16, 128])*120)
+        events = survey('four-score', 'four-score', limit=120, tail=50)
+        with Bloodnes(rom) as nes:
+            active = nes.run([dict(frames=120, p1='Start', p2='A', p3='Up', p4='Right')])
+            assert nes.ram()[1:3] == bytes([16, 128])
+            idle = nes.run([dict(frames=50, p3='', p4='')])
+            assert nes.ram()[1:3] == bytes(2)
+        assert [s['ram'] for s in events] == [active['memory_crc'], idle['memory_crc']]
         # Read the accessory bits directly from $4017 into RAM. Compare
         # survey to the agent path during input and after neutral release.
         rom.write_bytes(probe().replace(bytes.fromhex('ad 17 40 4a 66 02'),
@@ -78,7 +89,7 @@ def main():
                 ('zapper', [0, 0, 0, 0, 2]), ('mat', [0, 0, 0])]):
             pad.write_bytes(bytes(row))
             survey(mode, 'invalid'+str(i), limit=1, code=1)
-    print('Survey checkpoints, output protection, PCM, latch, Power Pad, Zapper and timeout tests passed')
+    print('Survey checkpoints, output protection, PCM, latch, Four Score, Power Pad, Zapper and timeout tests passed')
 
 
 if __name__ == '__main__':

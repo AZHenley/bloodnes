@@ -1,10 +1,10 @@
 # Full-length playthroughs
 
-We tried 737 distinct controller recordings on 386 games.
-We reviewed endings in 88 games and match, race or score outcomes in 13 more.
+We tried 752 distinct controller recordings on 400 games.
+We reviewed endings in 91 games and match, race or score outcomes in 15 more.
 We finished and lost matches in 5 other games.
-Another 3 reached a milestone short of a full ending. Of the rest, 157 missed a target,
-2 halted and 118 still need review.
+Another 3 reached a milestone short of a full ending. Of the rest, 163 missed a target,
+2 halted and 121 still need review.
 We count each game once by its strongest observed outcome. A game with a
 successful route can still have other routes that fail. These are selected
 paths, including tool-assisted shortcuts and glitches.
@@ -26,13 +26,24 @@ paths, including tool-assisted shortcuts and glitches.
   cumulative audio checks. These baselines come from Bloodnes itself.
   They help detect regressions. They cannot independently prove hardware accuracy.
 
-## Power Pad and Zapper
+## Four Score, Power Pad and Zapper
 
 The long tests accept a second-port accessory as well as standard
 controllers. The frame stream starts with a reset byte and a controller 1
 mask. Power Pad frames append a 12-bit little-endian sensor mask in two
 bytes. Zapper frames append three bytes for x, y and trigger. During the
 neutral tail the mat is released and the gun points off-screen.
+Four Score frames contain the reset flag and four controller masks in
+player order. A release leaves the adapter connected.
+
+- **The Uncanny X-Men.** The two-player run (tas2172) reached the
+  congratulations message after Magneto. R.C. Pro-Am II (tas4909) used
+  the fourth controller, reached the second track and ended up paused.
+- **Wild Gunman.** Our Game A bot tried different trigger timings in
+  the last four duels. It reached 999,900 after 80 wins. The title
+  screen confirms the top score at frame 82,036. Moving the sensor off
+  screen as soon as the last trigger press ended missed the flash and
+  left the score at 991,100.
 
 - **Stadium Events and World Class Track Meet.** Both tournament scripts
   beat six opponents in twelve races and displayed “You Are Champion!”
@@ -52,7 +63,7 @@ neutral tail the mat is released and the gun points off-screen.
 
 ```sh
 python3 tests/playthroughs.py "$GAMES" --route track001 --route track002
-python3 tests/playthroughs.py "$GAMES" --route duckgame
+python3 tests/playthroughs.py "$GAMES" --route duckgame --route duel002
 python3 tests/record_duck.py "$GAMES" --repeat
 ```
 
