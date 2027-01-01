@@ -99,8 +99,9 @@ before saving if you want to keep an earlier checkpoint.
 
 F8 checks the format, cartridge,
 CPU model and checksum before loading. Use trusted local states. Desktop play
-writes battery RAM to `<rom-path>.sav` on exit. Headless commands
-leave saves untouched.
+writes battery RAM to `<rom-path>.sav` and a changed disk to `<rom-path>.track`
+on exit. If that fails, the player names the file and exits with status 3, and
+the Mac library reports the lost save. Headless commands leave saves untouched.
 
 The command-line player defaults to slot 0. For example, to start in slot 3
 and immediately load its contents, run

@@ -54,7 +54,17 @@ def test():
         for number in ['2','10','bad']:
             env['BLOODNES_SLOT']=number
             assert run().returncode!=0
-        print('PASS legacy and numbered slots, previews, resume and invalid state rejection')
+        # Escape ends a session with a battery. The long name leaves no room for .sav, so only the save is lost.
+        cart=bytearray(probe())
+        cart[6]|=2
+        env.update(BLOODNES_RESUME='0',BLOODNES_SLOT='0')
+        for name,status in (('battery',0),('b'*248,3)):
+            rom=folder/f'{name}.nes'
+            rom.write_bytes(cart)
+            result=run()
+            assert result.returncode==status and (b'.nes.sav' in result.stderr)==(status==3), result
+        assert (folder/'battery.nes.sav').exists()
+        print('PASS legacy and numbered slots, previews, resume, invalid state rejection and a lost battery save')
 
 
 if __name__=='__main__':

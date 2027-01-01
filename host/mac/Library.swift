@@ -154,6 +154,8 @@ struct Slot: Identifiable {
                    arguments?.contains("--inputs") == false,
                    FileManager.default.fileExists(atPath: output.path + ".bin") {
                     self.error = "Video export failed. Your inputs are in \(output.lastPathComponent).bin beside the video destination. Use Export Recording to MP4 to retry."
+                } else if child.terminationStatus == 3, child.terminationReason == .exit {
+                    self.error = "The save file for \(game.title) couldn't be written. Check that the folder with \(game.file.lastPathComponent) is writable and has free space."
                 } else if child.terminationStatus != 0 {
                     self.error = arguments != nil ? "Recording failed. Check the cartridge, recording and output path." :
                         resume ? "Check the cartridge and saved state. The player couldn't resume this slot." :
