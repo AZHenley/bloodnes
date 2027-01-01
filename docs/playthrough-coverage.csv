@@ -105,7 +105,7 @@ Captain Planet and the Planeteers,unrouted,
 Captain SkyHawk,unrouted,
 Casino Kid,unrouted,
 Casino Kid II,unrouted,
-Castelian,miss,tas5092
+Castelian,miss,tas3303 tas3727 tas5092
 Castle of Dragon,miss,tas1698
 Castlequest,unrouted,
 Castlevania,miss,poll001 poll044 tas3865 tas6630
@@ -118,7 +118,7 @@ Championship Pool,unrouted,
 "Chip 'n Dale Rescue Rangers 2, Disney's",miss,tas1995 tas2044 tas3942 tas6418 tas918
 "Chip 'n Dale Rescue Rangers, Disney's",ending,tas1026 tas1816 tas6036
 Chubby Cherub,unrouted,
-Circus Caper,unrouted,
+Circus Caper,miss,tas3328 tas3393
 City Connection,miss,tas3753
 Clash At Demonhead,ending,tas2069
 Classic Concentration,review,tas4952
@@ -163,7 +163,7 @@ Donkey Kong,miss,poll002 poll047 tas1316 tas1352 tas359 tas841
 Donkey Kong 3,review,tas2175 tas5172
 Donkey Kong Classics,unrouted,
 Donkey Kong Jr.,miss,tas1078 tas1388
-Donkey Kong Jr. Math,unrouted,
+Donkey Kong Jr. Math,result,tas4880
 Double Dare,miss,tas2174 tas3079
 Double Dragon,ending,legacy08 tas3211
 Double Dragon II: The Revenge,ending,legacy07 legacy09 tas2607
@@ -175,14 +175,14 @@ Dr. Mario,miss,tas4058
 Dragon Fighter,ending,tas573
 Dragon Power,unrouted,
 Dragon Spirit: The New Legend,unrouted,
-Dragon Warrior,review,tas440
+Dragon Warrior,miss,tas4064 tas440
 Dragon Warrior II,miss,tas4296 tas533
 Dragon Warrior III,miss,tas3093 tas838 tas931 tas955
 Dragon Warrior IV,review,tas3184 tas5288
 Dragon's Lair,ending,tas4957
 "DragonStrike, Advanced Dungeons & Dragons",unrouted,
 Duck Hunt,result,duckgame
-"DuckTales 2, Disney's",ending,tas1104 tas582 tas7098
+"DuckTales 2, Disney's",ending,tas1104 tas2424 tas582 tas7098
 "DuckTales, Disney's",miss,tas1223 tas1267 tas2441
 Dungeon Magic: Sword of the Elements,ending,tas1199
 Dusty Diamond's All-Star Softball,unrouted,
@@ -285,7 +285,7 @@ Isolated Warrior,unrouted,
 Jack Nicklaus' Greatest 18 Holes of Major Championship Golf,unrouted,
 Jackal,miss,tas1164 tas213 tas4133 tas967
 Jackie Chan's Action Kung Fu,ending,tas216 tas2849 tas405 tas4632
-James Bond Jr.,unrouted,
+James Bond Jr.,ending,tas2212
 Jaws,ending,tas4942 tas4947
 Jeopardy!,unavailable,
 Jeopardy!: 25th Anniversary Edition,unrouted,
@@ -364,7 +364,7 @@ Mario Is Missing!,unrouted,
 Mario's Time Machine,ending,tas4499
 Mechanized Attack,review,tas4261
 Mega Man,ending,tas2601
-Mega Man 2,miss,tas1346 tas1649 tas4006 tas4410
+Mega Man 2,miss,tas1346 tas1649 tas4006 tas4057 tas4410
 Mega Man 3,miss,tas871
 Mega Man 4,miss,tas1444 tas3010
 Mega Man 5,miss,tas1549 tas476 tas6424
@@ -376,7 +376,7 @@ Metal Storm,review,tas303 tas3141
 Metroid,ending,poll013 tas1144 tas1320 tas1413 tas1443 tas6725
 Michael Andretti's World GP,unrouted,
 Mickey Mousecapade,miss,poll046 tas3000 tas842
-Mickey's Adventure in Numberland,unrouted,
+Mickey's Adventure in Numberland,miss,tas4028
 Mickey's Safari in Letterland,review,tas5068
 Might and Magic: Secret of the Inner Sanctum,miss,tas4727 tas5532 tas5641
 Mighty Bomb Jack,unavailable,
@@ -476,7 +476,7 @@ Rocket Ranger,miss,tas4905
 Rockin' Kats,miss,tas1901 tas3145 tas592
 Roger Clemens' MVP Baseball,unrouted,
 Rollerball,unrouted,
-Rollerblade Racer,unrouted,
+Rollerblade Racer,ending,tas4211
 Rollergames,unavailable,
 Romance of the Three Kingdoms,unrouted,
 Romance of the Three Kingdoms II,unrouted,

@@ -1,9 +1,9 @@
 # Full-length playthroughs
 
-We tried 773 distinct controller recordings on 411 games.
-We reviewed endings in 94 games and match, race or score outcomes in 18 more.
+We tried 786 distinct controller recordings on 417 games.
+We reviewed endings in 96 games and match, race or score outcomes in 19 more.
 We finished and lost matches in 6 other games.
-Another 3 reached a milestone short of a full ending. Of the rest, 169 missed a target,
+Another 3 reached a milestone short of a full ending. Of the rest, 172 missed a target,
 2 halted and 119 still need review.
 We count each game once by its strongest observed outcome. A game with a
 successful route can still have other routes that fail. These are selected
@@ -28,14 +28,14 @@ paths, including tool-assisted shortcuts and glitches.
 
 ## Check the recording’s cartridge
 
-We checked the original file identifiers of 83 controller recordings
+We checked the original file identifiers of 88 controller recordings
 flagged for cartridge differences. The [audit](route-cartridges.csv) gives
 the recorded checksum and any exact No-Intro or TOSEC catalog matches.
 On 14 of these recordings, substituting just the 16-byte iNES header in
 memory reproduced the expected checksum with the local game data. These
 entries now say “Different header.” Header fields can affect emulation,
 including mirroring. Tests still use the original local files unchanged.
-For the remaining 69, we could not establish identical game data.
+For the remaining 74, we could not establish identical game data.
 
 With the controller archives and the pinned metadata used by
 [cartridge triage](../tests/catalog_triage.py), regenerate the audit with
@@ -301,12 +301,18 @@ A milestone such as the Tetris score cap is distinct from an ending.
 
 ## Compare independent cores
 
-The [comparison log](route-comparisons.csv) covers 207 recordings across
-170 games. Of 7,289 sampled pictures, 1,374 matched both cores, 1,882
-matched only FCEUmm, 597 matched only Nestopia, 3,292 differed from both
-and 144 were inconclusive. The sample includes 66 missed routes and
+The [comparison log](route-comparisons.csv) covers 215 recordings across
+176 games. Of 7,476 sampled pictures, 1,412 matched both cores, 1,969
+matched only FCEUmm, 608 matched only Nestopia, 3,339 differed from both
+and 148 were inconclusive. The sample includes 69 missed routes and
 favors recordings with reviewed outcomes. Longer routes contribute more
 samples. These totals do not estimate the percentage of games that work.
+
+James Bond Jr. reached The End at frame 70,899 and the final picture
+matched FCEUmm. Rollerblade Racer showed the first-place trophy and
+credits. The final picture at frame 19,508 matched Nestopia. Neither run
+matched that reference at every earlier checkpoint. Donkey Kong Jr. Math
+matched FCEUmm at all seven samples, including the Calculate B win.
 
 Baseball showed Game Set at frame 30,600 with the Dodgers ahead 1–0.
 The last sample was already in another game. Spot captured all opposing
