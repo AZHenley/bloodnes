@@ -4,17 +4,17 @@ namespace bloodnes
 // or clock an envelope. Leave that clock to audio_tick, including
 // the ordering of sequencer changes relative to divider reloads.
 fn audio_distance(a: Synth, expansion: bool) -> u16 {
-    if a.pal || a.pending!=0 || a.clear_irq { return 1 }
+    if a.pending!=0 || a.clear_irq { return 1 }
     let seq=a.seq
-    let until=if seq<7457 { 7457u16-seq }
-        else if seq<14913 { 14913u16-seq }
-        else if seq<22371 { 22371u16-seq }
-        else if !a.five { if seq<29828 { 29828u16-seq } else { 1u16 } }
-        else if seq<37281 { 37281u16-seq }
-        else { 1u16 }
+    let q1=if a.pal { 8313u16 } else { 7457u16 }
+    let half=if a.pal { 16627u16 } else { 14913u16 }
+    let q3=if a.pal { 24939u16 } else { 22371u16 }
+    let next=if seq<q1 { q1 } else if seq<half { half } else if seq<q3 { q3 }
+        else if a.five { five_end(a) } else { four_irq(a) }
+    let until=if seq<next { next-seq } else { 1u16 }
     if a.countdown<until { until=a.countdown }
     if a.audible && expansion {
-        let sample=((1789773+47999-a.phase)/48000).to_u16()
+        let sample=((sample_clock(a)+47999-a.phase)/48000).to_u16()
         if sample<until { until=sample }
     }
     until
@@ -47,7 +47,7 @@ fn audio_span(mut a: Synth, first: u64, n: u16) {
     let left=a.voices[3].divider
     if clocks>left {
         let setting=a.voices[3].period
-        let period=NOISE[(setting & 15).to_u64()]
+        let period=noise_period(a,setting)
         let tap:u16=if setting & 128 != 0 { 6 } else { 1 }
         let shift=a.lfsr
         while clocks>left {
@@ -74,10 +74,11 @@ fn render_audio_span(mut a: Synth, start: u64, length: u16) {
     let first=start
     let n=length
     if a.audible {
-        while a.phase+48000*n.to_u32()>=1789773 {
-            let step=((1789773+47999-a.phase)/48000).to_u16()
+        let clock=sample_clock(a)
+        while a.phase+48000*n.to_u32()>=clock {
+            let step=((clock+47999-a.phase)/48000).to_u16()
             audio_span(mut a,first,step)
-            a.phase-=1789773
+            a.phase-=clock
             mix_audio(mut a,0.0,1.0)
             first+=step.to_u64()
             n-=step
