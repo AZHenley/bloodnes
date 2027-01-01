@@ -82,8 +82,14 @@ def main():
     parser.add_argument('--frames',type=int,help='finish automatically after this many frames')
     parser.add_argument('--dummy',action='store_true',help='benchmark both modes with SDL dummy drivers')
     args = parser.parse_args()
-    if args.output and args.output.exists():
-        parser.error('output already exists')
+    # The attempt is written after the race and its replay. Try the file now,
+    # while there is nothing to lose.
+    if args.output:
+        try:
+            args.output.open('xb').close()
+            args.output.unlink()
+        except OSError as error:
+            parser.error(f'choose a new output file: {error}')
     frames = args.frames if args.frames is not None else (180 if args.dummy else 10000000)
     if not 1<=frames<=10000000:
         parser.error('expected 1 to 10000000 frames')

@@ -80,7 +80,8 @@ The Python recorder starts with fresh battery RAM and leaves existing
 saves untouched. Escape ends the attempt. The recorder immediately
 runs the same input headlessly, compares the final cycle count, PC,
 RAM and picture checksums and checks for a CPU halt. On success it
-writes the two controller bytes per frame to a new file. Use the same
+writes the two controller bytes per frame to a new file. A path that it
+can't create is refused before the race starts. Use the same
 cartridge, region and startup settings when playing it back with `run`.
 This checks the final state and cannot authenticate a competitive run.
 

@@ -61,6 +61,12 @@ def main():
         parser.error('install FFmpeg with brew install ffmpeg')
     if args.output.suffix.lower() != '.mp4' or os.path.lexists(args.output):
         parser.error('choose a new .mp4 filename')
+    # A missing or read-only folder must not cost a session or a long encode.
+    try:
+        args.output.open('xb').close()
+        args.output.unlink()
+    except OSError as error:
+        parser.error(f'choose a new .mp4 filename: {error}')
     # Keep the tiny input movie beside the destination until the MP4 is
     # complete. A missing codec, interrupted export or full disk is retryable.
     inputs = args.inputs
