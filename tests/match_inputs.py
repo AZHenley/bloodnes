@@ -14,7 +14,9 @@ MATCHES = {
     'match010': (3, 4),  # KlashBall
     'match012': (6, 0),  # Wayne Gretzky Hockey
     'match015': (3, 3),  # Tecmo NBA Basketball
+    'match017': (3, 5),  # Tecmo Super Bowl
     'match018': (3, 0),  # Ultimate Basketball
+    'match019': (4, 1),  # Cyberball
     'match020': (3, 2),  # NFL
     'match021': (6, 3),  # NES Play Action Football
     'match025': (3, 1),  # R.B.I. Baseball
@@ -43,6 +45,15 @@ def match_stream(name, frames):
             loop.extend(bytes([pad])*n)
     stream = bytearray(3*frames)
     stream[1::3] = (intro + loop*(frames//len(loop)+1))[:frames]
+    # Rapid button changes can keep cycling defenders and prevent the snap.
+    # Leave several seconds of neutral input between plays.
+    if name in ('match017', 'match019') and frames > 3600:
+        if name == 'match017':
+            cycle = bytes([129])*6 + bytes([128])*42 + bytes(312)
+        else:
+            cycle = bytes([65])*6 + bytes([64])*42 + bytes(17) + bytes([2])*6 + bytes(169)
+        count = frames - 3600
+        stream[10801::3] = (cycle*(count//len(cycle)+1))[:count]
     return bytes(stream)
 
 

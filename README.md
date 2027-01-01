@@ -104,7 +104,7 @@ or [explore a library with bots](docs/agents.md#explore-a-library-with-bots).
 | --- | --- |
 | [AccuracyCoin](docs/testing.md#accuracy-checks) | **147/147** hardware diagnostics passed in both CPU modes |
 | [Licensed NES catalog](docs/compatibility.md) | All **671 tested** cartridge configurations completed extended replay (1,127 cataloged) |
-| [Long playthroughs](docs/playthroughs.md) | **870 recordings** reproduced 32,946 checkpoints over 54.00 million frames, including known misses |
+| [Long playthroughs](docs/playthroughs.md) | **872 recordings** reproduced 33,074 checkpoints over 54.22 million frames, including known misses |
 | [Optimization checks](docs/testing.md#verify-an-optimization) | WebAssembly matched the previous build on **75,000 frames**, **59,898,106 audio samples** and **250 save states** |
 
 The [playthrough report](docs/top-ten.md) covers all 32 stages of a warpless
