@@ -355,8 +355,7 @@ test "low bank registers drive each PRG and CHR line without aliasing RAM" {
             for i in 0u64..8 {
                 if id==140 { assert b.code[i]==((v/16%4)*8+i)*4096 }
                 let page=if id==87 { reverse[v%4]*8+i }
-                    else if id==101 { v%4*8+i }
-                    else if id==140 { v%16*8+i }
+                    else if id==101 || id==140 { v%16*8+i }
                     else if i<4 { v%8*4+i }
                     else { (4+v/16%4)*4+i-4 }
                 assert b.tiles[i]==page*1024
@@ -543,6 +542,49 @@ fn large_fixture(id: u8, tiles: u8) -> Vec<u8> {
     raw[5]=tiles
     for i in 0u64..32 { raw[16+i*8192]=i.to_u8() }
     raw
+}
+
+test "oversize discrete boards reach every bank of a 512 KiB and 128 KiB image" {
+    let raw=zeros(16+524288+131072)
+    raw[0]=78; raw[1]=69; raw[2]=83; raw[3]=26; raw[4]=32; raw[5]=16
+    // $8001 holds $FF in every bank, so a bus conflict keeps all bits.
+    for i in 0u64..64 { raw[16+i*8192]=i.to_u8(); raw[17+i*8192]=255 }
+    for id in [7u8,66,180] {
+        raw[6]=id<<4; raw[7]=id & 240; raw[8]=0
+        let b=cartridge(raw) ?? return assert false
+        for v in 0u8..=255 {
+            switch_bank(mut b,0x8001,v,1)
+            let low=match id { 7 => v%16*4, 66 => v/16*4, _ => 0 }
+            assert program(b,0x8000)==low
+            assert program(b,0xc000)==(if id==180 { v%32*2 } else { low+2 })
+            assert pattern(b,0x1fff)==(if id==66 { (v%16).to_u64() } else { 0 })*8192+8191
+        }
+    }
+    // NINA-001 is mapper 34 submapper 1 in an NES 2.0 header.
+    raw[6]=32; raw[7]=40; raw[8]=16
+    let n=cartridge(raw) ?? return assert false
+    for v in 0u8..=255 {
+        switch_bank(mut n,0x7ffd,v,1)
+        switch_bank(mut n,0x7ffe,v,2)
+        switch_bank(mut n,0x7fff,255-v,3)
+        assert program(n,0x8000)==v%16*4 && program(n,0xc000)==v%16*4+2
+        assert pattern(n,0)==(v%32).to_u64()*4096 && pattern(n,0x1000)==(31-v%32).to_u64()*4096
+    }
+}
+
+test "discrete boards at their standard size ignore the oversize bank bits" {
+    let raw=large_fixture(7,4)
+    for id in [7u8,66] {
+        // 256 KiB is the largest AOROM. GNROM has 128 KiB and 32 KiB chips.
+        raw[4]=if id==7 { 16 } else { 8 }
+        raw[6]=id<<4; raw[7]=id & 240
+        let b=cartridge(raw) ?? return assert false
+        for v in 0u8..=255 {
+            switch_bank(mut b,0x8000,v,1)
+            assert program(b,0x8000)==(if id==7 { v%8 } else { v/16%4 })*4
+            assert pattern(b,0)==(if id==66 { (v%4).to_u64() } else { 0 })*8192
+        }
+    }
 }
 
 test "PAL-ZZ gates fixed and switched windows together and resets to menu" {
