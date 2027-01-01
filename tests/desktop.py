@@ -53,7 +53,7 @@ def main():
         env = dict(os.environ,BLOODNES_INFO='0',SDL_VIDEO_DRIVER='dummy',
                    SDL_AUDIO_DRIVER='dummy',SDL_RENDER_DRIVER='software')
         subprocess.run([exe,'play',rom,'8'],env=env,check=True,timeout=15)
-        print('PASS RAM search, decimal and hex edits, freeze across frames, unlock and bounds',flush=True)
+        print('PASS RAM search, trackpad scrolling, decimal and hex edits, freeze across frames, unlock and bounds',flush=True)
         print('PASS info panel rate, pause, mute, step, rewind, fast-forward and toggle',flush=True)
         stream = bytes(b for i in range(256) for b in [i,255-i])
         movie = folder/'two pads.bin'
