@@ -123,6 +123,7 @@ python3 tests/timing_fuzz.py --mapper 75 --cases 512 --seed 212000 --frames 10
 Both runs passed on December 31, adding 10,240 frame comparisons and 1,024
 restores into newly initialized machines. To replay a single failure, use
 its seed, the same mapper and frame count, and `--cases 1`.
+Programs for `--mapper 69` write random Sunsoft 5B sound registers.
 
 The four newly identified NES files also ran through the gameplay fuzzer.
 Use a report containing only their six replayed cases to reproduce the counts.

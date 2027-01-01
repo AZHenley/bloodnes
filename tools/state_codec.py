@@ -10,10 +10,12 @@ OUTPUT = SRC / 'state_fields.blood'
 # from registers. Audio delivery belongs to the host.
 SKIP = {
     'Console': ['lxa_pinned'],  # Host policy. The snapshot header stores the active mask.
-    'Board': 'pal fingerprint id sub disk eeprom v6 n163 battery split_save prg nina legacy_camerica mmc3 rom_size ram_bytes code tiles name_pages'.split(),
+    'Board': 'pal fingerprint id sub disk eeprom v6 n163 s5b battery split_save prg nina legacy_camerica mmc3 rom_size ram_bytes code tiles name_pages'.split(),
     'Mmc5': 'ram_bytes pages backgrounds'.split(),
-    # CLI movie recording and playback is separate from the agent and desktop snapshot APIs.
-    'Bus': ['paddle', 'movie', 'recording', 'movie_at', 'movie_cycle', 'accessory', 'batch', 'queued', 'stable_until', 'audio_at', 'audio_due'],
+    # The host supplies a movie. While one is loaded, state.blood packs movie_at and movie_cycle.
+    'Bus': ['paddle', 'movie', 'recording', 'movie_at', 'movie_cycle', 'accessory', 'batch', 'queued', 'stable_until', 'audio_at', 'audio_due',
+            # An /OE pulse spans adjacent cycles, normally within one instruction.
+            'pad_port', 'pad_cycle', 'pad_data'],
     'Video': ['odd_origin', 'last_line', 'tint', 'picture_revision', 'oam_revision', 'rows', 'row_objects'],
     'Synth': ['pal', 'pcm', 'audible'],
     'Registers': ['lxa_mask'],
@@ -46,7 +48,7 @@ def codec():
     types = structs()
     # Cartridge-specific state follows the common payload, so existing
     # boards keep their wire format as expansion chips are added.
-    extensions = {'Vrc6Sound': 'VRC6', 'Namco': 'NAMCO', 'Paddle': 'PADDLE', 'Eeprom': 'EEPROM', 'Disk': 'DISK'}
+    extensions = {'Vrc6Sound': 'VRC6', 'Namco': 'NAMCO', 'Paddle': 'PADDLE', 'Eeprom': 'EEPROM', 'Disk': 'DISK', 'Sunsoft5b': 'SUNSOFT'}
     fields = {name: [] for name in extensions}
     schema, code = [], []
     for action in ('pack', 'unpack'):

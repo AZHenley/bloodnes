@@ -2,7 +2,7 @@
 
 [Bloodnes](../README.md) · [All guides](README.md)
 
-[Cartridges](#cartridges) · [Disk System](#disk-system) · [Regional timing](#regional-timing) · [CPU and power-on settings](#cpu-and-power-on-settings) · [Video](#video)
+[Cartridges](#cartridges) · [Disk System](#disk-system) · [Regional timing](#regional-timing) · [Controller ports](#controller-ports) · [CPU and power-on settings](#cpu-and-power-on-settings) · [Video](#video)
 
 ## Cartridges
 
@@ -16,6 +16,9 @@ Bloodnes implements 73 mapper IDs. Support varies by board.
 31, 32, 33, 34, 37, 47, 48, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 75, 76,
 77, 78, 79, 80, 82, 85, 86, 87, 88, 89, 92, 93, 94, 95, 96, 97, 101, 105, 113,
 118, 119, 140, 152, 153, 154, 159, 180, 184, 185, 206, 207, 210 and 232.
+
+Each ROM chip must be a multiple of 8 KiB. That includes the [NES 2.0](https://www.nesdev.org/wiki/NES_2.0)
+sizes that need header byte 9, such as Galaxian's 8 KiB program chip.
 
 ### Board variants and bank switching
 
@@ -40,6 +43,10 @@ The tournament timer uses the 375-second setting. For [DxROM](https://www.nesdev
 the loader recognizes specific legacy MMC3 dumps by checksum, including R.B.I. Baseball
 and Ring King. Their old mapper 4 snapshots are incompatible. Gauntlet shipped
 on both boards with identical data, so its declared mapper takes precedence.
+
+On [MMC1](https://www.nesdev.org/wiki/MMC1), submapper 5 fixes the program
+bank and submapper 7, the Kaiser KS-7058, keeps the nametable arrangement
+from the header. Old submapper 7 snapshots are incompatible.
 
 [Jaleco 87 and 101](https://www.nesdev.org/wiki/INES_Mapper_087),
 [Jaleco 140](https://www.nesdev.org/wiki/INES_Mapper_066) and
@@ -99,20 +106,44 @@ pattern reads approximate an undriven bus with the low address byte.
 [Namco 163](https://www.nesdev.org/wiki/Namco_163) on mapper 19
 supports banked patterns and nametables, CPU cycle IRQs, protected
 external RAM and a shared 128-byte [wavetable and register file](https://www.nesdev.org/wiki/Namco_163_audio).
-For battery saves, use NES 2.0 to distinguish internal RAM from external
-RAM. Legacy images assume external RAM. Submappers 1 and 2 disable sound.
+A battery keeps both memories. The save file holds the external RAM and
+then the 128 chip bytes. Older 8 KiB files still load. Use NES 2.0 to
+declare a board without external RAM, which saves the chip bytes alone.
+Legacy images assume external RAM. Battery boards [hold the chip in reset](https://www.nesdev.org/wiki/Namcot_163_family_pinout)
+at power-on. This halts the sound, so a save stays intact until the
+program turns it on. Submappers 1 and 2 disable sound.
 The default gain assumes a 12 dB boost. The analog output, power-on
 contents and debug pins have no hardware validation here. Mixed CHR
 ROM and RAM on this mapper is unsupported.
 
+The Namco 163 plays [one channel at a time](https://www.nesdev.org/wiki/Namco_163_audio#Channel_Update),
+15 CPU cycles each. PCM averages the last eight turns. This cancels the
+rotation of two to four channels and keeps the real 14.9 kHz tone of
+eight channels at about half its level.
+
 [VRC6](https://www.nesdev.org/wiki/VRC6) on 24 and 26 includes PRG,
 CHR and nametable banking, RAM enable, cycle and scanline IRQs and both
 [pulses plus the saw channel](https://www.nesdev.org/wiki/VRC6_audio).
-Analog mix levels are approximate. Run `python3 tests/expansion.py DIR`
-with the local [audio diagnostics](https://github.com/bbbradsmith/nes-audio-tests/tree/99ef107f3f3ffe19f72937507ca0820a4f5c34cd/build)
+Analog mix levels are approximate.
+
+[Sunsoft 5B](https://www.nesdev.org/wiki/Sunsoft_5B_audio) sound on mapper 69
+includes three tones, noise and the 32-step envelope. FME-7 cartridges use
+the same mapper without the sound chip, so it starts on the first write to
+`$C000–$FFFF`. From then on, snapshots carry the chip state. Volume 12 plays
+1.3 dB below a full APU pulse, as [measured on a Gimmick! cartridge](https://forums.nesdev.org/viewtopic.php?t=17741).
+The cartridge's amplifier also filters the sound and [compresses loud mixes](https://forums.nesdev.org/viewtopic.php?p=225012#p225012).
+Neither is modeled. Against a cartridge recording, one channel is within
+0.1 dB at volume 14 and 1.3 dB too loud at 15. Three channels at 15 are
+7.6 dB too loud and can saturate the output over a loud APU. Tones above
+24 kHz play as their mean level. The harmonics of lower tones can alias.
+
+Run `python3 tests/expansion.py DIR` with the local [audio diagnostics](https://github.com/bbbradsmith/nes-audio-tests/tree/99ef107f3f3ffe19f72937507ca0820a4f5c34cd/build)
 to check pitch, silence, relative level and replay after state import.
 
 ### Graphics and program banks
+
+NES 2.0 submapper 2 selects AND-type [bus conflicts](https://www.nesdev.org/wiki/Bus_conflict)
+on mappers 2, 3, 7, 11 and 34.
 
 [Action 53](https://www.nesdev.org/wiki/INES_Mapper_028) supports
 switchable 8 KiB CHR RAM pages and 16 or 32 KiB PRG windows.
@@ -122,9 +153,17 @@ mirroring unless the old alternative nametable flag selects H/V.
 [Inverted UNROM](https://www.nesdev.org/wiki/UxROM) switches the upper
 PRG window on mapper 180.
 
+[Oversize](https://www.nesdev.org/wiki/Oversize) images reach all their
+banks on [AxROM](https://www.nesdev.org/wiki/AxROM) up to 512 KiB of PRG,
+on [GxROM](https://www.nesdev.org/wiki/GxROM) up to 512 KiB of PRG and
+128 KiB of CHR, and on mappers 2, 3, 34, 101 and 180, which use the whole
+register byte.
+
 ### Cartridge RAM and saves
 
-NES 2.0 headers can specify absent or mirrored PRG RAM. [MMC1](https://www.nesdev.org/wiki/MMC1)
+NES 2.0 headers can specify absent or mirrored PRG RAM. Mappers 28, 67,
+75, 78, 180 and 206 have none unless an NES 2.0 size or the iNES battery
+bit declares it. [MMC1](https://www.nesdev.org/wiki/MMC1)
 supports SNROM RAM disable and banked 16 or 32 KiB work RAM. This
 assumes both CHR selectors agree on the shared address lines.
 FME-7 selects RAM pages through register 8. Old snapshots and battery
@@ -133,7 +172,11 @@ that declare larger capacities. Mixed volatile and battery RAM generally
 share one save file. On [MMC5](https://www.nesdev.org/wiki/MMC5#PRG-RAM_configurations)
 boards with an explicit 8 KiB battery chip and 8 KiB volatile chip,
 the next desktop save writes only the first 8 KiB. Older combined saves
-load from their first half. Full snapshots still preserve both chips.
+load from their first half. [SOROM](https://www.nesdev.org/wiki/MMC1#SxROM_board_types)
+puts the battery on the second chip, selected while CHR bit 3 is set, so
+saves hold that chip and combined saves load from their second half.
+Earlier 8 KiB SOROM saves hold the volatile chip. Full snapshots still
+preserve both chips.
 Legacy MMC5 headers use a 64 KiB superset because they omit chip sizes.
 
 Mappers 3, 4, 11, 19, 24, 26, 66 and 78 use the NES 2.0 volatile CHR RAM size
@@ -141,11 +184,32 @@ for banked pattern memory up to 128 KiB. Mapper 4 images over 512 KiB
 can use the [1 MiB flash board extension](https://forums.nesdev.org/viewtopic.php?p=206031).
 See the [board report tests](../RESUME.md#holy-mapperel) for coverage.
 
+### RAMBO-1 interrupts
+
+Mapper 64 follows [measurements of a Tengen chip](https://github.com/teaguecl/nes_tengen_rambo1_research)
+on a jig and in an NTSC console. The [NESdev page](https://www.nesdev.org/wiki/RAMBO-1)
+links them as newer than its own text. An A12 rise counts after 16 CPU
+cycles low. If A12 has already been low that long at a `$C001` write,
+the next rise is ignored. In cycle mode, latch L gives its first
+interrupt 4(L+1)+2 cycles after the write, then one every 4(L+1) cycles.
+Leaving scanline mode with A12 high, or low for fewer than 16 cycles,
+brings that first interrupt 4 cycles sooner. A zero latch interrupts once
+per `$C001` write.
+
+The project's [test ROMs](https://github.com/teaguecl/nes_tengen_rambo1_research/tree/main/rom)
+G2 to G6 pass. G1 fails because the power-on banks, latch and pending
+IRQ are not modeled.
+
 ### MMC6 detection and MMC5 limitations
 
 For legacy mapper 4 headers, the two known US HKROM payloads select
 MMC6 by combined PRG and CHR checksum. Explicit NES 2.0 submappers take
 precedence. Old MMC3 snapshots of these two games are incompatible.
+
+NES 2.0 mapper 4 submapper 3 selects [Acclaim's MC-ACC](https://www.nesdev.org/wiki/NES_2.0_submappers#004:_3_MC-ACC).
+Its interrupt counter ignores the length of A12 pulses and clocks on the
+first of every eight falls. Legacy headers cannot name this chip and get
+the Sharp MMC3 counter.
 
 MMC5 has bank switching, ExRAM, fill mode, extended attributes, a
 multiplier and scanline interrupts. The [scanline detector](https://www.nesdev.org/wiki/MMC5#Scanline_detection_and_IRQ)
@@ -205,6 +269,13 @@ The default `image` and frame hashes retain the raw 256×240 picture.
 PAL video, OAM refresh, DMA edge cases and startup alignment still need
 comparison with physical consoles. Dendy timing is unsupported.
 
+## Controller ports
+
+The ports follow the front-loading NES-001. A pad shifts once per
+[unbroken run of reads](https://www.nesdev.org/wiki/DMA#Register_conflicts)
+of its port. `LSR $4016,X` reads on two adjacent cycles and takes one bit.
+The AV Famicom behaves the same. An RF Famicom shifts on every read cycle.
+
 ## CPU and power-on settings
 
 Normal play uses the FF behavior of immediate LAX ($AB). This
@@ -220,6 +291,10 @@ For a direct comparison with the console, `BLOODNES_LXA=FF tests/cpu.sh`
 reports 4,422 differences confined to $AB. Neither run skips any cases.
 The native tests independently check the console behavior for all
 65,536 accumulator and operand combinations.
+
+Bit 5 of a [$4015 read](https://www.nesdev.org/wiki/APU#Status_($4015)) is
+open bus. When sample DMA stalls the read, the bit comes from the sample
+byte, the last value on the CPU's data bus.
 
 Power-on palette RAM defaults to [a measured NTSC sample](https://github.com/christopherpow/nes-test-roms/blob/95d8f621ae55cee0d09b91519a8989ae0e64753b/blargg_ppu_tests_2005.09.15b/source/power_up_palette.asm).
 Real units can differ. Use `BLOODNES_POWER_PALETTE=zero` to replay movies
@@ -240,7 +315,18 @@ after seven clocks. Save states retain the alignment. The setting that
 reproduces a recording can be ambiguous and does not establish the
 power-on phase of the console used for the recording.
 
+## Zapper
+
+The [Zapper](https://www.nesdev.org/wiki/Zapper) reads a full white, light
+gray or dark gray field as lit for 26, 24 or 19 scanlines, as measured on a
+CRT. A target with fewer lit rows reads lit for less time.
+
 ## Video
+
+A PPUCTRL write changes the nametable and NMI bits at once. The pattern
+table and sprite size bits pass a second latch and reach the fetches four
+dots after the write cycle begins. The timing follows the `bkg_pat_out`,
+`spr_pat_out` and `spr_size_out` nodes of the [Visual 2C02](https://www.nesdev.org/wiki/Visual_2C02).
 
 Bloodnes tracks NTSC [color emphasis](https://www.nesdev.org/wiki/Colour_emphasis)
 per pixel, including changes within a scanline. Desktop video, PNG
@@ -249,3 +335,14 @@ emphasis use RGB PNGs. Other frames keep the indexed format. Agent
 `image_crc` and the `run` and `replay` video checksums still cover the raw
 palette indices. Use the PNG when comparing tints. See the
 [color tests](../RESUME.md#ntsc-color-emphasis) for calibration limits.
+
+PPUDATA reaches palette RAM only while the PPU is not rendering. Colors
+still being uploaded when the [pre-render line](https://www.nesdev.org/wiki/PPU_rendering#Pre-render_scanline_(-1_or_261))
+starts are lost.
+
+A second PPUADDR write during rendering copies t into v four dots after
+the write cycle begins. When the copy lands on a scroll increment, both
+registers keep the [bitwise AND of the two addresses](https://www.nesdev.org/wiki/PPU_glitches#PPU-internal_bus_conflicts).
+Console recordings of `split_scroll_delay.nes` show the resulting jump to
+the [top of a nametable](https://forums.nesdev.org/viewtopic.php?p=230336#p230336).
+Tests on an [NTSC console](https://forums.nesdev.org/viewtopic.php?p=231274#p231274) confirm the coarse X case.

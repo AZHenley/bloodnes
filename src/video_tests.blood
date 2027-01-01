@@ -432,6 +432,43 @@ test "a delayed PPUADDR reload keeps the preceding name address low byte across 
     assert freeze(c)==expected
 }
 
+test "a PPUADDR write landing on a scroll increment keeps the AND of both addresses" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.video.mask=8
+    let start=freeze(c)
+    // split_scroll_delay.nes writes $0100-$03A0 at the end of scanline 63.
+    // Consoles show $0100 or $0000 whenever the copy meets dot 256:
+    // https://forums.nesdev.org/viewtopic.php?p=230336#p230336
+    // Of $0101-$011F an NTSC console keeps only $0102 there:
+    // https://forums.nesdev.org/viewtopic.php?p=231274#p231274
+    for target in 0x0100u16..0x03c0 {
+        for first in [251u16,252,253] {
+            assert thaw(mut c,start)
+            c.bus.video.line=63
+            c.bus.video.dot=first
+            c.bus.video.second=true
+            c.bus.video.v=0x70e1
+            c.bus.video.t=target & 0xff00
+            wr(mut c.bus,0x2006,(target & 255).to_u8())
+            clock_bus(mut c.bus)
+            if first==252 { assert c.bus.video.v==target & 0x0102 && c.bus.video.t==c.bus.video.v }
+            else { assert c.bus.video.t==target }
+        }
+    }
+    // Elsewhere only coarse X and the horizontal nametable can conflict.
+    for copy in [8u16,200,248,328,336] {
+        assert thaw(mut c,start)
+        c.bus.video.dot=copy-4
+        c.bus.video.second=true
+        c.bus.video.v=0x2045
+        c.bus.video.t=0x3700
+        wr(mut c.bus,0x2006,0xee)
+        clock_bus(mut c.bus)
+        assert c.bus.video.v==0x33e6 && c.bus.video.t==0x33e6
+    }
+}
+
 test "latched attribute and pattern addresses preserve all six upper pins" {
     let p=display()
     p.v=0x5c70
@@ -440,6 +477,35 @@ test "latched attribute and pattern addresses preserve all six upper pins" {
     assert fetch_address(background_bus(p,4),0x23)==0x2f23
     assert fetch_address(background_bus(p,6),0xce)==0x1bce
     assert fetch_address(background_bus(p,8),NO_LATCH)==0x1b4d
+}
+
+test "a PPUCTRL write switches pattern tables once the CPU releases the register" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.video.mask=10
+    for i in 0u64..4 { c.bus.video.colors[i]=i.to_u8() }
+    // Table 0 draws color 1 and table 1 draws color 2. A tile whose low
+    // plane comes from table 0 and high plane from table 1 draws color 3.
+    for i in 0u64..8 {
+        c.bus.board.chr[i]=255
+        c.bus.board.chr[4096+8+i]=255
+    }
+    let start=freeze(c)
+    // The tile fetched on dots 9-16 reads its planes on dots 14 and 16.
+    // Visual 2C02 gives these colors at all four CPU and PPU alignments.
+    let seen:[u8;8]=[2,2,3,3,1,1,1,1]
+    for first in 9u16..17 {
+        assert thaw(mut c,start)
+        c.bus.video.dot=first%3+3
+        while c.bus.video.dot<first { clock_bus(mut c.bus) }
+        wr(mut c.bus,0x2000,16)
+        let held=freeze(c)
+        assert thaw(mut c,held)
+        while c.bus.video.dot<33 { clock_bus(mut c.bus) }
+        sync_video(mut c.bus)
+        assert c.bus.video.control==16 && c.bus.video.port==0
+        assert c.bus.video.frame[24]==seen[(first-9).to_u64()]
+    }
 }
 
 test "PPUDATA refills from a concurrent name fetch four dots after the CPU read" {
@@ -460,6 +526,39 @@ test "PPUDATA refills from a concurrent name fetch four dots after the CPU read"
     assert thaw(mut c,saved)
     clock_bus(mut c.bus)
     assert freeze(c)==expected
+}
+
+test "a PPUDATA access while rendering steps both scroll fields once" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.video.mask=8
+    let start=freeze(c)
+    // Line, first dot of the access, v before, then v and t two CPU cycles
+    // later. The eighth dot completes it. Values from the Visual 2C02 netlist.
+    let cases:[[u16;5];5]=[
+        [40,100,0x50a5,0x60a7,0x55b7],
+        // A tile increment, or both increments of dot 256, on the eighth dot.
+        [40,97,0x50a5,0x60a6,0x55b7],
+        [40,249,0x50b8,0x64b7,0x55b7],
+        // The copies from t on dot 257 and during pre-render.
+        [40,250,0x50b8,0x70b2,0x51b2],
+        [261,290,0x55b7,0x45b8,0x45b7],
+    ]
+    for row in cases {
+        for write in [false,true] {
+            assert thaw(mut c,start)
+            c.bus.video.line=row[0]
+            c.bus.video.dot=row[1]
+            c.bus.video.v=row[2]
+            c.bus.video.t=0x55b7
+            if write { wr(mut c.bus,0x2007,0x55) } else { let _=rd(mut c.bus,0x2007) }
+            clock_bus(mut c.bus)
+            let saved=freeze(c)
+            assert thaw(mut c,saved)
+            clock_bus(mut c.bus)
+            assert c.bus.video.v==row[3] && c.bus.video.t==row[4] && c.bus.video.port==0
+        }
+    }
 }
 
 test "a simultaneous read and address latch reuses data pins for the next pattern byte" {
@@ -545,6 +644,24 @@ test "palette reads bypass the buffer but fetch the underlying nametable" {
     assert c.bus.video.buffer==0
     clock_bus(mut c.bus)
     assert c.bus.video.buffer==0xab && c.bus.video.v==0x3f02
+}
+
+test "PPUDATA reaches palette RAM only while the PPU is not rendering" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    for (line,mask,open) in [(8u16,24u8,false),(261,8,false),(8,0,true),(240,24,true),(260,24,true)] {
+        let p=display()
+        p.line=line
+        p.dot=100
+        p.mask=mask
+        p.buffer=0x77
+        p.colors[9]=0x21
+        p.v=0x3f09
+        assert video_read(mut p,7)==(if open { 0x21 } else { 0x77 })
+        video_write(mut p,mut b,7,0x2a)
+        assert p.colors[9]==(if open { 0x2a } else { 0x21 })
+        // The nametable behind the palette never receives the byte.
+        assert p.names[0x709]==0
+    }
 }
 
 test "an indexed PPUDATA store writes after its dummy read" {
@@ -753,7 +870,7 @@ test "sprite A12 clocks and IRQ sampling agree with individual dots" {
                 c.bus.video.oam_row=if mode==3 { 4 } else { 0 }
                 c.bus.video.frozen=mode==4
                 c.bus.board.high=mode==5
-                c.bus.board.low_since=if mode==6 { 389 } else { 380 }
+                c.bus.board.low_since=if mode==6 { 389 } else { 340 }
                 let fast=c.clone()
                 let slow=c.clone()
                 clock_bus(mut fast.bus)
@@ -770,6 +887,44 @@ test "sprite A12 clocks and IRQ sampling agree with individual dots" {
                 assert fast.bus.board.counter==slow.bus.board.counter
             }
         }
+    }
+}
+
+test "MC-ACC clocks once per line, four dots after MMC3" {
+    for sub in [0u8,3] {
+        let raw=board_fixture(4)
+        raw[7]=8
+        raw[8]=sub<<4
+        let board=cartridge(raw) ?? return assert false
+        let fast=power(move board)
+        fast.bus.video.mask=24
+        fast.bus.video.control=8
+        fast.bus.video.line=40
+        fast.bus.video.dot=1
+        fast.bus.video.ticks=9000
+        fast.bus.board.armed=true
+        fast.bus.board.counter=3
+        let slow=fast.clone()
+        fast.bus.batch=true
+        let clocks=0u8
+        // Three lines
+        for _ in 0u64..341 {
+            let d=slow.bus.video.dot
+            clock_bus(mut fast.bus)
+            dot(mut slow.bus.video,mut slow.bus.board)
+            sample_interrupts(mut slow.bus)
+            dot(mut slow.bus.video,mut slow.bus.board)
+            dot(mut slow.bus.video,mut slow.bus.board)
+            finish(mut slow.bus)
+            assert fast.bus.sampled==slow.bus.sampled && fast.bus.board.irq==slow.bus.board.irq
+            assert fast.bus.board.counter==slow.bus.board.counter && fast.bus.board.divider==slow.bus.board.divider
+            if slow.bus.board.counter!=3-clocks {
+                clocks+=1
+                let edge:u16=if sub==3 { 265 } else { 261 }
+                assert slow.bus.board.counter==3-clocks && d<=edge && edge<d+3
+            }
+        }
+        assert clocks==3 && slow.bus.board.irq
     }
 }
 
@@ -1139,7 +1294,10 @@ test "a cached scanline matches fresh dots through writes, sprite changes and pa
         if step==10 || step==12 || step==14 {
             fast.bus.video.v=if step==10 { 0x2000 } else if step==12 { 0x3f01 } else { 8 }
             let before=fast.bus.video.picture_revision
+            // Palette RAM is only in reach with rendering off.
+            if step==12 { fast.bus.video.mask=0 }
             video_write(mut fast.bus.video,mut fast.bus.board,7,41)
+            fast.bus.video.mask=30
             assert fast.bus.video.picture_revision>before
             fast.bus.video.v=0
         }

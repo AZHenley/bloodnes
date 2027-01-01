@@ -67,6 +67,10 @@ For real-time use, `nes.frame(p1 | (p2 << 8))` returns the number of
 samples in `nes.pcm`, a signed 16-bit mono buffer at 48 kHz. Read
 `nes.pixels` for the 256×240 RGBA frame. Copy these views if retaining
 them across calls. `nes.ram().slice()` copies the 2 KiB internal RAM.
+`nes.movie(bytes)` plays a recording with one pad pair per controller latch.
+Rewind, restored slots and states exported while it plays bring back its position.
+Loading a movie starts it from the first pair with a new rewind history, so in
+a new session call `nes.movie` before you import a state.
 Each instance has its own memory and console. See the [player](../web/player.mjs)
 and [Chrome test](../tests/wasm_browser.py) for working examples.
 
