@@ -46,16 +46,19 @@ With the controller archives and the pinned metadata used by
 
 ## Same inputs on different copies
 
-The [variant manifest](../tests/variant_routes.csv) reuses 23 of the
-recordings above on 18 additional cartridge payloads. The US checklist
+The [variant manifest](../tests/variant_routes.csv) reuses 24 of the
+recordings above on 19 additional cartridge payloads. The US checklist
 marks these runs with `variant/`. Run `python3 tests/playthroughs.py "$GAMES"
 --variants --fetch` to compare against their [separate checkpoints](../tests/variant_checks.csv).
-All 845 checkpoints repeated across 1,372,558 frames. Seven runs matched
+All 856 checkpoints repeated across 1,386,258 frames. Eight runs matched
 the original cartridge at every sample. The other 16 have the first
 different sample listed. A difference in one field is enough to flag it.
 
 Jaws reached The End, Home Alone showed the arrest and Rescue completed
-its mission. Sixteen runs missed their target and four still need review. In Golf, the last
+its mission. Sixteen runs missed their target and five still need review. The US Short
+Order / Eggsplode! file matched the original Power Pad recording’s checksum.
+All 11 checkpoints agreed with the alternate copy over 13,700 frames.
+The score of 2,200 remains under review. In Golf, the last
 controller poll arrived 489 frames earlier on the second copy, which
 was still on hole one. Die Hard missed the rescue.
 
@@ -362,8 +365,8 @@ python3 tests/football_score.py "$GAMES"
 
 ## Whole-library controller tests
 
-In a separate pass, all 735 local game files ran for 18,000 frames each
-without a CPU halt. They contained 734 distinct payloads excluding the
+In a separate pass, all 738 local game files ran for 18,000 frames each
+without a CPU halt. They contained 737 distinct payloads excluding the
 16-byte header. The test simulates two Start taps per segment, then mixes
 movement, jumps, repeated firing and menu selections. A controller script
 can miss a prompt or pause a game. These files receive no completion credit.
@@ -372,6 +375,9 @@ can miss a prompt or pause a game. These files receive no completion credit.
 We tried alternate inputs with two pads, a Power Pad or a Zapper. 32 showed
 responsive, changing output, 10 ended with repeated pictures and one halted.
 Replaying these choices reproduced all 43 traces including the halt.
+
+The three additions each replayed 36,350 frames from power-on. Short Order /
+Eggsplode!, Sword Master and Terra Cresta matched all 60 sampled checkpoints.
 
 We also tried longer, branching controller tests on the 334 files without a
 selected recording at the 400-game checkpoint. The bot evaluated 100,200

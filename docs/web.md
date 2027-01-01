@@ -54,6 +54,10 @@ console.log(choices[0].watched, actual.watched);
 nes.close();
 ```
 
+The optional constructor setting `lxa` selects the CPU behavior for opcode
+`$AB`. With `'auto'` (the default), a snapshot can restore either CPU model.
+An explicit `'EE'` or `'FF'` rejects snapshots saved under the other model.
+
 Each move is `[frames, player1, player2]`. The [agent guide](agents.md)
 covers button masks, RAM watches, breakpoints, prediction and checkpoints.
 The browser API is synchronous. Use a worker for long searches. Check the
@@ -72,15 +76,16 @@ The initial Apple M5 Max run used Chrome 159 and Node 24.24.0. The same
 Wasm module ran in both. The library and diagnostic sweeps ran in Node.
 Chrome exercised the actual player controls and replayed the two Mario
 movies through the browser module with video and audio generation.
+The library totals include a follow-up Node run for three more US cartridges.
 
 | Check | Result |
 | --- | --- |
 | [Super Mario Bros. recordings](top-ten.md) in Chrome | Warpless rescue in 67,566 frames across 32 stages and warp rescue in 18,317 frames. Both matched the full eight-byte-per-frame RAM trace and final reference checksums. |
 | [Reviewed endings](../tests/endings.json) | 33/33 matched, including the maximum-score Mario rescue |
-| [Native comparison](../tests/wasm_library.py) | 1,305 matching 360-frame runs and nine shared rejections across 1,314 local files |
-| Game library startup | 735/735 reached 3,602 frames |
-| Checkpoint migration and replay | 735/735 games across 23 mapper IDs, plus 42 generated board fixtures |
-| [Licensed cartridge configurations](compatibility.md) | 649 NTSC and 22 PAL cases replayed. 456 catalog cases were unavailable. |
+| [Native comparison](../tests/wasm_library.py) | 1,308 matching 360-frame runs and nine shared rejections across 1,317 local files |
+| Game library startup | 738/738 reached 3,602 frames |
+| Checkpoint migration and replay | 738/738 games across 23 mapper IDs, plus 42 generated board fixtures |
+| [Licensed cartridge configurations](compatibility.md) | 652 NTSC and 22 PAL cases replayed. 453 catalog cases were unavailable. |
 | Regional gameplay | 25/25 PAL and 4/4 NTSC action checks |
 | AccuracyCoin | 147/147, plus 143/143 standalone tests |
 | Cartridge memory and Konami chips | 35/35 Holy Mapperel and 9/9 VRC tests |
@@ -148,6 +153,7 @@ python3 tests/cartridges.py "$GAMES" --frames 1800 --start --require-all --exe t
 python3 tests/states.py "$GAMES" --reference tests/wasm.mjs
 python3 tests/wasm_suite.py compatibility.py "$GAMES" --output "$PWD/.cache/web-cases.json"
 python3 tests/wasm_suite.py protocol.py
+python3 tests/wasm_suite.py states.py "$GAMES"
 python3 tests/wasm_suite.py diagnostics.py --extended
 python3 tests/wasm_suite.py library.py --retry-frames 3600
 python3 tests/wasm_suite.py mapperel.py

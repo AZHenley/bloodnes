@@ -24,8 +24,8 @@ player to SDL3. The optional [Mac game library](host/mac/) uses SwiftUI.
 
 ## Speed and compatibility
 
-**All 646 US retail games we tested** loaded and passed save-state replay
-on desktop and WebAssembly. That covers [646 of 675 titles in our catalog](docs/cartridge-search.md).
+**All 649 US retail games we tested** loaded and passed save-state replay
+on desktop and WebAssembly. That covers [649 of 675 titles in our catalog](docs/cartridge-search.md).
 In [longer tests across 493 games](docs/playthroughs.md), **102 games reached
 a reviewed ending** and **37 more met a match, race or score goal**.
 
@@ -103,12 +103,12 @@ or [explore a library with bots](docs/agents.md#explore-a-library-with-bots).
 | Check | Recorded result |
 | --- | --- |
 | [AccuracyCoin](docs/testing.md#accuracy-checks) | **147/147** hardware diagnostics passed in both CPU modes |
-| [Licensed NES catalog](docs/compatibility.md) | All **671 tested** cartridge configurations completed extended replay (1,127 cataloged) |
+| [Licensed NES catalog](docs/compatibility.md) | All **674 tested** cartridge configurations completed extended replay (1,127 cataloged) |
 | [Long playthroughs](docs/playthroughs.md) | **886 recordings** reproduced 33,486 checkpoints over 54.90 million frames, including known misses |
 | [Optimization checks](docs/testing.md#verify-an-optimization) | WebAssembly matched the previous build on **75,000 frames**, **59,898,106 audio samples** and **250 save states** |
 
 The [playthrough report](docs/top-ten.md) covers all 32 stages of a warpless
 *Super Mario Bros.* run, 990 hits in *Duck Hunt* and recordings that still
-fall out of sync. The catalog run lacked **456 cartridge configurations**. [Physical console timing](docs/speedrunning.md) needs further testing.
+fall out of sync. The catalog run lacked **453 cartridge configurations**. [Physical console timing](docs/speedrunning.md) needs further testing.
 
 [Run the tests](docs/testing.md) · [Read the validation log](RESUME.md) · [Development plan](PLAN.md)
