@@ -10,11 +10,23 @@ from tempfile import TemporaryDirectory
 from protocol import probe
 from agent import EXE
 
+# Set the backdrop to red ($16) after each poll and loop.
+PAINT=bytes.fromhex('a9 3f 8d 06 20 a9 00 8d 06 20 a9 16 8d 07 20 a9 3f 8d 06 20 a9 00 8d 06 20 4c 00 80')
+LABELS=dict(color_range='tv',color_space='bt709',color_primaries='bt709',color_transfer='bt709')
+
+def center(picture):
+    # RGB in the middle of the last frame. Read video as BT.709, like Chrome and mpv.
+    return tuple(check_output(['ffmpeg','-loglevel','error','-i',picture,'-vf','scale=in_color_matrix=bt709,crop=2:2',
+                               '-pix_fmt','rgb24','-f','rawvideo','-'])[-3:])
+
 def test(folder,region):
     env=dict(os.environ,SDL_VIDEO_DRIVER='dummy',SDL_AUDIO_DRIVER='dummy',SDL_RENDER_DRIVER='software',
              BLOODNES_REGION=region)
     rom=folder/'controller probe.nes'
-    rom.write_bytes(probe())
+    image=bytearray(probe())
+    end=image.index(bytes.fromhex('4c 00 80'))
+    image[end:end+len(PAINT)]=PAINT
+    rom.write_bytes(image)
     movie=folder/'controls.bin'
     clip=folder/'movie.mp4'
     def result(*args):
@@ -33,6 +45,9 @@ def test(folder,region):
     assert audio['codec_name']=='aac' and audio['sample_rate']=='48000'
     skew=abs(float(video['duration'])-float(audio['duration']))
     assert skew<0.021,skew
+    game,shown=center(folder/'out.png'),center(clip)
+    assert game==(180,50,13) and max(abs(a-b) for a,b in zip(game,shown))<=6,(game,shown)
+    assert {k:video.get(k) for k in LABELS}==LABELS
     assert movie.read_bytes()==bytes([128,1,129,3])*30
     if region=='ntsc':
         # Simulate Escape after 12 frames, then force an encoder failure.

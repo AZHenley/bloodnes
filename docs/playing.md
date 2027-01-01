@@ -192,10 +192,10 @@ Recording and playback leave your saves alone and disable save states,
 rewind, cheats and accessories. The limit is 10 million frames.
 
 Video requires Python 3 and FFmpeg with H.264 and AAC support
-(`brew install ffmpeg`). Exports include the game picture at 768×720 and
-48 kHz audio. The info panel, window, speaker volume and mute setting
-stay out of the file. If encoding fails after recording, look for
-`<output>.mp4.bin` beside the destination and export it to a new name.
+(`brew install ffmpeg`). Exports include the game picture at 768×720 in
+BT.709 color and 48 kHz audio. The info panel, window, speaker volume and
+mute setting stay out of the file. If encoding fails after recording, look
+for `<output>.mp4.bin` beside the destination and export it to a new name.
 
 The same actions are available from the terminal.
 
