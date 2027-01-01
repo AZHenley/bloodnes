@@ -5,6 +5,17 @@ fn fatal(reason: str) needs { std.sys.Stdio, std.sys.Process } {
     std.sys.Process.exit(1)
 }
 
+// A device or a pipe gets the bytes. Replacing it, as for a regular file,
+// would turn it into one.
+fn write_picture(path: str, picture: Vec<u8>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let found=try std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path))
+    if found is .Ok(info) && info.kind is .Other {
+        let out=std.sys.Fs.open(path,.WriteOnly)?
+        defer std.sys.Fs.close_quiet(move out)
+        std.sys.Fs.write_all(out,picture)?
+    } else { std.sys.Fs.write(path,picture)? }
+}
+
 // Opt-in so timing runs pay no per-sample cost. Hash signed sample
 // words in order across frame boundaries, including the quiet samples.
 @overflow(wrap)
@@ -31,8 +42,8 @@ fn movie_result(machine: Console, at: u64, complete: bool) needs { std.sys.Stdio
     std.sys.Stdio.write_out("{\"polls\":${machine.bus.movie_at/2},\"last_cycle\":${machine.bus.movie_cycle},\"input_frame\":$at,\"frames\":${machine.bus.video.frames},\"halt\":${machine.cpu.halt},\"complete\":$complete,\"video\":${std.hash.crc32(machine.bus.video.frame)},\"ram\":${std.hash.crc32(machine.bus.memory)}}\n")?
 }
 
-pub fn main() fails { std.sys.IoError } {
-    provide { std.sys.Host, Desktop } {
+pub fn main() {
+    provide { std.sys.Host, Desktop } { try {
         let args = std.os.args()
         if args.len() < 2 { return fatal("usage: bloodnes info FILE") }
         let bytes = std.sys.Fs.read(args[1])?
@@ -117,18 +128,20 @@ pub fn main() fails { std.sys.IoError } {
             let pads=std.sys.Fs.read(args[2])?
             if pads.len()==0 || pads.len()%2!=0 { return fatal("expected two pad bytes per latch") }
             machine.bus.movie=move pads
+            let at:u64=0
             while machine.bus.video.frames<limit && machine.bus.movie_at<machine.bus.movie.len() && !machine.cpu.halt {
+                let before=machine.bus.movie_at
                 frame(mut machine)
+                if machine.bus.movie_at!=before { at=machine.bus.video.frames }
             }
             let complete=machine.bus.movie_at==machine.bus.movie.len()
-            let at=machine.bus.video.frames
             if complete {
                 for _ in 0u64..tail {
                     if machine.cpu.halt { break }
                     frame(mut machine)
                 }
             }
-            std.sys.Fs.write(args[5],screenshot(machine.bus.video))?
+            write_picture(args[5],screenshot(machine.bus.video))?
             movie_result(machine,at,complete)?
             if !complete || machine.cpu.halt { std.sys.Process.exit(2) }
             return
@@ -217,9 +230,13 @@ pub fn main() fails { std.sys.IoError } {
         }
         if args[0]=="record" {
             if args.len()<3 || args.len()>4 { return fatal("record ROM new-inputs.bin [frames]") }
-            if std.sys.Fs.exists(args[2]) ?? true { return fatal("Choose a new recording filename") }
+            if args[2]=="" || (std.sys.Fs.exists(args[2]) ?? true) { return fatal("Choose a new recording filename") }
             let n=if args.len()==4 { std.num.parse_u64(args[3]) ?? 0 } else { 10000000u64 }
             if n==0 || n>10000000 { return fatal("Expected 1 to 10000000 frames") }
+            // Inputs stay in memory until the session ends. Try the file now,
+            // so a missing or read-only folder is refused before anyone plays.
+            let _=std.sys.Fs.write_atomic(args[2],[]) ?? return fatal("Could not write ${args[2]}")
+            std.sys.Fs.remove(args[2])?
             return play(move machine,args[1],n,true,args[2],[])?
         }
         if args[0]=="watch" || args[0]=="frames" {
@@ -288,11 +305,12 @@ pub fn main() fails { std.sys.IoError } {
             return
         }
         if args[0]=="run" || args[0]=="test" {
-            if args.len()<3 { return fatal("run ROM frames [pixels] [inputs]") }
+            if args.len()<3 || args.len()>5 { return fatal("${args[0]} ROM frames [pixels] [inputs]") }
             let n=std.num.parse_u64(args[2]) ?? 0
             if n==0 || n>10000000 { return fatal("invalid frame count") }
             let c=move machine
-            let pads=if args.len()>=5 { std.sys.Fs.read(args[4])? } else { zeros(0) }
+            let pads=if args.len()==5 { std.sys.Fs.read(args[4])? } else { zeros(0) }
+            if pads.len()%2!=0 { return fatal("expected two pad bytes per frame") }
             let waiting:u64=0
             for i in 0u64..n {
                 if i*2+1<pads.len() { c.bus.pads=[pads[i*2],pads[i*2+1]] } else { c.bus.pads=[0,0] }
@@ -305,7 +323,7 @@ pub fn main() fails { std.sys.IoError } {
                     } else { waiting=0 }
                 }
             }
-            if args.len()>=4 { std.sys.Fs.write(args[3],screenshot(c.bus.video))? }
+            if args.len()>=4 { write_picture(args[3],screenshot(c.bus.video))? }
             let status=c.bus.board.work
             if args[0]=="test" && status[0]!=0 && status[1]==222 && status[2]==176 && status[3]==97 {
                 let msg=std.bytes.Bytes.new()
@@ -319,7 +337,7 @@ pub fn main() fails { std.sys.IoError } {
             return
         }
         fatal("unknown command")
-    }
+    } catch { e => fatal("$e") } }
 }
 
 test "PCM checksum includes signed samples across frame splits" {

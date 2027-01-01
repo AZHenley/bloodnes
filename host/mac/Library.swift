@@ -54,6 +54,8 @@ struct Slot: Identifiable {
     @Published var root: URL?
     @Published var games: [Game] = []
     @Published var selected: String? { didSet {
+        // Play in the sidebar menu selects its game again. Keep the slot chosen for it.
+        guard selected != oldValue else { return }
         if let selected { prefs.set(selected, forKey: "selected") }
         readSlots()
     }}
@@ -106,7 +108,8 @@ struct Slot: Identifiable {
                 filter = 0
                 prefs.set(folder.path, forKey: "folder")
                 let last = prefs.string(forKey: "selected")
-                selected = list.first(where: { $0.id == last })?.id ?? list.first?.id
+                let next = list.first(where: { $0.id == last })?.id ?? list.first?.id
+                if next == selected { readSlots() } else { selected = next }
             } catch { self.error = error.localizedDescription }
         }
     }
@@ -154,6 +157,8 @@ struct Slot: Identifiable {
                    arguments?.contains("--inputs") == false,
                    FileManager.default.fileExists(atPath: output.path + ".bin") {
                     self.error = "Video export failed. Your inputs are in \(output.lastPathComponent).bin beside the video destination. Use Export Recording to MP4 to retry."
+                } else if child.terminationStatus == 3, child.terminationReason == .exit {
+                    self.error = "The save file for \(game.title) couldn't be written. Check that the folder with \(game.file.lastPathComponent) is writable and has free space."
                 } else if child.terminationStatus != 0 {
                     self.error = arguments != nil ? "Recording failed. Check the cartridge, recording and output path." :
                         resume ? "Check the cartridge and saved state. The player couldn't resume this slot." :
@@ -298,7 +303,7 @@ struct Browser: View {
                 } description: {
                     Text("Choose a folder with .nes files, .fds disks or single-game ZIPs.")
                 } actions: {
-                    Button("Choose Folder", action: library.chooseFolder)
+                    Button("Choose Folder", action: library.chooseFolder).disabled(library.busy)
                 }
             }
         }

@@ -9,6 +9,8 @@ fn aim(x: u64, y: u64, trigger: u64) -> u32 {
 // Consult only pixels the CRT beam has already visited. The framebuffer
 // still holds the preceding field below the current scanline. Approximate
 // phosphor and sensor decay in three brightness bands, over a 9x9 region.
+// Each row holds for eight scanlines less than a full field was measured to,
+// because the beam draws the ninth row eight scanlines after the first.
 fn illuminated(p: Video, gun: u32) -> bool {
     let x=(gun & 255).to_u64()
     let y=((gun>>8) & 255).to_u64()
@@ -21,14 +23,14 @@ fn illuminated(p: Video, gun: u32) -> bool {
         if j>=240 { break }
         let scan=j*341
         let lag=if now<=scan { now+(p.last_line.to_u64()+1)*341-scan } else { now-scan }
-        if lag>27*341 { continue }
+        if lag>19*341 { continue }
         for i in col..x+5 {
             if i>=256 || i+1>=lag { break }
             if p.last_line==311 && (j==0 || i<2 || i>=254) { continue }
             let rgb=pixel_rgb(p,j*256+i)
             let luma=(((rgb>>16)*77+((rgb>>8)&255)*150+(rgb&255)*29)>>8)
             if luma<88 { continue }
-            let duration:u64=if luma>=232 { 26 } else if luma>=155 { 24 } else { 19 }
+            let duration:u64=if luma>=232 { 18 } else if luma>=155 { 16 } else { 11 }
             if lag-i-1<=duration*341 {
                 hits+=1
                 if hits>=4 { return true }

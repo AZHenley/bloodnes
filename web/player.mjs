@@ -25,7 +25,9 @@ function enableSound() {
   if (!window.AudioContext) return;
   try {
     if (!audio) {
-      audio=new AudioContext();
+      // Each frame is its own 48 kHz buffer. In a context at the device's rate, such
+      // as 44.1 kHz, the browser resamples each one alone and the sound breaks at the joins.
+      audio=new AudioContext({sampleRate:48000});
       gain=audio.createGain();
       gain.connect(audio.destination);
     }
