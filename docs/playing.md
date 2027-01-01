@@ -179,8 +179,9 @@ Press the same key again to return to a gamepad.
 
 Select a game in the library and open **Recordings**. Choose **Record Inputs**
 for a compact two-controller movie or **Record Video** for an MP4. Pick a new
-filename, play, then press **Escape** to finish. Video encoding starts when
-you exit the player. The library reveals the completed file in Finder.
+filename, play, then press **Escape** to finish. A missing or read-only
+folder is refused before the player opens. Video encoding starts when you
+exit the player. The library reveals the completed file in Finder.
 
 Use **Play Recording** to watch a saved input movie, or **Export Recording to
 MP4** to render it. Use the same cartridge revision and power-on settings.
