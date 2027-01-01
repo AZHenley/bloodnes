@@ -762,9 +762,9 @@ fn switch_bank(mut b: Board, a: u16, data: u8, cycle: u64) {
             0xC000 => { b.latch = data }
             0xC001 => {
                 b.reload=true
-                if b.id==64 { b.running=data & 1 != 0; b.divider=4 }
+                if b.id==64 { rambo_restart(mut b,data & 1 != 0,cycle) }
             }
-            0xE000 => { b.armed = false; b.irq = false; b.irq_delay=0 }
+            0xE000 => { b.armed = false; b.irq = false }
             _ => { b.armed = true }
         }
     } else if b.id == 71 && a < 0xC000 {
@@ -801,13 +801,54 @@ fn unpack(move input: Vec<u8>) -> Option<Vec<u8>> {
     .Some(data)
 }
 
+// RAMBO-1 works on falling edges of M2. An edge follows the first PPU tick
+// of each CPU cycle, so the bus cycle count is also the number of edges.
+// Count the edges before a tick.
+@overflow(wrap)
+fn m2_edges(b: Board, tick: u64) -> u64 {
+    if b.pal { (tick*5+15)/16 } else { (tick+2)/3 }
+}
+
+// $C001 picks the clock and cancels a pending interrupt. With A12 already
+// low for 16 edges, the next rise is ignored. The cycle clock starts five
+// edges after the one that ends the write, or one edge after it when
+// leaving scanline mode sooner than that. While irq_delay is 2, no edge
+// has seen the rise yet. The chip still counts A12 as low, and clearing
+// irq_delay ignores that rise.
+@overflow(wrap)
+fn rambo_restart(mut b: Board, cycles: bool, edges: u64) {
+    let settled=!b.high && edges-m2_edges(b,b.low_since)>=16
+    b.divider=if !cycles { if settled { 1 } else { 0 } }
+        else if settled || b.running || b.irq_delay==2 { 6 } else { 2 }
+    b.running=cycles
+    b.irq_delay=0
+}
+
+// A rise counts after 16 edges with A12 low. Register writes before an
+// edge still count, so leave the rest to the next two edges.
+@overflow(wrap)
+fn rambo_rise(mut b: Board, tick: u64) {
+    let edges=m2_edges(b,tick)
+    if b.running || edges-m2_edges(b,b.low_since)<16 { return }
+    // On the first tick of a CPU cycle the next edge is in this cycle.
+    b.irq_delay=if m2_edges(b,tick+1)!=edges { 2 } else { 3 }
+}
+
+// The first edge after a rise clocks the counter, or uses up the rise to
+// ignore. The second pulls /IRQ low.
+fn rambo_edge(mut b: Board) {
+    if b.irq_delay==1 && !b.running {
+        if b.divider==1 { b.divider=0; b.irq_delay=0 } else { rambo_clock(mut b) }
+    } else if b.irq_delay==0 && b.armed { b.irq=true }
+}
+
+// The reload after $C001 can expire at zero. An automatic reload can't, so
+// a zero latch interrupts once.
 fn rambo_clock(mut b: Board) {
-    if b.reload {
-        b.reload=false
-        b.counter=if b.latch==0 { 0 } else { b.latch | 1 }
-    } else if b.counter==0 { b.counter=b.latch }
-    else { b.counter-=1 }
-    if b.counter==0 && b.armed && b.irq_delay==0 { b.irq_delay=if b.running { 4 } else { 2 } }
+    let automatic=b.counter==0 && !b.reload
+    if automatic || b.reload { b.counter=b.latch } else { b.counter-=1 }
+    b.reload=false
+    b.irq_delay=if b.counter==0 && !automatic { 1 } else { 0 }
 }
 
 @overflow(wrap)
@@ -815,7 +856,8 @@ fn board_tick(mut b: Board) {
     if b.id==20 { disk_tick(mut b); return }
     if b.irq_delay>0 {
         b.irq_delay-=1
-        if b.irq_delay==0 { b.irq=true }
+        if b.id==64 { rambo_edge(mut b) }
+        else if b.irq_delay==0 { b.irq=true }
     }
     if !b.running { return }
     if b.id==65 {

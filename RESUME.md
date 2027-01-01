@@ -1169,9 +1169,9 @@ CHR-backed nametables.
    CPU revisions. Preserve the separate DMA and CPU
    bus latches and the overlapping sprite/sample transfers.
 3. Improve [MMC5](https://www.nesdev.org/wiki/MMC5) scanline detection,
-   split mode and expansion audio. Check
-   [RAMBO-1](https://www.nesdev.org/wiki/RAMBO-1) IRQ latency against
-   hardware. The current timer is an approximation.
+   split mode and expansion audio. Replay the RAMBO-1 games, including
+   both Rolling Thunder recordings. Their [IRQ timer](docs/hardware.md#rambo-1-interrupts)
+   now follows chip measurements but has only run test ROMs.
 4. Compare sprites and IRQ timing against hardware during mid-scanline
    rendering changes, including 8x16 sprites on MMC3 games. Profile
    the two slower scripts against Nestopia at 256×240. Keep the

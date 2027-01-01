@@ -141,6 +141,22 @@ for banked pattern memory up to 128 KiB. Mapper 4 images over 512 KiB
 can use the [1 MiB flash board extension](https://forums.nesdev.org/viewtopic.php?p=206031).
 See the [board report tests](../RESUME.md#holy-mapperel) for coverage.
 
+### RAMBO-1 interrupts
+
+Mapper 64 follows [measurements of a Tengen chip](https://github.com/teaguecl/nes_tengen_rambo1_research)
+on a jig and in an NTSC console. The [NESdev page](https://www.nesdev.org/wiki/RAMBO-1)
+links them as newer than its own text. An A12 rise counts after 16 CPU
+cycles low. If A12 has already been low that long at a `$C001` write,
+the next rise is ignored. In cycle mode, latch L gives its first
+interrupt 4(L+1)+2 cycles after the write, then one every 4(L+1) cycles.
+Leaving scanline mode with A12 high, or low for fewer than 16 cycles,
+brings that first interrupt 4 cycles sooner. A zero latch interrupts once
+per `$C001` write.
+
+The project's [test ROMs](https://github.com/teaguecl/nes_tengen_rambo1_research/tree/main/rom)
+G2 to G6 pass. G1 fails because the power-on banks, latch and pending
+IRQ are not modeled.
+
 ### MMC6 detection and MMC5 limitations
 
 For legacy mapper 4 headers, the two known US HKROM payloads select
