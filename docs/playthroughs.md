@@ -590,6 +590,11 @@ remains open.
   opcode `$02` at `$A0F3` starting at CPU cycle 1,820,778,809.
   Adding two idle frames reached the title
   screen instead. The underlying cause remains open.
+- **Mike Tyson’s Punch-Out!!** The final screen of tas6931 at frame
+  69,887 says “YOU LOST!” in the Minor Circuit. The earlier description
+  incorrectly credited a post-Tyson result. The separate controller-poll
+  recording legacy28 shows the TKO against Tyson at 63,876 and The End
+  at 68,400. Only the latter supports the ending count.
 - **Rambo, tas4216.** The original alignment produced a game over. Adding
   one neutral startup frame reached the final dialogue and The End.
   Ikari Warriors and Pugsley's Scavenger Hunt also reached their closing
