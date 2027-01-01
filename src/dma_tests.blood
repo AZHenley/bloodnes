@@ -193,6 +193,41 @@ test "a cancelled DMC request stretches one controller read without an extra clo
     }
 }
 
+// The halted CPU repeats a stalled $4015 read, which clears an older flag.
+// Put the sequencer's last IRQ clock inside the stall so that the final
+// read sees the flag. It still has to clear before the next read.
+// https://www.nesdev.org/wiki/APU#Status
+test "a status read stalled by DMC releases the frame IRQ before the span ends" {
+    let seen=0u64
+    for offset in 2u64..4 {
+        for phase in 0u16..12 {
+            let b=cartridge(board_fixture(0)) ?? return assert false
+            let fast=power(move b)
+            fast.bus.batch=true
+            fast.bus.synth.seq=29828-phase
+            fast.bus.synth.left=1
+            fast.bus.synth.request_at=fast.bus.cycles+offset
+            plan_audio(mut fast.bus)
+            let slow=fast.clone()
+            slow.bus.batch=false
+            let stalled:u8=0
+            for i in 0u64..16 {
+                let address=if i==offset || i==offset+4 { 0x4015u16 } else { 0u16 }
+                let value=rd(mut fast.bus,address)
+                assert value==rd(mut slow.bus,address) && fast.bus.cycles==slow.bus.cycles
+                assert fast.bus.sampled==slow.bus.sampled
+                if i==offset { stalled=value }
+                if i==offset+4 && stalled & 64!=0 && value & 64==0 { seen+=1 }
+            }
+            sync_video(mut fast.bus)
+            sync_audio(mut fast.bus)
+            sync_audio(mut slow.bus)
+            assert freeze(fast)==freeze(slow)
+        }
+    }
+    assert seen!=0
+}
+
 test "an empty second NES port keeps D0 low on strobe, overreads and a DMC collision" {
     let b=cartridge(board_fixture(0)) ?? return assert false
     let c=power(move b)

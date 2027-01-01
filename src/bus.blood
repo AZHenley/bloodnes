@@ -83,6 +83,13 @@ fn sample_interrupts(mut b: Bus) {
     b.sampled=b.board.irq || b.synth.frame_irq || b.synth.dmc_irq
 }
 
+// A taken branch acts on an earlier poll than its last clock. Planned
+// clocks repeat the stored sample, so end the span if the line moved.
+@inline(always)
+fn hold_sample(mut b: Bus, level: bool) {
+    if b.sampled!=level { b.sampled=level; b.stable_until=0 }
+}
+
 fn apply_render_mask(mut p: Video, next: u16) {
     let mask=(next & 255).to_u8()
     if p.mask & 24 != 0 && mask & 24 == 0 { pause_objects(mut p) }
