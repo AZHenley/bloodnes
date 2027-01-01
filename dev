@@ -15,9 +15,8 @@ if [ ! -f .cache/include/SDL3/SDL.h ]; then
   cp -RL "$inc/SDL3" .cache/include/
 fi
 # package.blood can only list fixed library folders. On Linux, SDL3 may be in any other,
-# and LLD doesn't search /usr/local/lib. Without a plain clang, leave the choice to Blood.
-if [ "$(uname)" = Linux ] && [ -z "${BLOOD_CC:-}" ] && command -v clang >/dev/null &&
-   [ -n "$(pkg-config --libs-only-L sdl3)" ]; then
+# and LLD doesn't search /usr/local/lib.
+if [ "$(uname)" = Linux ] && [ -z "${BLOOD_CC:-}" ] && [ -n "$(pkg-config --libs-only-L sdl3)" ]; then
   export BLOOD_CC="$PWD/host/clang-sdl3"
 fi
 case "${1:-build}" in
