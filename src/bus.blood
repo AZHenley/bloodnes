@@ -641,9 +641,9 @@ struct Console {
 
 // Set the raster position before the first opcode without shifting
 // the CPU, DMA or APU clocks. This is a replay alignment parameter.
+// PPU ticks stay in step with the CPU clock for the RAMBO-1 counter.
 fn startup_raster(mut p: Video, first_dot: u16, odd: bool) {
     p.dot=first_dot
-    p.ticks=first_dot.to_u64()
     p.odd_origin=odd
     for i in 1u64..p.dot.to_u64() { p.frame[i-1]=p.colors[0] }
 }

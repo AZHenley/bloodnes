@@ -693,7 +693,7 @@ test "sprite A12 clocks and IRQ sampling agree with individual dots" {
                 c.bus.video.oam_row=if mode==3 { 4 } else { 0 }
                 c.bus.video.frozen=mode==4
                 c.bus.board.high=mode==5
-                c.bus.board.low_since=if mode==6 { 389 } else { 380 }
+                c.bus.board.low_since=if mode==6 { 389 } else { 340 }
                 let fast=c.clone()
                 let slow=c.clone()
                 clock_bus(mut fast.bus)

@@ -332,13 +332,183 @@ test "RAMBO-1 full CHR mode, RF and delayed cycle IRQ" {
     switch_bank(mut b,0x8000,0x6f,3)
     switch_bank(mut b,0x8001,5,4)
     assert program(b,0x8000)==5
-    switch_bank(mut b,0xc001,1,5)
-    switch_bank(mut b,0xe001,0,6)
-    for _ in 0..7 { board_tick(mut b); assert !b.irq }
+    switch_bank(mut b,0xc001,1,20)
+    switch_bank(mut b,0xe001,0,21)
+    for _ in 0..6 { board_tick(mut b); assert !b.irq }
     board_tick(mut b)
     assert b.irq
-    switch_bank(mut b,0xe000,0,7)
+    switch_bank(mut b,0xe000,0,27)
     assert !b.irq
+}
+
+// Start the counter after A12 has been low for a number of M2 edges. The
+// expected RAMBO-1 timing was measured on a chip and in a console:
+// https://github.com/teaguecl/nes_tengen_rambo1_research
+fn rambo_fixture(latch: u8, cycles: u8, edges: u64) -> Option<Board> {
+    let b=cartridge(board_fixture(64)) ?? return .None
+    switch_bank(mut b,0xc000,latch,edges)
+    switch_bank(mut b,0xc001,cycles,edges)
+    switch_bank(mut b,0xe001,0,edges)
+    .Some(b)
+}
+
+// Pulse A12 after a number of CPU cycles low. Report and clear the IRQ.
+fn rambo_pulse(mut b: Board, low: u64) -> bool {
+    let tick=b.low_since+low*3
+    address_line(mut b,4096,tick)
+    for _ in 0..3 { board_tick(mut b) }
+    address_line(mut b,0,tick+6)
+    let raised=b.irq
+    switch_bank(mut b,0xe000,0,tick/3+2)
+    switch_bank(mut b,0xe001,0,tick/3+2)
+    raised
+}
+
+test "RAMBO-1 cycle IRQs follow the latch and a zero latch fires once" {
+    for latch in [0u8,1,2,3,16,255] {
+        for edges in [15u64,16] {
+            let b=rambo_fixture(latch,1,edges) ?? return assert false
+            // Leaving scanline mode before A12 settles saves four cycles.
+            let first=4*latch.to_u64()+if edges==16 { 7 } else { 3 }
+            let period=4*latch.to_u64()+4
+            for n in 1..first+3*period {
+                // A settled A12 rise does nothing in this mode.
+                if n==2 { address_line(mut b,4096,3*edges+3) }
+                board_tick(mut b)
+                assert b.irq==(n==first || (latch!=0 && n>first && (n-first)%period==0))
+                switch_bank(mut b,0xe000,0,edges+n)
+                switch_bank(mut b,0xe001,0,edges+n)
+            }
+        }
+    }
+}
+
+test "RAMBO-1 counts an A12 rise after 16 low cycles and skips one on restart" {
+    for latch in [0u8,1,2,3,8,9] {
+        for edges in [15u64,16] {
+            let b=rambo_fixture(latch,0,edges) ?? return assert false
+            let period=latch.to_u64()+1
+            let first=if edges==16 { period+1 } else { period }
+            for n in 1..first+3*period {
+                let due=n==first || (latch!=0 && n>first && (n-first)%period==0)
+                assert rambo_pulse(mut b,16)==due
+                assert !rambo_pulse(mut b,15)
+            }
+        }
+    }
+}
+
+test "RAMBO-1 pulls IRQ low on the second M2 edge after an A12 rise" {
+    for pal in [false,true] {
+        for cycle in 40u64..60 {
+            let start=if pal { cycle*16/5 } else { cycle*3 }
+            let stop=if pal { (cycle+1)*16/5 } else { cycle*3+3 }
+            for tick in start..stop {
+                let b=rambo_fixture(0,0,15) ?? return assert false
+                b.pal=pal
+                address_line(mut b,4096,tick)
+                board_tick(mut b)
+                assert !b.irq
+                // Only the first tick precedes this cycle's M2 edge.
+                board_tick(mut b)
+                assert b.irq==(tick==start)
+                board_tick(mut b)
+                assert b.irq
+            }
+        }
+    }
+}
+
+test "RAMBO-1 reads the latch on the edge that clocks the counter" {
+    for tick in 120u64..123 {
+        let b=rambo_fixture(5,0,15) ?? return assert false
+        address_line(mut b,4096,tick)
+        board_tick(mut b)
+        // Write in cycle 40. The edge for a rise on its first tick has passed.
+        switch_bank(mut b,0xc000,0,41)
+        for _ in 0..2 { board_tick(mut b) }
+        assert b.irq==(tick!=120)
+    }
+}
+
+test "RAMBO-1 register writes count until the IRQ line falls" {
+    for a in [0xc001u16,0xe000,0xe001] {
+        let b=rambo_fixture(0,1,16) ?? return assert false
+        if a==0xe001 { switch_bank(mut b,0xe000,0,16) }
+        for _ in 0..6 { board_tick(mut b) }
+        switch_bank(mut b,a,0,22)
+        for _ in 0..4 { board_tick(mut b) }
+        assert b.irq==(a==0xe001)
+    }
+}
+
+test "RAMBO-1 leaves scanline mode with the A12 level of the last M2 edge" {
+    for ignored in [false,true] {
+        for tick in 150u64..153 {
+            let b=rambo_fixture(1,0,if ignored { 16 } else { 15 }) ?? return assert false
+            address_line(mut b,4096,tick)
+            board_tick(mut b)
+            switch_bank(mut b,0xc001,1,51)
+            // Only a rise on the first tick of cycle 50 precedes its edge.
+            // Then A12 is no longer settled and the interrupt is early.
+            let first:u64=if tick==150 { 7 } else { 11 }
+            for n in 1..first+1 { board_tick(mut b); assert b.irq==(n==first) }
+            // Restarting cycle mode is never early, even with A12 high.
+            switch_bank(mut b,0xe000,0,70)
+            switch_bank(mut b,0xe001,0,70)
+            switch_bank(mut b,0xc001,1,70)
+            for n in 1u64..12 { board_tick(mut b); assert b.irq==(n==11) }
+        }
+    }
+}
+
+test "RAMBO-1 counts CPU cycles from every startup dot" {
+    for dot in ["0","20","21","340"] {
+        for low in [15u64,16] {
+            let board=cartridge(board_fixture(64)) ?? return assert false
+            let c=power(move board)
+            assert configure_raster(mut c,dot,"0")
+            c.bus.board.high=true
+            address_line(mut c.bus.board,0,c.bus.video.ticks)
+            for _ in 0u64..low { clock_bus(mut c.bus) }
+            switch_bank(mut c.bus.board,0xc001,1,c.bus.cycles)
+            switch_bank(mut c.bus.board,0xe001,0,c.bus.cycles)
+            let first:u64=if low==16 { 7 } else { 3 }
+            for n in 1..first+1 { clock_bus(mut c.bus); assert c.bus.board.irq==(n==first) }
+        }
+    }
+}
+
+// The fixture can't see the picture. Run the PPU from vertical blank with
+// background tiles at $0000 and sprites at $1000.
+test "RAMBO-1 scanline IRQs reach the latched line two cycles after MMC3" {
+    for latch in 0u8..12 {
+        let at:[u64;3]=[0,0,0]
+        for i in 0u64..3 {
+            let board=cartridge(board_fixture(if i==0 { 4 } else { 64 })) ?? return assert false
+            let c=power(move board)
+            c.bus.video.line=250
+            c.bus.video.mask=24
+            c.bus.video.control=8
+            if i==2 {
+                // Tall sprites on lines 2-17 pull A12 up twice per line.
+                c.bus.video.control=32
+                for n in 0u64..64 {
+                    c.bus.video.oam[4*n]=if n<8 { 1 } else { 255 }
+                    c.bus.video.oam[4*n+1]=if n & 3 == 0 { 1 } else { 0 }
+                }
+            }
+            for _ in 0..16 { clock_bus(mut c.bus) }
+            // MMC3 counts the rise that RAMBO-1 ignores after $C001.
+            wr(mut c.bus,0xc000,if i==0 { latch+1 } else { latch })
+            wr(mut c.bus,0xc001,0)
+            wr(mut c.bus,0xe001,0)
+            while !c.bus.sampled { clock_bus(mut c.bus) }
+            assert c.bus.video.line==latch.to_u16()
+            at[i]=c.bus.cycles
+        }
+        assert at[1]==at[0]+2 && at[2]==at[1]
+    }
 }
 
 test "recover CNROM only for copier tags with a missing mapper and excess CHR" {
