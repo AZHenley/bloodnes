@@ -157,6 +157,7 @@ def build(folder):
 '''))
     env=dict(os.environ, BLOOD_TOOLCHAIN='0.0.25',
              PATH=str(ROOT/'.blood/toolchain')+os.pathsep+os.environ['PATH'])
+    env.pop('BLOOD_DB',None)
     subprocess.run(['blood','build','bloodnes.main','--release','-o','runner'],
                    cwd=folder,env=env,check=True)
     return folder/'runner'
