@@ -6,7 +6,7 @@ from pathlib import Path
 import unittest
 from zipfile import ZipFile
 
-from playthroughs import FIELDS, HERE, goal_status, traces, validate
+from playthroughs import FIELDS, HERE, goal_status, poll_stream, traces, validate
 from route_inputs import decode, unpack
 from route_evidence import counts
 from playthrough_report import summarize
@@ -90,6 +90,15 @@ class ControllerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             unpack(data.getvalue())
 
+    def test_poll_adjustment(self):
+        data = bytes([0,0,8,0,0,1])
+        self.assertEqual(poll_stream(data, -2), bytes(4)+data)
+        self.assertEqual(poll_stream(data, 1), data[2:])
+        self.assertEqual(poll_stream(data, 0), data)
+        for stream, trim in ((data, 2), (data, -9), (data[:-1], 0), (bytes(2), 1)):
+            with self.assertRaises(ValueError):
+                poll_stream(stream, trim)
+
     def test_checkpoint_error(self):
         row = dict.fromkeys(FIELDS, 1)
         row['halt'] = 0
@@ -147,7 +156,7 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(len(checks), len(cases))
         self.assertEqual(len({row['input_sha256'] for row in cases}),len(cases))
         for r in cases:
-            self.assertRegex(r['route'], r'^(tas|legacy)[0-9]+$')
+            self.assertRegex(r['route'], r'^(tas|legacy|poll)[0-9]+$')
             self.assertIn(r['status'], ['ending','result','milestone','miss','review','halt'])
             self.assertIn(r['ram'], ['zero','striped','ones'])
             self.assertIn(r['port2'], ['empty','pad'])
@@ -155,7 +164,11 @@ class ControllerTests(unittest.TestCase):
                 ref = old.pop(r['movie'])
                 for field in ('cart_sha256','input_sha256'):
                     self.assertEqual(r[field], ref[field])
+            elif r['source']=='r08':
+                self.assertRegex(r['route'], r'^poll[0-9]+$')
+                self.assertRegex(r['movie'], r'^[A-Za-z0-9_]+\.r08$')
             else:
+                self.assertEqual(r['source'], 'tasvideos')
                 self.assertEqual(r['route'], 'tas'+r['movie'])
             seq = checks[r['route']]
             validate(seq, seq, r['status']=='halt')

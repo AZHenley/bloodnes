@@ -1,16 +1,18 @@
 # Full-length playthroughs
 
-We tried 369 distinct controller recordings on 284 games.
-We reviewed endings in 60 games and match, race or score outcomes in 8 more.
-Another 2 reached a milestone short of a full ending. Of the rest, 104 missed a target,
-1 halted and 109 still need review.
+We tried 430 distinct controller recordings on 304 games.
+We reviewed endings in 69 games and match, race or score outcomes in 9 more.
+Another 2 reached a milestone short of a full ending. Of the rest, 118 missed a target,
+1 halted and 105 still need review.
 We count each game once by its strongest observed outcome. A game with a
 successful route can still have other routes that fail. These are selected
 paths, including tool-assisted shortcuts and glitches.
 
 - [Route log](../tests/playthroughs.csv) lists the observation, settings and
   cartridge and controller hashes. Numeric movie IDs refer to TASVideos
-  publications. The legacy entries use the [original manifest](../tests/endings.json).
+  publications, including earlier versions of current runs. Poll entries
+  use the [NES hardware replay archive](https://github.com/alyosha-tas/NES_replay_files/tree/841749f770847cbcb5d3af38c3bb72cec46f2b48).
+  The legacy entries use the [original manifest](../tests/endings.json).
 - [US retail checklist](playthrough-coverage.csv) covers the 675 catalog
   labels and credits only matched game data. Several other tested images fall
   outside this set. Unrouted means a cartridge was available without a
@@ -41,7 +43,9 @@ or stops at a halt. We sample every 1,800 frames, at the final input,
 every generated sample through the checkpoint. The video CRC covers the
 palette index buffer. Controller polls count consumed latch records in
 poll mode only. A trim of 1 removes a neutral startup frame. A trim of
-−1 adds one. The runner does not adjust timings in the middle of a run.
+−1 adds one. For poll recordings, the unit is a controller latch, and
+the stream hash includes the adjustment. Each latch supplies two pad
+masks regardless of the number of latches per frame. The runner does not adjust timings in the middle of a run.
 
 A MATCH means the trace repeated, including known misses. Use
 `--require-goals` to return status 2 for missed targets, unresolved routes or
@@ -50,6 +54,12 @@ A missing recording or changed checkpoint returns status 1.
 A milestone such as the Tetris score cap is distinct from an ending.
 
 ## Findings to reproduce
+
+- **Metroid, poll013.** With no adjustment the same controller recording
+  ended at the password screen. Two neutral latch records at startup
+  reached the escape and mission success message at frame 41,400, followed
+  by the credits. This is an adapted replay. Reproduce it with
+  `python3 tests/playthroughs.py "$GAMES" --route poll013 --fetch`.
 
 - **Bubble Bobble, tas1449.** The two-player warp route shows Happy End at
   frame 90,000, followed by a rescue message and staff credits. Puzznic

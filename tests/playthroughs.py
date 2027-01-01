@@ -6,6 +6,7 @@ import argparse
 import csv
 import json
 import os
+import re
 import subprocess
 from tempfile import TemporaryDirectory
 from zipfile import BadZipFile
@@ -25,6 +26,17 @@ def legacy(row, folder, fetch):
     data = bytearray(len(stream)//2*3)
     data[1::3], data[2::3] = stream[::2], stream[1::2]
     return 'frames', data, True
+
+
+def poll_stream(data, trim):
+    """Adjust only neutral pad pairs at power-on. An r08 row is one latch."""
+    if len(data) % 2 or not data or abs(trim) > 8 or trim*2 >= len(data):
+        raise ValueError('invalid latch stream or adjustment')
+    if trim < 0:
+        return bytes(-trim*2) + data
+    if any(data[:2*trim]):
+        raise ValueError('cannot discard active latch input')
+    return data[2*trim:]
 
 
 def traces(path):
@@ -55,6 +67,11 @@ def validate(expected, actual, halt=False):
 def play(case, original, rom, args, work, expected):
     if original:
         mode, stream, connected = legacy(original, args.legacy_inputs, args.fetch)
+    elif case['source'] == 'r08':
+        if not re.fullmatch(r'[A-Za-z0-9_]+\.r08', case['movie']):
+            raise ValueError('invalid latch recording name')
+        data = inputs(case, args.legacy_inputs, args.fetch)
+        mode, stream, connected = 'polls', poll_stream(data, int(case['trim'])), True
     else:
         stream, connected = recording(case, args.inputs, args.fetch)
         mode = 'frames'
@@ -81,6 +98,8 @@ def play(case, original, rom, args, work, expected):
     validate(expected, rows, halt)
     if not halt and rows[-1]['frames'] != int(case['frames']) + int(case['tail']):
         raise ValueError('unexpected run length')
+    if mode == 'polls' and not halt and rows[-1]['polls']*2 != len(stream):
+        raise ValueError('unconsumed latch input')
     if original:
         for key, value in original['expected'].items():
             if key in rows[-1] and rows[-1][key] != value:
