@@ -552,7 +552,7 @@ fn wr(mut b: Bus, a: u16, value: u8) {
         b.video.port=0
         let mask=b.video.mask
         let pending=b.video.pending_mask
-        b.video.pending_mask=0
+        let next=0u16
         if a & 7 == 1 && pending!=0 { b.video.mask=(pending & 255).to_u8() }
         // An indexed store can read PPUDATA immediately before writing
         // it. In blanking the external bus is free. Finish earlier reads
@@ -568,10 +568,14 @@ fn wr(mut b: Bus, a: u16, value: u8) {
         }
         video_write(mut b.video,mut b.board,a & 7,value)
         if a & 7 == 1 && (pending!=0 || (mask & 24 == 0)!=(value & 24 == 0)) {
-            b.video.pending_mask=256+value.to_u16()
+            next=256+value.to_u16()
             b.video.mask=mask
         }
+        // The short-frame decision sees the newly written latch. The
+        // visible pixel mux sees it starting on the next CPU clock.
+        if b.video.line==b.video.last_line { b.video.pending_mask=next }
         port_dots(mut b.video,mut b.board,port,pending,pins)
+        b.video.pending_mask=next
         finish(mut b)
         b.latch=value
         return

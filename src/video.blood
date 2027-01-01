@@ -654,8 +654,19 @@ fn paint(mut p: Video) {
         if index==0 || sprite & 32 == 0 { index=sprite & 31 }
     }
     if p.mask & 24 == 0 && p.v & 0x3f00 == 0x3f00 { index=color_slot(p.v).to_u8() }
-    let color=p.colors[index.to_u64()] & if p.mask & 1 == 0 { 63 } else { 48 }
+    // Pixel output goes blank before the fetch pipeline stops. Let
+    // the shifters and sprite-zero comparator finish those last dots.
+    let output=pixel_mask(p)
+    if output!=p.mask { index=0 }
+    let color=p.colors[index.to_u64()] & if output & 1 == 0 { 63 } else { 48 }
     p.frame[(p.line.to_u64()<<8)+x.to_u64()]=color
+}
+
+fn pixel_mask(p: Video) -> u8 {
+    if p.pending_mask!=0 && p.pending_mask & 24 == 0 && p.mask & 24 != 0 {
+        return p.pending_mask.to_u8()
+    }
+    p.mask
 }
 
 // The mask stays constant over a batched span, including forced blank.
@@ -663,10 +674,10 @@ fn paint(mut p: Video) {
 fn tint_span(mut p: Video, length: u64) {
     if p.tint.len()==0 { p.tint=zeros(61440) }
     let at=p.line.to_u64()*256+p.dot.to_u64()-1
-    let dest=p.tint.items.slice_mut(at,at+length)
-    let bank=p.mask>>5
+    let bank=pixel_mask(p)>>5
     // On the 2C07 the red and green emphasis pins are reversed.
     if p.last_line==311 { bank=(bank & 4) | ((bank & 1)<<1) | ((bank & 2)>>1) }
+    let dest=p.tint.items.slice_mut(at,at+length)
     for i in 0u64..length { dest[i]=bank }
 }
 
@@ -677,7 +688,7 @@ fn has_tint(p: Video) -> bool {
 
 fn visible_dot(mut p: Video, mut b: Board, latch: u16) {
     if b.id==5 && p.mask & 24 != 0 { mmc5_render_read(mut b,p,latch) }
-    if p.mask>=32 || p.tint.len()!=0 { tint_span(mut p,1) }
+    if pixel_mask(p)>=32 || p.tint.len()!=0 { tint_span(mut p,1) }
     paint(mut p)
     if p.mask & 24 != 0 {
         shift_background(mut p,mut b,true,latch)

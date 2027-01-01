@@ -1099,3 +1099,25 @@ test "reusing a whole MMC3 row still clocks A12 before the CPU interrupt poll" {
         assert fast.bus.board.irq && freeze(fast)==freeze(slow)
     }
 }
+
+test "PPUMASK blanks the video output while the last two fetch dots finish" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.video.line=34
+    c.bus.video.dot=113
+    c.bus.video.mask=10
+    c.bus.video.pixels=0x1111111111111111
+    c.bus.video.colors[0]=15
+    c.bus.video.colors[1]=49
+    wr(mut c.bus,0x2001,32)
+    let state=freeze(c)
+    for _ in 0..2 {
+        clock_bus(mut c.bus)
+        let row=c.bus.video.frame[8704..8960]
+        assert row[112]==49 && row[113]==49 && row[114]==49
+        assert row[115]==15 && row[116]==15 && row[117]==15
+        assert c.bus.video.tint[8818]==0 && c.bus.video.tint[8819]==1
+        assert c.bus.video.pixels & 0xff == 0x22
+        assert thaw(mut c,state)
+    }
+}
