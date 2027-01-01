@@ -14,6 +14,8 @@ struct Bus {
 
 fn take_edge(mut b: Bus) -> bool { false }
 
+fn hold_sample(mut b: Bus, level: bool) { b.sampled=level }
+
 fn rd(mut b: Bus, a: u16) -> u8 {
     if b.cursor >= b.stop { b.bad = true; return 0 }
     let i = b.cursor
