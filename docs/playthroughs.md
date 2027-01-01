@@ -1,7 +1,7 @@
 # Full-length playthroughs
 
-We tried 757 distinct controller recordings on 402 games.
-We reviewed endings in 93 games and match, race or score outcomes in 15 more.
+We tried 761 distinct controller recordings on 403 games.
+We reviewed endings in 93 games and match, race or score outcomes in 16 more.
 We finished and lost matches in 5 other games.
 Another 3 reached a milestone short of a full ending. Of the rest, 163 missed a target,
 2 halted and 121 still need review.
@@ -36,6 +36,13 @@ neutral tail the mat is released and the gun points off-screen.
 Four Score frames contain the reset flag and four controller masks in
 player order. A release leaves the adapter connected.
 
+- **Super Team Games.** The four single-player courses each beat Ollie
+  from power-on. The Super Obstacle Course took 4:40.22, Course A took
+  1:09.55 and Course B took 3:22.94. In the Skateboard Race we tried 16
+  options every 100 frames, scoring the next 200 frames by progress.
+  The winning run took 1:43.40. The [control guide](https://takeontheneslibrary.com/tag/course/)
+  helped identify the air pump and rear sensors. The fixed recordings
+  use all three rows of the mat. Other opponents and team events remain open.
 - **The Uncanny X-Men.** The two-player run (tas2172) reached the
   congratulations message after Magneto. R.C. Pro-Am II (tas4909) used
   the fourth controller, reached the second track and ended up paused.

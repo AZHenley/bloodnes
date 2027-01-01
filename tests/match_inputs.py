@@ -99,3 +99,48 @@ def mario_menu(size, stream):
     """Launch Super Mario Bros. from a combination cartridge."""
     wait, _ = MULTICARTS[size]
     return bytes(wait*3) + bytes([0, 8, 0]) + stream
+
+
+TEAM_COURSES = {'track004': 0, 'track005': 1, 'track006': 2, 'track007': 3}
+
+
+def super_team(course):
+    """Super Team Games against Ollie, starting at power-on."""
+    if course not in range(4):
+        raise ValueError('invalid Super Team Games course')
+
+    def hold(n, mat=0, pad=0):
+        return bytes([0, pad, mat & 255, mat >> 8])*n
+
+    # Select the course, accept Ollie, then stand on sensors 5 and 6.
+    menu = [0, 8, 0, 8, 0] + [4]*course + [8, 0, 1, 0, 8, 0, 1, 0]
+    start = b''.join(hold(5, pad=b)+hold(155) for b in menu) + hold(250, 48)
+    # Run, jump, walk sideways on the outer pads and pump up the bubble.
+    stride = (hold(3, 16)+hold(3, 32))*10 + hold(30)
+    crab = (hold(3, 9)+hold(3, 6))*550
+    pump = hold(3, 1)+hold(3, 2)
+    if course == 0:
+        approach = (start+stride*72)[:8800*4]
+        wall = (stride*38)[:3400*4]
+        return approach + crab + wall + pump*233 + stride*94 + hold(3000)
+    if course == 1:
+        return start + stride*180 + hold(4200)
+    if course == 2:
+        return start + stride*33 + crab + stride*28 + pump*240 + stride*84 + hold(4200)
+    # Skateboard Race. We tested 16 possible sequences every 100 frames
+    # and chose the one that advanced furthest over the next 200 frames.
+    # The low two bits specify which 20-frame step to replace with a jump.
+    choices = (
+        0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 2, 2, 0, 10,
+        10, 7, 4, 0, 2, 10, 0, 3, 2, 2, 2, 2, 2, 8, 8, 0,
+        0, 10, 10, 7, 2, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 2,
+        2, 9, 0, 0, 0, 9, 0, 0, 0, 0, 8, 0, 0, 0,
+    )
+    lanes = [(272,), (544,), (272, 288, 544, 528), (272, 528, 544, 288)]
+    stream = bytearray(start)
+    for choice in choices:
+        sensors = lanes[choice//4]
+        slide = b''.join(hold(20//len(sensors), mask) for mask in sensors)
+        for step in (3, 2, None, None, 1):
+            stream.extend(hold(20) if choice % 4 == step else slide)
+    return bytes(stream) + hold(7500)

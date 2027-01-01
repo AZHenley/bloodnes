@@ -13,7 +13,8 @@ from zipfile import BadZipFile
 
 from endings import ROOT, cartridges, inputs
 from route_inputs import recording
-from match_inputs import MULTICARTS, mario_menu, match_stream, tournament, TRACK_MEETS, wild_gunman
+from match_inputs import MULTICARTS, mario_menu, TEAM_COURSES, super_team
+from match_inputs import match_stream, tournament, TRACK_MEETS, wild_gunman
 
 HERE = Path(__file__).resolve().parent
 FIELDS = ('frames', 'input_frame', 'polls', 'cycles', 'pc', 'halt',
@@ -89,6 +90,8 @@ def play(case, original, rom, args, work, expected):
             stream = record_duck.recording(rom, env, size)
         elif case['movie'] == 'duel002':
             stream = wild_gunman()
+        elif case['movie'] in TEAM_COURSES:
+            stream = super_team(TEAM_COURSES[case['movie']])
         elif case['movie'] in TRACK_MEETS:
             stream = tournament(case['movie'])
         else:

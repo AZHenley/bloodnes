@@ -2,7 +2,8 @@
 import csv
 from io import BytesIO
 from hashlib import sha256
-from match_inputs import MULTICARTS, mario_menu, match_stream, MATCHES, tournament, TRACK_MEETS, wild_gunman
+from match_inputs import MULTICARTS, mario_menu, TEAM_COURSES, super_team
+from match_inputs import match_stream, MATCHES, tournament, TRACK_MEETS, wild_gunman
 import json
 from pathlib import Path
 import unittest
@@ -239,6 +240,13 @@ class ControllerTests(unittest.TestCase):
                 self.assertEqual((r['movie'], r['source'], r['port2'], r['frames']),
                                  ('duckgame', 'script', 'zapper', '341329'))
                 self.assertEqual(r['input_sha256'], r['stream_sha256'])
+            elif r['route'] in TEAM_COURSES:
+                data = super_team(TEAM_COURSES[r['route']])
+                self.assertEqual((r['source'], r['movie'], r['port2'], r['trim']),
+                                 ('script', r['route'], 'mat', '0'))
+                self.assertEqual(len(data), int(r['frames'])*4)
+                for field in ('input_sha256', 'stream_sha256'):
+                    self.assertEqual(r[field], sha256(data).hexdigest())
             elif r['route'] in TRACK_MEETS or r['route'] == 'duel002':
                 gun = r['route'] == 'duel002'
                 data = wild_gunman() if gun else tournament(r['route'])
