@@ -81,16 +81,48 @@ def legacy_events(movie):
     return data
 
 
-def decode(movie, trim):
+MAT_ORDER = (2, 1, 5, 9, 6, 10, 11, 7, 4, 3, 12, 8)
+PORT2_KEYS = {
+    'mat': b'#' + b''.join(f'P2 PP{n}|'.encode() for n in MAT_ORDER),
+    'zapper': b'#P2 Zapper X|P2 Zapper Y|P2 Fire|',
+}
+
+
+def accessory_row(field, device, bk):
+    if device == 'mat':
+        if len(field) != 12:
+            raise ValueError('expected twelve Power Pad sensors')
+        mask = sum(1 << (n-1) for c, n in zip(field, MAT_ORDER) if c != ord('.'))
+        return mask.to_bytes(2, 'little')
+    if bk:
+        x, y, fire = field.split(b',')
+        if fire not in (b'.', b'F'):
+            raise ValueError('invalid Zapper trigger')
+        trigger = int(fire == b'F')
+    else:
+        # The last two FM2 columns describe FCEUX internal gun timing.
+        x, y, trigger, _, _ = map(int, field.split())
+    if not (0 <= int(x) <= 255 and 0 <= int(y) <= 240 and trigger in (0, 1)):
+        raise ValueError('invalid Zapper aim')
+    return bytes([int(x), int(y), trigger])
+
+
+def decode(movie, trim, device="pad"):
     """Return reset, pad 1 and pad 2 bytes per frame, plus port 2 topology."""
+    if device not in ('pad', 'mat', 'zapper'):
+        raise ValueError('unknown accessory')
+    accessory = device != 'pad'
     if movie.startswith(b'FCM\x1a'):
+        if accessory:
+            raise ValueError('expected standard controllers')
         data = legacy_events(movie)
         return shift(data, trim), True
     bk = movie.startswith(b'PK')
     if bk:
         with ZipFile(BytesIO(movie)) as z:
-            header = member(z, 'Header.txt', LIMIT).decode('utf-8-sig', errors='replace').splitlines()
-            lines = member(z, 'Input Log.txt').rstrip(b'\r\n').splitlines()
+            modern = 'Header.txt' in z.namelist()
+            header = member(z, 'Header.txt' if modern else 'Header', LIMIT).decode('utf-8-sig', errors='replace').splitlines()
+            lines = member(z, 'Input Log.txt' if modern else 'Input Log').rstrip(b'\r\n').splitlines()
         if 'Platform NES' not in header or 'PAL 1' in header or not lines:
             raise ValueError('unsupported BK2 header')
         # Older BizHawk projects start directly with LogKey.
@@ -110,6 +142,9 @@ def decode(movie, trim):
             key = key.replace(b'#Reset Cycle|', b'#', 1)
         two = b'P2 Up' in key
         controls = pad + (pad.replace(b'P1', b'P2') if two else b'')
+        if accessory:
+            two = True
+            controls = pad + PORT2_KEYS[device]
         if key not in (b'LogKey:#Power|Reset|'+controls, b'LogKey:#Reset|Power|'+controls):
             raise ValueError('unsupported BK2 controllers')
         lines = lines[1:]
@@ -120,6 +155,11 @@ def decode(movie, trim):
         # Some older FCEUX files omit palFlag or carry a stale expansion
         # port number. No expansion bytes are accepted below.
         required = {'port0 1', 'port1 1' if two else 'port1 0', 'fourscore 0'}
+        if device == 'mat':
+            raise ValueError('expected BK2 for Power Pad')
+        if device == 'zapper':
+            required = {'port0 1', 'port1 2', 'fourscore 0'}
+            two = True
         if not mark or not required.issubset(header) or 'binary 1' in header or 'palFlag 1' in header:
             raise ValueError('unsupported FM2 controllers or region')
         lines = (b'|'+body).splitlines()
@@ -133,7 +173,7 @@ def decode(movie, trim):
         fields = line.split(b'|')
         # Some BizHawk archives omit all released buttons on the second
         # pad, or retain an extra empty field for a disconnected port.
-        if bk and len(fields) == 4 and two and fields[-1] == b'':
+        if bk and not accessory and len(fields) == 4 and two and fields[-1] == b'':
             fields.insert(3, b'........')
         if bk and len(fields) == 5 and not two and fields[3:] == [b'', b'']:
             fields.pop()
@@ -157,8 +197,20 @@ def decode(movie, trim):
         if power and data:
             raise ValueError('mid-run power cycle')
         # First-frame power/reset coincides with a cold boot.
-        data.extend((int(bool(data) and reset), buttons(fields[2], bk),
-                     buttons(fields[3], bk) if two else 0))
+        data.extend((int(bool(data) and reset), buttons(fields[2], bk)))
+        if accessory:
+            data.extend(accessory_row(fields[3], device, bk))
+        else:
+            data.append(buttons(fields[3], bk) if two else 0)
+    if accessory:
+        width = 4 if device == 'mat' else 5
+        if trim not in (-1, 0, 1) or len(data) <= width*trim or not data:
+            raise ValueError('invalid accessory startup trim')
+        first = data[:width]
+        if trim and (any(first[:2]) or (any(first[2:]) if device == 'mat' else first[4])):
+            raise ValueError('active accessory input at startup')
+        # Keep the initial sight position when adding an idle gun frame.
+        return bytes(first*max(-trim, 0) + data[max(trim, 0)*width:]), True
     return shift(data, trim), two
 
 
@@ -184,7 +236,8 @@ def recording(case, folder, fetch):
     movie = unpack(raw)
     if sha256(movie).hexdigest() != case['input_sha256']:
         raise ValueError('controller checksum mismatch')
-    data, two = decode(movie, int(case['trim']))
+    device = case['port2'] if case['port2'] in PORT2_KEYS else 'pad'
+    data, two = decode(movie, int(case['trim']), device)
     if not path.exists():
         path.write_bytes(raw)
     return data, two

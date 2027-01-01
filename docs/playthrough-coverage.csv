@@ -37,7 +37,7 @@ Arkanoid,ending,tas5328
 Arkista's Ring,unrouted,
 Astyanax,miss,poll015 tas1153 tas2102 tas4627
 Athena,unrouted,
-Athletic World,unrouted,
+Athletic World,result,tas4900
 Attack of the Killer Tomatoes,review,tas2491 tas3312
 Back to the Future,miss,tas5002
 Back to the Future II & III,miss,tas2169
@@ -140,7 +140,7 @@ Crash 'n The Boys: Street Challenge,review,tas3513
 Crystalis,miss,tas1322 tas1997 tas348
 Cyberball,review,tas5119
 Cybernoid: The Fighting Machine,miss,tas2121 tas3282
-Dance Aerobics,unrouted,
+Dance Aerobics,review,tas7290
 Darkman,ending,tas4848
 "Darkwing Duck, Disney's",ending,tas4681 tas4739 tas951
 Dash Galaxy in the Alien Asylum,miss,tas4254
@@ -181,7 +181,7 @@ Dragon Warrior III,miss,tas3093 tas838 tas931 tas955
 Dragon Warrior IV,review,tas3184 tas5288
 Dragon's Lair,unrouted,
 "DragonStrike, Advanced Dungeons & Dragons",unrouted,
-Duck Hunt,unrouted,
+Duck Hunt,result,duckgame
 "DuckTales 2, Disney's",ending,tas1104 tas582 tas7098
 "DuckTales, Disney's",miss,tas1223 tas1267 tas2441
 Dungeon Magic: Sword of the Elements,ending,tas1199
@@ -239,14 +239,14 @@ Golf Grand Slam,unrouted,
 Golgo 13: The Mafat Conspiracy,unrouted,
 Golgo 13: Top Secret Episode,ending,tas2179
 "Goonies II, The",miss,tas411 tas6538
-Gotcha! The Sport!,unrouted,
+Gotcha! The Sport!,miss,tas2646
 Gradius,ending,tas711
 "Great Waldo Search, The",ending,tas2768 tas2792
 Greg Norman's Golf Power,unrouted,
 Gremlins 2: The New Batch,miss,tas1325 tas225 tas232 tas3002
 "Guardian Legend, The",review,tas2990
 Guerrilla War,miss,tas1069 tas771
-Gumshoe,unrouted,
+Gumshoe,miss,tas2189
 Gun Nac,unrouted,
 Gun.Smoke,unrouted,
 Gyromite,miss,tas2135
@@ -527,7 +527,7 @@ Spy Hunter,unavailable,
 Spy vs. Spy,unavailable,
 Sqoon,unrouted,
 Stack-Up,unrouted,
-Stadium Events,unrouted,
+Stadium Events,result,tas4204 track001
 Stanley: The Search for Dr. Livingston,unrouted,
 Star Force,review,tas7298
 Star Soldier,unrouted,
@@ -643,7 +643,7 @@ Where's Waldo?,miss,poll033 tas2126 tas2293
 Who Framed Roger Rabbit,miss,poll027 tas2180 tas4102 tas4621
 Whomp 'Em,ending,tas6807
 Widget,ending,tas1186
-Wild Gunman,unrouted,
+Wild Gunman,miss,tas6235
 Willow,ending,tas5147
 "Win, Lose or Draw",review,tas5004
 Winter Games,review,tas4891
@@ -653,7 +653,7 @@ Wizards & Warriors,ending,legacy18 legacy19 tas929 tas956
 Wizards & Warriors III,ending,tas2867 tas298 tas316 tas401
 Wolverine,ending,tas3207 tas3258
 World Champ,review,tas5940
-World Class Track Meet,unrouted,
+World Class Track Meet,result,track002
 World Games,miss,tas4863
 Wrath of the Black Manta,ending,tas2574
 Wrecking Crew,unrouted,

@@ -1,10 +1,10 @@
 # Full-length playthroughs
 
-We tried 728 distinct controller recordings on 378 games.
-We reviewed endings in 88 games and match, race or score outcomes in 9 more.
+We tried 737 distinct controller recordings on 386 games.
+We reviewed endings in 88 games and match, race or score outcomes in 13 more.
 We finished and lost matches in 5 other games.
-Another 3 reached a milestone short of a full ending. Of the rest, 154 missed a target,
-2 halted and 117 still need review.
+Another 3 reached a milestone short of a full ending. Of the rest, 157 missed a target,
+2 halted and 118 still need review.
 We count each game once by its strongest observed outcome. A game with a
 successful route can still have other routes that fail. These are selected
 paths, including tool-assisted shortcuts and glitches.
@@ -25,6 +25,36 @@ paths, including tool-assisted shortcuts and glitches.
 - [Checkpoints](../tests/route_checks.csv) record the CPU, RAM, picture and
   cumulative audio checks. These baselines come from Bloodnes itself.
   They help detect regressions. They cannot independently prove hardware accuracy.
+
+## Power Pad and Zapper
+
+The long tests accept a second-port accessory as well as standard
+controllers. The frame stream starts with a reset byte and a controller 1
+mask. Power Pad frames append a 12-bit little-endian sensor mask in two
+bytes. Zapper frames append three bytes for x, y and trigger. During the
+neutral tail the mat is released and the gun points off-screen.
+
+- **Stadium Events and World Class Track Meet.** Both tournament scripts
+  beat six opponents in twelve races and displayed “You Are Champion!”
+  with all six prizes. The original Stadium Events recording (tas4204)
+  lost the first hurdles event on our cartridge. To get past it we tested
+  168 stride patterns from the same starting position. The winning bot
+  alternates the two sensors for sprints and holds one sensor for six of
+  every seven frames for hurdles. The [fixed scripts](../tests/match_inputs.py)
+  replay from power-on without reading RAM or restoring snapshots.
+- **Athletic World.** The beginner course awarded a first-degree certificate.
+  Other difficulty levels remain open.
+- **Duck Hunt.** The [Game A bot](../tests/record_duck.py) hit 990 out of
+  990 ducks, then hit one in round zero before Game Over. The runner
+  regenerates the chosen shots and checks their hash before playing them
+  linearly on a fresh emulator through frame 341,329. A separate run with
+  `--repeat` compared full states after each round.
+
+```sh
+python3 tests/playthroughs.py "$GAMES" --route track001 --route track002
+python3 tests/playthroughs.py "$GAMES" --route duckgame
+python3 tests/record_duck.py "$GAMES" --repeat
+```
 
 ## Scripted matches
 
@@ -203,7 +233,7 @@ With trusted Libretro builds, use the capture directory from a frame-based
 run. This replays the original controller stream on each core, accounts for
 the recorded startup adjustment when sampling, and reports the closest
 color-boundary map within one frame. Solid images are inconclusive. Poll
-streams, resets and known halts need a separate comparison. The standard
+streams, accessories, resets and known halts need a separate comparison. The standard
 reference host uses two pads even for a recording with an empty second port.
 
 ```sh

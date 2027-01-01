@@ -31,3 +31,26 @@ def match_stream(name, frames):
     stream = bytearray(3*frames)
     stream[1::3] = (intro + loop*(frames//len(loop)+1))[:frames]
     return bytes(stream)
+
+
+# Frame offsets at which the runners take their marks. The opponent and
+# the length of the celebration change the wait between races.
+TRACK_MEETS = {
+    'track001': (637, 2447, 5067, 6727, 9227, 10767, 13147, 14537, 16827, 18127, 20357, 21567),
+    'track002': (637, 2447, 4887, 6577, 8927, 10437, 12787, 14177, 16377, 17707, 19877, 21117),
+}
+
+
+def tournament(name):
+    """Power Pad tournament, six opponents with two events each."""
+    # Four bytes per frame. Reset, controller 1, then 12 sensors little-endian.
+    stream = bytearray(20*4)
+    stream.extend((0, 8, 0, 0))
+    left, right, both, off = (bytes((0, 0, mask, 0)) for mask in (1, 2, 3, 0))
+    sprint = (right + off*2 + left + off*2)*100
+    hurdles = (right*6 + off)*120
+    for race, start in enumerate(TRACK_MEETS[name]):
+        stream.extend(bytes(start*4 - len(stream)))
+        stream.extend(both*210)
+        stream.extend(hurdles if race % 2 else sprint)
+    return bytes(stream)

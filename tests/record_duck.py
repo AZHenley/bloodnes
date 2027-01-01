@@ -16,6 +16,7 @@ from struct import pack
 from endings import cartridges
 from lightgun import HITS, aim
 from protocol import Bloodnes
+from agent import moves
 
 CART = '7026334a7e8742b61b450f4b3b182922c6a69fc723d7cd19c83db365f15e45ba'
 ROUND = 0xc1
@@ -54,7 +55,21 @@ def lead(nes):
     return None
 
 
-def finish(nes, replay=None):
+def append_inputs(data, steps):
+    if data is not None:
+        for n, pad, _, x, y, trigger in moves(steps):
+            data.extend(bytes((0, pad, x, y, trigger))*n)
+
+
+def recording(rom, env):
+    """Regenerate only the committed steps, omitting lookahead and restores."""
+    data = bytearray()
+    with Bloodnes(rom, env=env) as nes:
+        play(nes, data=data)
+    return bytes(data)
+
+
+def finish(nes, replay=None, data=None):
     # Our shot coordinates are local. The console footage documents the
     # outcome without providing a frame-by-frame Zapper input recording.
     checkpoints = [
@@ -65,6 +80,7 @@ def finish(nes, replay=None):
         ([aim(400)], 341329, 1, 667800, 528136677),
     ]
     for steps,frame,hits,total,image in checkpoints:
+        append_inputs(data, steps)
         state = nes.run(steps,watch=[ROUND,HITS])
         if (state['frame']!=frame or state['watched']!=[0,hits] or
                 score(nes)!=total or state['jammed'] or state['image_crc']!=image):
@@ -76,7 +92,7 @@ def finish(nes, replay=None):
     print('PASS 990/990 then round 0, one hit, Game Over and title at frame 341329')
 
 
-def play(nes, replay=None):
+def play(nes, replay=None, data=None):
     digest = sha256()
     points = 0
     for n in range(1,100):
@@ -110,6 +126,7 @@ def play(nes, replay=None):
         ram = nes.ram()
         if ram[ROUND]!=int(str(n),16) or ram[0xc2]!=min(n,20) or ram[HITS]!=10:
             raise ValueError(f'unexpected round or hit count after round {n}')
+        append_inputs(data, steps)
         for step in steps:
             gun = step['zapper']
             digest.update(pack('<HBBBB',step['frames'],bool(step['p1']),gun['x'],gun['y'],gun['trigger']))
@@ -124,7 +141,7 @@ def play(nes, replay=None):
             print(n,state['frame'],ram[0xc4:0xc7].hex(),digest.hexdigest(),flush=True)
     if digest.hexdigest()!=TRACE:
         raise ValueError('shot timeline or round scores changed')
-    finish(nes,replay)
+    finish(nes,replay,data)
 
 
 def main():

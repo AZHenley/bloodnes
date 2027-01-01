@@ -117,15 +117,19 @@ pub fn main() fails { std.sys.IoError } {
         // Frame records are reset, pad 1, pad 2. Poll records are pad pairs.
         if args[0]=="survey" {
             if args.len()==8 && args[7]=="--unplugged" { machine.bus.accessory=UNPLUGGED }
-            else if args.len()!=7 { return fatal("survey ROM frames|polls inputs.bin limit tail directory [--unplugged]") }
+            else if args.len()!=7 { return fatal("survey ROM frames|polls|mat|zapper inputs.bin limit tail directory [--unplugged]") }
             let polls=args[2]=="polls"
+            let mat=args[2]=="mat"
+            let gun=args[2]=="zapper"
+            let width=if gun { 5u64 } else if mat { 4u64 } else { 3u64 }
+            if (gun || mat) && args.len()==8 { return fatal("accessory requires port two") }
             let limit=std.num.parse_u64(args[4]) ?? 0
             let tail=std.num.parse_u64(args[5]) ?? 10000001
-            if (!polls && args[2]!="frames") || limit==0 || limit>10000000 || tail>10000000 {
+            if (!polls && !mat && !gun && args[2]!="frames") || limit==0 || limit>10000000 || tail>10000000 {
                 return fatal("invalid survey mode or frame budget")
             }
             let data=std.sys.Fs.read_regular_bounded(args[3],67108864)?
-            if data.len()==0 || (polls && data.len()%2!=0) || (!polls && data.len()!=3*limit) {
+            if data.len()==0 || (polls && data.len()%2!=0) || (!polls && data.len()!=width*limit) {
                 return fatal("invalid survey stream length")
             }
             if polls { machine.bus.movie=data.view_of().to_vec() }
@@ -137,10 +141,22 @@ pub fn main() fails { std.sys.IoError } {
                 if !polls {
                     if i<limit {
                         let row=data.view_of()
-                        if row[i*3]==1 { reset_button(mut machine) }
-                        else if row[i*3]!=0 { return fatal("invalid reset command") }
-                        machine.bus.pads=[row[i*3+1],row[i*3+2]]
-                    } else { machine.bus.pads=[0,0] }
+                        let pos=i*width
+                        if row[pos]==1 { reset_button(mut machine) }
+                        else if row[pos]!=0 { return fatal("invalid reset command") }
+                        machine.bus.pads=[row[pos+1],0]
+                        if mat {
+                            if row[pos+3]>15 { return fatal("invalid Power Pad sensors") }
+                            machine.bus.accessory=MAT_ATTACHED | row[pos+2].to_u32() | (row[pos+3].to_u32()<<8)
+                        } else if gun {
+                            if row[pos+3]>240 || row[pos+4]>1 { return fatal("invalid Zapper input") }
+                            machine.bus.accessory=aim(row[pos+2].to_u64(),row[pos+3].to_u64(),row[pos+4].to_u64())
+                        } else { machine.bus.pads[1]=row[pos+2] }
+                    } else {
+                        machine.bus.pads=[0,0]
+                        if mat { machine.bus.accessory=MAT_ATTACHED }
+                        if gun { machine.bus.accessory=aim(0,240,0) }
+                    }
                 }
                 frame(mut machine)
                 pcm=pcm_hash(machine.bus.synth.pcm,pcm)

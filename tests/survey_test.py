@@ -6,7 +6,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from endings import ROOT
-from protocol import probe
+from protocol import Bloodnes, probe
 
 
 def main():
@@ -56,7 +56,29 @@ def main():
         assert other[-2]['ram'] == raw['ram']
         short = survey('polls', 'timeout', limit=1, code=2)
         assert short[-1]['input_frame'] == 0 and short[-1]['frames'] == 1
-    print('Survey checkpoints, output protection, PCM, latch and timeout tests passed')
+        # Read the accessory bits directly from $4017 into RAM. Compare
+        # survey to the agent path during input and after neutral release.
+        rom.write_bytes(probe().replace(bytes.fromhex('ad 17 40 4a 66 02'),
+                                        bytes.fromhex('ad 17 40 85 02 ea')))
+        for mode, row, on, off in (
+            ('mat', [0, 8, 64, 8], dict(mat=[7, 12]), dict(mat=[])),
+            ('zapper', [0, 8, 120, 88, 1],
+             dict(zapper=dict(x=120, y=88, trigger=True)),
+             dict(zapper=dict(x=0, y=240, trigger=False))),
+        ):
+            pad.write_bytes(bytes(row)*120)
+            events = survey(mode, mode, limit=120, tail=50)
+            with Bloodnes(rom) as nes:
+                active = nes.run([dict(frames=120, p1='Start', **on)])
+                idle = nes.run([dict(frames=50, **off)])
+            assert [s['ram'] for s in events] == [active['memory_crc'], idle['memory_crc']]
+            assert [s['video'] for s in events] == [active['image_crc'], idle['image_crc']]
+        for i, (mode, row) in enumerate([
+                ('mat', [0, 0, 0, 16]), ('zapper', [0, 0, 0, 241, 0]),
+                ('zapper', [0, 0, 0, 0, 2]), ('mat', [0, 0, 0])]):
+            pad.write_bytes(bytes(row))
+            survey(mode, 'invalid'+str(i), limit=1, code=1)
+    print('Survey checkpoints, output protection, PCM, latch, Power Pad, Zapper and timeout tests passed')
 
 
 if __name__ == '__main__':

@@ -13,7 +13,7 @@ from zipfile import BadZipFile
 
 from endings import ROOT, cartridges, inputs
 from route_inputs import recording
-from match_inputs import match_stream
+from match_inputs import match_stream, tournament, TRACK_MEETS
 
 HERE = Path(__file__).resolve().parent
 FIELDS = ('frames', 'input_frame', 'polls', 'cycles', 'pc', 'halt',
@@ -66,10 +66,20 @@ def validate(expected, actual, halt=False):
 
 
 def play(case, original, rom, args, work, expected):
+    env = dict(os.environ, BLOODNES_POWER_RAM=case['ram'], BLOODNES_REGION='ntsc',
+               BLOODNES_POWER_PALETTE='measured', BLOODNES_LXA='FF')
     if original:
         mode, stream, connected = legacy(original, args.legacy_inputs, args.fetch)
     elif case['source'] == 'script':
-        stream = match_stream(case['movie'], int(case['frames']))
+        if case['movie'] == 'duckgame':
+            import record_duck
+            if case['cart_sha256'] != record_duck.CART:
+                raise ValueError('unexpected Duck Hunt cartridge')
+            stream = record_duck.recording(rom, env)
+        elif case['movie'] in TRACK_MEETS:
+            stream = tournament(case['movie'])
+        else:
+            stream = match_stream(case['movie'], int(case['frames']))
         if sha256(stream).hexdigest() != case['input_sha256'] or int(case['trim']):
             raise ValueError('script checksum or alignment mismatch')
         mode, connected = 'frames', True
@@ -81,16 +91,17 @@ def play(case, original, rom, args, work, expected):
     else:
         stream, connected = recording(case, args.inputs, args.fetch)
         mode = 'frames'
+    if case['port2'] in ('mat', 'zapper'):
+        mode = case['port2']
     if sha256(stream).hexdigest() != case['stream_sha256']:
         raise ValueError('decoded input checksum mismatch')
-    if connected != (case['port2'] == 'pad'):
+    if connected != (case['port2'] in ('pad', 'mat', 'zapper')):
         raise ValueError('controller topology mismatch')
-    if mode == 'frames' and len(stream) != 3*int(case['frames']):
+    width = {'frames': 3, 'mat': 4, 'zapper': 5}.get(mode)
+    if width and len(stream) != width*int(case['frames']):
         raise ValueError('wrong frame count')
     pad = work/'inputs.bin'
     pad.write_bytes(stream)
-    env = dict(os.environ, BLOODNES_POWER_RAM=case['ram'], BLOODNES_REGION='ntsc',
-               BLOODNES_POWER_PALETTE='measured', BLOODNES_LXA='FF')
     cmd = [ROOT/'bin/bloodnes', 'survey', rom, mode, pad, case['frames'], case['tail'], work]
     if not connected:
         cmd.append('--unplugged')

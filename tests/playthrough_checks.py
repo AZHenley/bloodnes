@@ -2,7 +2,7 @@
 import csv
 from io import BytesIO
 from hashlib import sha256
-from match_inputs import match_stream, MATCHES
+from match_inputs import match_stream, MATCHES, tournament, TRACK_MEETS
 import json
 from pathlib import Path
 import unittest
@@ -92,6 +92,29 @@ class ControllerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             unpack(data.getvalue())
 
+    def test_power_pad(self):
+        key = KEY+b'#P2 PP2|P2 PP1|P2 PP5|P2 PP9|P2 PP6|P2 PP10|P2 PP11|P2 PP7|P2 PP4|P2 PP3|P2 PP12|P2 PP8|'
+        movie = bk2(b'|..|........|............|\n|..|....S...|2..9......C.|\n', key)
+        self.assertEqual(decode(movie, 1, 'mat'), (bytes([0,8,2,9]), True))
+        with self.assertRaises(ValueError):
+            decode(movie, 0)
+        with self.assertRaises(ValueError):
+            decode(bk2(b'|..|........|1|\n', key), 0, 'mat')
+
+    def test_zapper(self):
+        key = KEY+b'#P2 Zapper X|P2 Zapper Y|P2 Fire|'
+        movie = bk2(b'|..|........|  130,   45,.|\n|..|.......A|  210,   84,F|\n', key)
+        self.assertEqual(decode(movie, -1, 'zapper'),
+                         (bytes([0,0,130,45,0])*2 + bytes([0,1,210,84,1]), True))
+        header = FM2.replace(b'port1 1', b'port1 2')
+        self.assertEqual(decode(header+b'|0|........|135 20 1 5 72143||', 0, 'zapper'),
+                         (bytes([0,0,135,20,1]), True))
+        for value in (b'0 241 0 0 0', b'256 0 0 0 0', b'0 240 2 0 0'):
+            with self.assertRaises(ValueError):
+                decode(header + b'|0|........|'+value+b'||', 0, 'zapper')
+        with self.assertRaises(ValueError):
+            decode(bk2(b'|..|........|  120,   85,F|\n'*2, key), 1, 'zapper')
+
     def test_poll_adjustment(self):
         data = bytes([0,0,8,0,0,1])
         self.assertEqual(poll_stream(data, -2), bytes(4)+data)
@@ -175,14 +198,25 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(len(checks), len(cases))
         self.assertEqual(len({row['input_sha256'] for row in cases}),len(cases))
         for r in cases:
-            self.assertRegex(r['route'], r'^(tas|legacy|poll|match)[0-9]+$')
+            self.assertRegex(r['route'], r'^(?:(tas|legacy|poll|match|track)[0-9]+|duckgame)$')
             self.assertIn(r['status'], ['ending','result','loss','milestone','miss','review','halt'])
             self.assertIn(r['ram'], ['zero','striped','ones'])
-            self.assertIn(r['port2'], ['empty','pad'])
+            self.assertIn(r['port2'], ['empty','pad','mat','zapper'])
             if r['source']=='legacy':
                 ref = old.pop(r['movie'])
                 for field in ('cart_sha256','input_sha256'):
                     self.assertEqual(r[field], ref[field])
+            elif r['route']=='duckgame':
+                self.assertEqual((r['movie'], r['source'], r['port2'], r['frames']),
+                                 ('duckgame', 'script', 'zapper', '341329'))
+                self.assertEqual(r['input_sha256'], r['stream_sha256'])
+            elif r['route'] in TRACK_MEETS:
+                data = tournament(r['route'])
+                self.assertEqual((r['source'], r['movie'], r['port2'], r['trim']),
+                                 ('script', r['route'], 'mat', '0'))
+                self.assertEqual(len(data), int(r['frames'])*4)
+                for field in ('input_sha256', 'stream_sha256'):
+                    self.assertEqual(r[field], sha256(data).hexdigest())
             elif r['source']=='script':
                 self.assertEqual(r['movie'], r['route'])
                 data = match_stream(r['movie'], int(r['frames']))
