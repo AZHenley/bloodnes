@@ -72,6 +72,50 @@ unused addresses. It retries an incomplete external run with three times
 the frame budget. A core without exposed RAM is marked unavailable.
 The Bloodnes check also verifies the score on screen.
 
+## Frame-by-frame game checks
+
+Run the [50 pinned cartridges](../tests/speed_games.csv) plus Duck Hunt
+to include the [ten best sellers](top-ten.md). The scripts send controller
+input for 1,500 frames. Duck Hunt uses a standard controller in this
+comparison. Its separate [light gun check](top-ten.md) exercises aiming.
+
+```sh
+python3 tests/game_timing.py "$GAMES" --extra "$GAMES/Duck Hunt.zip" \
+  --include "$HEADERS" --core "$MESEN2" --core "$NESTOPIA" --core "$FCEUMM" \
+  --output .cache/game-timing.json
+```
+
+Without the optional core arguments this checks Bloodnes against its own
+single-instruction, single-dot execution. It compares serialized state
+and audio at every frame and at an intermediate instruction on alternating
+frames. A difference fails the run. The two paths share hardware logic,
+so both can agree on the same emulation bug.
+
+The external comparison records a 64-bit fingerprint of horizontal and
+vertical color boundaries for every picture. It ignores palette differences
+that preserve those boundaries. Each frame can match a different core.
+The report includes individual core counts and one-based frame numbers
+for unresolved pictures. A disagreement is a lead for investigation.
+The command fails on timing regressions and tool errors, and reports
+external disagreements separately.
+
+The first 51-game run after fixing the startup backdrop checked 76,500
+frames and 38,250 intermediate states. All 51 matched single-dot execution.
+These are short input scripts, so the numbers say little about later levels.
+
+| Comparison against Mesen 2, Nestopia and FCEUmm | Frames |
+| --- | ---: |
+| Same frame as at least one core | 71,162 |
+| Match only within one or two frames | 595 |
+| Solid picture, inconclusive | 3,651 |
+| No match within two frames | 1,092 |
+
+Twenty games had at least one unmatched frame. Excitebike (332), Mega Man III
+(233), Kirby's Adventure (159), Rad Racer (150) and Life Force (140) account
+for 1,014 of them. In Rad Racer all 2 KiB of CPU RAM matched both Mesen 2
+and Nestopia at all 1,500 frame boundaries. Several differences appear near
+the right edge on scanlines with mid-line scroll changes.
+
 ## Check a cartridge library for changes
 
 Run a fixed input sequence before and after changing the emulator. These

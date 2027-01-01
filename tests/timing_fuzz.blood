@@ -9,14 +9,19 @@ pub fn main() fails { std.sys.IoError } {
         for i in 1u64..args.len() {
             let file=args[i]
             let data=std.sys.Fs.read(file)?
+            let inputs="${file}.pads"
+            let pads=if std.sys.Fs.exists(inputs) ?? false { std.sys.Fs.read(inputs)? } else { zeros(0) }
+            if pads.len()!=0 && pads.len()!=2*count { return std.sys.Process.exit(2) }
             let board=cartridge(data) ?? return std.sys.Process.exit(2)
             let fast=power(move board)
-            fast.bus.synth.audible=data[16] & 1 != 0
+            fast.bus.synth.audible=pads.len()!=0 || data[16] & 1 != 0
+            let trace=std.bytes.Bytes.new()
             let cold=fast.clone()
             let reference=fast.clone()
             for tick in 0u64..count {
                 let idx=16+(tick%64)*2
-                fast.bus.pads=[data[idx],data[idx+1]]
+                if pads.len()!=0 { fast.bus.pads=[pads[tick*2],pads[tick*2+1]] }
+                else { fast.bus.pads=[data[idx],data[idx+1]] }
                 reference.bus.pads=fast.bus.pads
                 let start=reference.bus.video.frames
                 if tick & 1 != 0 {
@@ -57,10 +62,34 @@ pub fn main() fails { std.sys.IoError } {
                         break
                     }
                 }
+                if pads.len()!=0 { trace.push_u64_le(edge_hash(fast.bus.video)) }
                 fast.bus.synth.pcm.clear()
                 reference.bus.synth.pcm.clear()
             }
+            if pads.len()!=0 { std.sys.Fs.write_atomic("${file}.edges",trace.view_of())? }
         }
         if failures!=0 { std.sys.Process.exit(1) }
     }
+}
+
+// See edge_host.c. Use the same palette as the native screenshot path.
+// Solid images produce zero and provide no matching evidence.
+@overflow(wrap)
+fn edge_hash(p: Video) -> u64 {
+    let hash=0u64
+    let colors=RGB
+    let last=0u32
+    let above=Vec.filled(256,0u32)
+    for y in 0u64..240 {
+        for x in 0u64..256 {
+            let i=y*256+x
+            let color=if p.tint.len()==0 { colors[(p.frame[i] & 63).to_u64()] } else { pixel_rgb(p,i) }
+            let edge=if x!=0 && last!=color { 1u64 } else { 0u64 }
+            if y!=0 && above[x]!=color { edge+=2 }
+            hash=hash*1099511628211+edge
+            last=color
+            above[x]=color
+        }
+    }
+    hash
 }
