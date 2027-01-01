@@ -221,6 +221,17 @@ reports 4,422 differences confined to $AB. Neither run skips any cases.
 The native tests independently check the console behavior for all
 65,536 accumulator and operand combinations.
 
+The [DMC interrupt](https://www.nesdev.org/wiki/APU_DMC) reaches the CPU on
+the cycle after the last sample byte is fetched. If that cycle ends an
+instruction, one more instruction runs before the handler. This cycle is
+inferred, since no known console test measures it. The
+[logic traced from the chip](https://github.com/emu-russia/breaks/blob/ae0f1726ce972065adcbc236b2d22db31be752f6/HDL/APU/dpcm.v#L323-L327)
+can set the flag only on a put, the second half of an APU cycle, so never
+during the fetch. [Test 19 of 7-dmc_basics](https://github.com/christopherpow/nes-test-roms/blob/95d8f621ae55cee0d09b91519a8989ae0e64753b/apu_test/source/7-dmc_basics.s#L169-L182)
+reads the flag before the second put after the fetch, which leaves the
+first. Mesen 2 agrees. Nestopia accepts the interrupt one cycle earlier,
+and AccuracyCoin passes with either timing.
+
 Power-on palette RAM defaults to [a measured NTSC sample](https://github.com/christopherpow/nes-test-roms/blob/95d8f621ae55cee0d09b91519a8989ae0e64753b/blargg_ppu_tests_2005.09.15b/source/power_up_palette.asm).
 Real units can differ. Use `BLOODNES_POWER_PALETTE=zero` to replay movies
 recorded with the old startup colors. Reset preserves palette RAM.

@@ -216,3 +216,39 @@ test "an empty second NES port keeps D0 low on strobe, overreads and a DMC colli
     }
     assert c.bus.synth.buffered
 }
+
+// The chip can raise this interrupt only on a put, so never during the get
+// that ends the sample. blargg's 7-dmc_basics test 19 reads the flag before
+// the second put, which leaves the first. An instruction whose final cycle
+// was stalled has polled by then, so the next one still runs. So has a taken
+// branch stalled on its operand. No console test measures this directly.
+// RAM holds a taken BCC, LDA $4015 and a row of INX.
+// https://github.com/emu-russia/breaks/blob/ae0f1726ce972065adcbc236b2d22db31be752f6/HDL/APU/dpcm.v#L323-L327
+// https://github.com/christopherpow/nes-test-roms/blob/95d8f621ae55cee0d09b91519a8989ae0e64753b/apu_test/source/7-dmc_basics.s#L169-L182
+test "a sample that ends under an instruction's last cycle interrupts after the next one" {
+    let starts=[515u16,515,512,510]
+    let stalls=[0u64,1,3,1]
+    let counts=[1u64,2,2,2]
+    for batch in [false,true] {
+        for i in 0u64..4 {
+            let b=cartridge(board_fixture(0)) ?? return assert false
+            let c=power(move b)
+            for at in 515u64..523 { c.bus.memory[at]=0xe8 }
+            c.bus.memory[510]=0x90
+            c.bus.memory[512]=0xad
+            c.bus.memory[513]=0x15
+            c.bus.memory[514]=0x40
+            c.cpu.pc=starts[i]
+            c.cpu.p=0
+            c.bus.batch=batch
+            c.bus.synth.rate=128
+            c.bus.synth.left=1
+            c.bus.synth.request_at=c.bus.cycles+stalls[i]
+            if batch { plan_audio(mut c.bus) }
+            let count=0u64
+            while !c.bus.irq && count<8 { advance(mut c); count+=1 }
+            assert c.bus.synth.buffered && c.bus.synth.dmc_irq
+            assert count==counts[i]
+        }
+    }
+}
