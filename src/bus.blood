@@ -690,7 +690,8 @@ fn power(move board: Board) -> Console {
 // restores need not repeat at each instruction boundary.
 @inline(always)
 fn advance(mut c: Console) {
-    if c.cpu.halt { clock_bus(mut c.bus); return }
+    // A jammed CPU keeps reading, so the APU can still fetch samples.
+    if c.cpu.halt { let _=rd(mut c.bus,0xffff); return }
     // The PAL 2A07 synchronizes DMC stalls to opcode fetches. A pad
     // read in the middle of an instruction must not shift twice.
     if c.bus.board.pal && c.bus.dma==256 && sample_due(c.bus) {
