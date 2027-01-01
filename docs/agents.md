@@ -145,10 +145,12 @@ limit, even across frame boundaries. The previous inputs are restored on
 return. Repeat the segment on the next call to keep holding it.
 
 The native JSON request `{"op":"pcm","frames":5}` and Python
-`nes.pcm(5)` preview 1–30 frames with inputs held. The result contains
-signed 16-bit mono samples at 48 kHz. The preview leaves the live
-machine and rewind history untouched. Headless play skips the output
-filter, so allow a short settling interval when measuring levels.
+`nes.pcm(5)` preview 1–30 frames with inputs held. The last step played
+by `run` or `sample` stays pressed, including its accessory. Reset,
+rewind, restore and import release it. The result contains signed
+16-bit mono samples at 48 kHz. The preview leaves the live machine and
+rewind history untouched. Headless play skips the output filter, so
+allow a short settling interval when measuring levels.
 
 To debug sample playback, call `dmc_trace` with `{"steps":50000,"limit":256}`.
 The native JSON protocol takes the same fields with `"op":"dmc_trace"`.

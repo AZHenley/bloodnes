@@ -1,4 +1,5 @@
 """A minimal input diagnostic assembled directly from 6502 instructions."""
+import base64
 from pathlib import Path
 import os
 import sys
@@ -42,6 +43,49 @@ def four_score(rom):
         future=nes.predict([steps])[0]
         assert nes.run(steps)==future
         assert nes.ram()[:8]==bytes([1,66,8,255,8,132,4,255])
+
+
+def preview(rom):
+    # Play 440 Hz on pulse 1 while the last poll read a button on pad one or
+    # the Zapper trigger. The input loop is the one above.
+    image=bytearray(probe())
+    loop=image[16:16+34]
+    code=bytes.fromhex('a9 01 8d 15 40 a9 fd 8d 02 40 a9 00 8d 03 40')
+    code+=loop+bytes.fromhex('ad 17 40 29 10 05 01 f0 02 a9 0f 09 b0 8d 00 40 4c 0f 80')
+    image[16:16+len(code)]=code
+    rom.write_bytes(image)
+    with Bloodnes(rom) as nes:
+        def tone():
+            # The output filter settles during the first two frames.
+            before=nes.export_state()
+            samples=nes.pcm(5)[1600:]
+            assert nes.export_state()==before
+            return max(samples)-min(samples)>1000
+
+        call=nes.request
+        idle,held=dict(frames=3),dict(frames=3,p1='A')
+        nes.run([idle])
+        assert not tone()
+        call('save',slot=0)
+        state=base64.b64encode(nes.export_state()).decode()
+        for step in (held,dict(frames=3,zapper=dict(x=0,y=240,trigger=True))):
+            nes.run([idle,step])
+            assert tone(),('the preview released',step)
+            nes.run([step,idle])
+            assert not tone(),('the preview still held',step)
+        # Only a played step counts, and other commands leave it alone.
+        end,_=nes.sample([held,idle],[1],until=[1,1])
+        assert end['stopped'] and tone()
+        nes.predict([[idle]])
+        call('cpu',steps=1,moves=[[1,0,0]])
+        assert tone()
+        # A different machine state starts with nothing pressed.
+        call('history',frames=1)
+        for op,arguments in [('reset',{}),('restore',dict(slot=0)),('rewind',dict(frames=1)),('import',dict(state=state))]:
+            nes.run([held])
+            assert tone()
+            call(op,**arguments)
+            assert not tone(),op
 
 
 def expect_error(nes,op,**arguments):
@@ -150,6 +194,7 @@ if __name__=='__main__':
     with tempfile.TemporaryDirectory() as td:
         rom=Path(td)/'probe.nes'
         four_score(rom)
+        preview(rom)
         rom.write_bytes(probe())
         checks(rom)
         # Power-on RAM is recorded in the snapshot and survives a soft reset.
