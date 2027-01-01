@@ -230,9 +230,13 @@ pub fn main() {
         }
         if args[0]=="record" {
             if args.len()<3 || args.len()>4 { return fatal("record ROM new-inputs.bin [frames]") }
-            if std.sys.Fs.exists(args[2]) ?? true { return fatal("Choose a new recording filename") }
+            if args[2]=="" || (std.sys.Fs.exists(args[2]) ?? true) { return fatal("Choose a new recording filename") }
             let n=if args.len()==4 { std.num.parse_u64(args[3]) ?? 0 } else { 10000000u64 }
             if n==0 || n>10000000 { return fatal("Expected 1 to 10000000 frames") }
+            // Inputs stay in memory until the session ends. Try the file now,
+            // so a missing or read-only folder is refused before anyone plays.
+            let _=std.sys.Fs.write_atomic(args[2],[]) ?? return fatal("Could not write ${args[2]}")
+            std.sys.Fs.remove(args[2])?
             return play(move machine,args[1],n,true,args[2],[])?
         }
         if args[0]=="watch" || args[0]=="frames" {

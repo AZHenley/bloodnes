@@ -23,7 +23,16 @@ def test(folder,region):
         return json.loads(check_output([EXE,args[0],rom,*args[1:]],env=env))
     record=result('record',movie,'12')
     assert movie.read_bytes()==bytes(24) and result('watch',movie)==record
-    assert run([EXE,'record',rom,movie,'5'],env=env,capture_output=True).returncode!=0
+    # Inputs stay in memory until the session ends, so a destination that
+    # cannot hold them must be refused before the first frame.
+    for name in (movie,folder/'missing/new.bin',''):
+        refused=run([EXE,'record',rom,name,'5'],env=dict(env,BLOODNES_TIMING='1'),capture_output=True,text=True)
+        played=refused.stderr.count('bloodnes-timing ')
+        assert refused.returncode==1 and played==0,f'record {name}: exit {refused.returncode} after {played} frames'
+    # A player that cannot start leaves no empty file behind.
+    unused=folder/'unused.bin'
+    assert run([EXE,'record',rom,unused,'5'],env=dict(env,SDL_VIDEO_DRIVER='none'),capture_output=True).returncode==1
+    assert not unused.exists()
     movie.write_bytes(b'X')
     assert run([EXE,'watch',rom,movie],env=env,capture_output=True).returncode!=0
     movie.write_bytes(bytes([128,1,129,3])*30)
