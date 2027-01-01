@@ -10,10 +10,10 @@ Use `bin/bloodnes info FILE` to identify the cartridge mapper, the hardware
 that controls which memory the NES can access. See the [compatibility report](compatibility.md)
 for which cartridges have been tested.
 
-Bloodnes implements 44 mapper IDs. Support varies by board.
+Bloodnes implements 47 mapper IDs. Support varies by board.
 
-0, 1, 2, 3, 4, 5, 7, 9, 10, 11, 13, 18, 19, 21, 22, 23, 24, 25, 26, 28, 31,
-32, 34, 37, 47, 64, 66, 69, 71, 75, 78, 79, 87, 101, 105, 113, 118, 119, 140, 180, 184, 206, 210 and 232.
+0, 1, 2, 3, 4, 5, 7, 9, 10, 11, 13, 16, 18, 19, 21, 22, 23, 24, 25, 26, 28, 31,
+32, 34, 37, 47, 64, 66, 69, 71, 75, 78, 79, 87, 101, 105, 113, 118, 119, 140, 153, 159, 180, 184, 206, 210 and 232.
 
 ### Board variants and bank switching
 
@@ -53,6 +53,16 @@ the 175, including the mirrored 2 KiB save RAM in Family Circuit ’91.
 The 340 switches mirroring through its first PRG selector. All three
 bank and mirroring diagnostics in `tests/outer_banks.py` agreed with
 Mesen 2. Commercial gameplay on these boards remains unverified.
+
+[Bandai FCG](https://www.nesdev.org/wiki/INES_Mapper_016) distinguishes
+direct counters at $6000 (submapper 4) from latched ones at $8000
+(submapper 5). Unspecified mapper 16 accepts both ranges. Mapper 153
+and the old 512 KiB CHR-RAM layout of Famicom Jump II use parallel save
+RAM. The game must set all four outer selectors alike. Bloodnes uses
+the first selector. Mapper 159 uses the 128-byte X24C01 protocol and
+mapper 16 supports the 256-byte 24C02. Serial state survives snapshots.
+Writes commit immediately without modeling the chip's programming delay.
+Datach requires a separate barcode interface and is unsupported.
 
 ### Expansion audio
 

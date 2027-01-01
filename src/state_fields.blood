@@ -5,6 +5,7 @@ const STATE_SCHEMA: u32 = 0xf5fbcfb9
 const VRC6_SCHEMA: u32 = 0x0e0ba44f
 const NAMCO_SCHEMA: u32 = 0x275da03c
 const PADDLE_SCHEMA: u32 = 0xa0f2325e
+const EEPROM_SCHEMA: u32 = 0xdc8960f8
 
 fn pack_Console(mut w: std.bytes.Bytes, x: Console) {
     pack_Registers(mut w,x.cpu)
@@ -48,6 +49,16 @@ fn pack_Paddle(mut w: std.bytes.Bytes, x: Paddle) {
     w.push_u16_le(x.cleared)
     w.push_byte(x.shift)
     w.push_byte(x.low)
+}
+
+fn pack_Eeprom(mut w: std.bytes.Bytes, x: Eeprom) {
+    w.push_byte(x.pins)
+    w.push_byte(x.phase)
+    w.push_byte(x.next)
+    w.push_byte(x.bits)
+    w.push_byte(x.shift)
+    w.push_byte(x.address)
+    w.push_byte(if x.out { 1 } else { 0 })
 }
 
 fn pack_Registers(mut w: std.bytes.Bytes, x: Registers) {
@@ -288,6 +299,17 @@ fn unpack_Paddle(mut r: std.bytes.Reader, mut x: Paddle) -> Option<()> {
     x.cleared=r.u16_le() ?? return .None
     x.shift=r.u8() ?? return .None
     x.low=r.u8() ?? return .None
+    .Some(())
+}
+
+fn unpack_Eeprom(mut r: std.bytes.Reader, mut x: Eeprom) -> Option<()> {
+    x.pins=r.u8() ?? return .None
+    x.phase=r.u8() ?? return .None
+    x.next=r.u8() ?? return .None
+    x.bits=r.u8() ?? return .None
+    x.shift=r.u8() ?? return .None
+    x.address=r.u8() ?? return .None
+    x.out=unpack_flag(mut r) ?? return .None
     .Some(())
 }
 

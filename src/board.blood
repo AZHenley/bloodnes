@@ -6,6 +6,7 @@ struct Board {
     pal: bool = false
     fingerprint: u32 = 0
     id: u8
+    eeprom: Eeprom = Eeprom {}
     n163: Namco = Namco { ram:[] }
     v6: Vrc6Sound = Vrc6Sound {}
     m5: Mmc5 = Mmc5 {}
@@ -50,6 +51,7 @@ struct Board {
 fn zeros(n: u64) -> Vec<u8> { Vec.filled(n, 0u8) }
 
 fn layout(mut b: Board) {
+    if bandai(b.id) { bandai_layout(mut b); return }
     if b.id==18 || b.id==210 { windows_8k(mut b); return }
     if b.id==19 { namco_layout(mut b); return }
     if vrc6(b.id) { vrc6_layout(mut b); return }
@@ -298,7 +300,7 @@ fn cartridge(data: [u8]) -> Option<Board> {
     // header with an empty mapper and multiple CHR banks can describe
     // CNROM. Limit this fallback to the standard CNROM capacities.
     if signed && id==0 && data[4]<=2 && (tiles==2 || tiles==4) { id=3 }
-    match id { 0|1|2|3|4|5|7|9|10|11|13|18|19|21|22|23|24|25|26|28|31|32|34|37|47|64|66|69|71|75|78|79|87|101|105|113|118|119|140|180|184|206|210|232 => (), _ => return .None }
+    match id { 0|1|2|3|4|5|7|9|10|11|13|16|18|19|21|22|23|24|25|26|28|31|32|34|37|47|64|66|69|71|75|78|79|87|101|105|113|118|119|140|153|159|180|184|206|210|232 => (), _ => return .None }
     if (id==9 && data[4]<2) || (id==119 && stop==end) { return .None }
     let sub=if v2 { data[8] >> 4 } else { 0 }
     if id==32 {
@@ -413,6 +415,14 @@ fn cartridge(data: [u8]) -> Option<Board> {
         if sub>5 || (stop!=end && v2 && data[11]!=0) { return .None }
         if sub==1 { ram=0 }
     }
+    if bandai(id) {
+        if id==16 && !v2 && tiles==0 && data[4]==32 { sub=3 }
+        if id!=16 && sub!=0 || sub>5 || sub==2 { return .None }
+        if id==153 || sub==3 { ram=8192 }
+        else if id==159 || sub==1 { ram=128 }
+        else if sub==4 || (f & 2 == 0 && (!v2 || ram==0)) { ram=0 }
+        else { ram=256 }
+    }
     if id==210 {
         if sub>2 { return .None }
         if sub==0 { sub=if f & 2 != 0 || (v2 && ram!=0) { 1 } else { 2 } }
@@ -464,6 +474,14 @@ fn cartridge(data: [u8]) -> Option<Board> {
     }
     if id==119 { for _ in 0..8192 { b.chr.push(0) } }
     if at == 528 { for i in 0u64..512 { b.work[4096+i] = data[16+i] } }
+    if bandai(id) {
+        b.bank=[0,1,2,3,4,5,6,7]
+        b.enabled=false
+        if ram!=0 {
+            b.battery=true
+            for i in 0u64..ram { b.work[i]=255 }
+        }
+    }
     if id==18 || id==210 {
         b.bank=[0,1,2,3,4,5,6,7]
         b.enabled=false
@@ -517,6 +535,10 @@ fn work_address(b: Board, a: u16) -> u64 {
 // MMC6 has two 512-byte regions, each with separate read/write enables.
 // The upper 3 KiB of the window repeats those same bytes.
 fn work_read(b: Board, a: u16, open_bus: u8) -> u8 {
+    if bandai(b.id) && !bandai_wram(b) {
+        if b.ram_bytes==0 { return open_bus }
+        return (open_bus & 239) | (if b.eeprom.out { 16 } else { 0 })
+    }
     if vrc_board(b.id) { return vrc_ram_read(b,a,open_bus) }
     if b.id==69 && b.extra_banks[0] & 64 == 0 {
         let bank=(b.extra_banks[0] & 63).to_u64()
@@ -555,6 +577,7 @@ fn work_write(mut b: Board, a: u16, value: u8) {
 }
 
 fn switch_bank(mut b: Board, a: u16, data: u8, cycle: u64) {
+    if bandai(b.id) { bandai_write(mut b,a,data); return }
     if b.id==19 { namco_write(mut b,a,data); return }
     if b.id==28 { action53_write(mut b,a,data); return }
     if low_register(b.id) {
@@ -732,6 +755,11 @@ fn board_tick(mut b: Board) {
         if b.irq_delay==0 { b.irq=true }
     }
     if !b.running { return }
+    if bandai(b.id) {
+        b.timer-=1
+        if b.timer==0 { b.irq=true }
+        return
+    }
     if b.id==18 { ss88006_tick(mut b); return }
     if b.id==105 {
         // No A12 detector here. Its serialized cycle field holds the

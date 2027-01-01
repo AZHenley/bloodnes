@@ -50,7 +50,17 @@ def cartridge(mapper,sub=0):
 
     # The G-101 submapper 1 cartridge uses 128 KiB of each chip.
     count=16 if mapper==75 or (mapper==32 and sub==1) else 32
-    if mapper==18:
+    if mapper in (16,159):
+        base=0x6000 if sub==4 else 0x8000
+        write(base+8,9)
+        windows(18,19,30,31)
+        for i in range(8):
+            write(base+i,31*i+2)
+            ppu_read(1024*i,31*i+2)
+        for mode,alias in enumerate(([12,13,12,13],[11,11,13,13],[13]*4,[13]*4)):
+            write(base+9,mode)
+            nametables(alias)
+    elif mapper==18:
         for i,bank in enumerate([21,13,26,19,224,85,108,123,213,180,255]):
             port=(0x8000 if i<3 else 0xa000)+((i if i<3 else i-3)//2)*0x1000
             port+=((i if i<3 else i-3)%2)*2
@@ -147,7 +157,7 @@ def cartridge(mapper,sub=0):
         page[-6:]=b'\x00\xe1'*3
         program.extend(page)
     tiles=b'' if mapper==105 else b''.join(bytes([i])*1024 for i in range(count*8))
-    nes2=8 if mapper in (18,32,75,210) else 0
+    nes2=8 if mapper in (16,18,32,75,159,210) else 0
     header=b'NES\x1a'+bytes([count//2,len(tiles)//8192,(mapper&15)<<4,(mapper&240)|nes2,sub<<4])+bytes(7)
     return header+program+tiles,bytes(expected)
 
@@ -165,7 +175,7 @@ def main():
         pads=folder/'idle.bin'
         pads.write_bytes(bytes(12))
         failed=False
-        for mapper,sub in ((37,0),(47,0),(105,0),(32,0),(32,1),(75,0),(18,0),(210,1),(210,2)):
+        for mapper,sub in ((37,0),(47,0),(105,0),(32,0),(32,1),(75,0),(18,0),(210,1),(210,2),(16,4),(16,5),(159,0)):
             data,expected=cartridge(mapper,sub)
             rom=folder/f'board-{mapper}.nes'
             rom.write_bytes(data)

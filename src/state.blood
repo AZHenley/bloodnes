@@ -11,6 +11,7 @@ fn timing_schema(c: Console) -> u32 {
 }
 
 fn board_schema(id: u8) -> u32 {
+    if bandai(id) { return EEPROM_SCHEMA }
     if id==19 { return NAMCO_SCHEMA }
     if vrc6(id) { return VRC6_SCHEMA }
     STATE_SCHEMA
@@ -29,6 +30,7 @@ fn freeze(c: Console) -> Vec<u8> {
     w.push_byte(c.cpu.lxa_mask)
     w.push_byte(c.bus.board.id)
     pack_Console(mut w,c)
+    if bandai(c.bus.board.id) { pack_Eeprom(mut w,c.bus.board.eeprom) }
     if c.bus.board.id==19 { pack_Namco(mut w,c.bus.board.n163) }
     if vrc6(c.bus.board.id) { pack_Vrc6Sound(mut w,c.bus.board.v6) }
     if c.bus.paddle.limit!=0 { pack_Paddle(mut w,c.bus.paddle) }
@@ -124,6 +126,12 @@ fn restore_payload(mut c: Console, payload: [u8], tint: [u8], mask: u8, paddle: 
     copy.cpu.lxa_mask=mask
     let r=std.bytes.Reader.new(payload)
     let _=unpack_Console(mut r,mut copy) ?? return false
+    if bandai(copy.bus.board.id) {
+        let _=unpack_Eeprom(mut r,mut copy.bus.board.eeprom) ?? return false
+        let e=copy.bus.board.eeprom
+        if e.bits>9 || e.phase>I2C_READ || e.next>I2C_READ ||
+            (copy.bus.board.ram_bytes==128 && e.address>=128) { return false }
+    }
     if copy.bus.board.id==19 {
         let _=unpack_Namco(mut r,mut copy.bus.board.n163) ?? return false
         if copy.bus.board.n163.channel>7 || copy.bus.board.n163.elapsed>=15 ||

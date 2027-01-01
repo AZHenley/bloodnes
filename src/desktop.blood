@@ -37,6 +37,7 @@ fn load_file(mut c: Console, path: str) -> bool needs { std.sys.Fs } {
 // 8 KiB NVRAM + 8 KiB RAM only the first chip survives power loss.
 fn battery_bytes(b: Board) -> Vec<u8> {
     if namco_internal_save(b) { return b.n163.ram.clone() }
+    if bandai(b.id) || b.id==210 { return b.work[0..b.ram_bytes].to_vec() }
     if b.split_save { return b.work[0..8192].to_vec() }
     b.work.clone()
 }
@@ -46,7 +47,7 @@ fn load_battery(mut b: Board, stored: [u8]) -> bool {
         if stored.len()!=128 { return false }
         b.n163.ram.copy_from_slice(0,stored,0,128)
     } else {
-        let n=if b.split_save { 8192 } else { b.work.len() }
+        let n=if bandai(b.id) || b.id==210 { b.ram_bytes } else if b.split_save { 8192 } else { b.work.len() }
         // Accept the old combined file and ignore its volatile half.
         if stored.len()!=n && stored.len()!=b.work.len() { return false }
         b.work.copy_from_slice(0,stored,0,n)

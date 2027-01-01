@@ -46,3 +46,96 @@ test "Jaleco enables reading and writing separately" {
     switch_bank(mut b,0x9002,0,0)
     assert work_read(b,0x6100,9)==9
 }
+
+fn wire(mut b: Board, pins: u8) { switch_bank(mut b,0x800d,pins,0) }
+fn start_eeprom(mut b: Board) {
+    wire(mut b,64); wire(mut b,96); wire(mut b,32); wire(mut b,0)
+}
+fn send_eeprom(mut b: Board, v: u8) -> bool {
+    for i in 0u8..8 {
+        let pin=((v>>(7-i)) & 1)<<6
+        wire(mut b,pin); wire(mut b,pin | 32); wire(mut b,pin)
+    }
+    wire(mut b,128); wire(mut b,160)
+    let ack=work_read(b,0x6000,0xff)==0xef
+    wire(mut b,128)
+    ack
+}
+fn receive_eeprom(mut b: Board, ack: bool) -> u8 {
+    let v:u8=0
+    for _ in 0..8 {
+        wire(mut b,160)
+        v=(v<<1) | ((work_read(b,0x7000,0)>>4) & 1)
+        wire(mut b,128)
+    }
+    let pin:u8=if ack { 0 } else { 64 }
+    wire(mut b,pin); wire(mut b,pin | 32); wire(mut b,pin)
+    v
+}
+
+test "Bandai X24C01 and 24C02 retain addresses, serial reads and power-off saves" {
+    for id in [159u8,16u8] {
+        let raw=board_fixture(id)
+        raw[6]|=2
+        let b=cartridge(raw) ?? return assert false
+        let c=power(move b)
+        let first:u8=if id==16 { 0xa0 } else { 0x64 }
+        start_eeprom(mut c.bus.board)
+        assert send_eeprom(mut c.bus.board,first)
+        if id==16 { assert send_eeprom(mut c.bus.board,0x32) }
+        assert send_eeprom(mut c.bus.board,0x95)
+        assert send_eeprom(mut c.bus.board,0x4a)
+        wire(mut c.bus.board,0); wire(mut c.bus.board,32); wire(mut c.bus.board,96)
+        let saved=battery_bytes(c.bus.board)
+        assert saved.len()==(if id==16 { 256 } else { 128 })
+        assert saved[0x32]==0x95 && saved[0x33]==0x4a
+        c.bus.board.work[0x32]=0
+        assert load_battery(mut c.bus.board,saved)
+        if id==16 {
+            start_eeprom(mut c.bus.board)
+            assert send_eeprom(mut c.bus.board,0xa0)
+            assert send_eeprom(mut c.bus.board,0x32)
+        }
+        start_eeprom(mut c.bus.board)
+        assert send_eeprom(mut c.bus.board,first | 1)
+        let snap=freeze(c)
+        assert receive_eeprom(mut c.bus.board,true)==0x95
+        assert receive_eeprom(mut c.bus.board,false)==0x4a
+        assert thaw(mut c,snap)
+        assert receive_eeprom(mut c.bus.board,false)==0x95
+    }
+}
+
+test "FCG counter writes and LZ93D50 reloads use different address decoders" {
+    for sub in [4u8,5u8] {
+        let raw=board_fixture(16)
+        raw[7]|=8; raw[8]=sub<<4
+        let b=cartridge(raw) ?? return assert false
+        let port:u16=if sub==4 { 0x7ff0 } else { 0xfff0 }
+        switch_bank(mut b,port+11,2,0)
+        assert b.timer==(if sub==4 { 2 } else { 0 })
+        switch_bank(mut b,port+10,1,0)
+        board_tick(mut b)
+        assert !b.irq
+        board_tick(mut b)
+        assert b.irq
+        switch_bank(mut b,port+10,0,0)
+        assert !b.irq && !b.running
+        switch_bank(mut b,port+8,2,0)
+        switch_bank(mut b,(port ^ 0x8000)+8,1,0)
+        assert program(b,0x8000)==4
+    }
+}
+
+test "Bandai WRAM board switches the full 256 KiB region and keeps CHR RAM fixed" {
+    let raw=large_fixture(153,32)
+    raw[4]=32; raw[5]=0
+    let b=cartridge(raw) ?? return assert false
+    for j in 0u64..64 { b.prg[j*8192]=j.to_u8() }
+    for i in 0u16..4 { switch_bank(mut b,0x8000+i,1,0) }
+    switch_bank(mut b,0x8008,4,0)
+    assert program(b,0x8000)==40 && program(b,0xc000)==62 && b.tiles[0]==0
+    switch_bank(mut b,0x800d,32,0)
+    work_write(mut b,0x6123,23)
+    assert work_read(b,0x6123,0)==23
+}
