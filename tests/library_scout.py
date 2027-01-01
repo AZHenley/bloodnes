@@ -251,8 +251,10 @@ def main():
         parser.error('verify and retry are separate operations')
     if args.verify:
         return verify_report(args.roms, args.output, args.jobs)
-    with (HERE/'playthroughs.csv').open() as file:
-        covered = {r['cart_sha256'] for r in csv.DictReader(file)}
+    covered = set()
+    for manifest in ('playthroughs.csv', 'variant_routes.csv'):
+        with (HERE/manifest).open() as file:
+            covered.update(r['cart_sha256'] for r in csv.DictReader(file))
     retry = set()
     if args.retry_static:
         with (args.retry_static/'report.csv').open() as file:

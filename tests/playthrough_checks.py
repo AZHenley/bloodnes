@@ -10,6 +10,7 @@ import unittest
 from zipfile import ZipFile
 
 from playthroughs import FIELDS, HERE, goal_status, poll_stream, traces, validate
+from quiz_inputs import QUIZZES, keyboard, response
 from route_inputs import archive_url, decode, unpack
 from route_evidence import counts
 from route_cartridges import identify, recorded_hash
@@ -301,6 +302,18 @@ class ControllerTests(unittest.TestCase):
         for status in ('miss', 'review', 'halt', 'loss'):
             self.assertEqual(goal_status(goals+[dict(status=status)]), 2)
 
+    def test_quiz_inputs(self):
+        self.assertEqual(response(b"Ab & 1+~ignored\r"), b"Ab & 1+")
+        self.assertEqual(response(b"OK\rjunk"), b"OK")
+        for invalid in (b"\r", b"NO END", b"\x00\r"):
+            with self.assertRaises(ValueError):
+                response(invalid)
+        with self.assertRaises(ValueError):
+            list(keyboard(b' ...'))
+        # A, B, 1 and END on the 10-column keyboard, starting at A.
+        self.assertEqual(list(keyboard(b'a b+1')),
+                         [1, 128, 1, 16, 1] + [32]*3 + [128]*8 + [1])
+
     def test_match_inputs(self):
         for name in MATCHES:
             stream = match_stream(name, 4000)
@@ -386,6 +399,11 @@ class ControllerTests(unittest.TestCase):
                 self.assertEqual(len(data), int(r['frames'])*(5 if gun else 4))
                 for field in ('input_sha256', 'stream_sha256'):
                     self.assertEqual(r[field], sha256(data).hexdigest())
+            elif r['route'] in QUIZZES:
+                self.assertEqual((r['source'], r['movie'], r['port2'], r['trim']),
+                                 ('script', r['route'], 'pad', '0'))
+                self.assertEqual(int(r['frames']), QUIZZES[r['route']][1])
+                self.assertEqual(r['input_sha256'], r['stream_sha256'])
             elif r['source']=='script':
                 self.assertEqual(r['movie'], r['route'])
                 data = match_stream(r['movie'], int(r['frames']))

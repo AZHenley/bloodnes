@@ -14,6 +14,7 @@ from zipfile import BadZipFile
 from endings import ROOT, cartridges, inputs
 from route_inputs import recording
 from match_inputs import MULTICARTS, mario_menu, TEAM_COURSES, super_team
+from quiz_inputs import QUIZZES, quiz_stream
 from match_inputs import match_stream, tournament, TRACK_MEETS, wild_gunman
 
 HERE = Path(__file__).resolve().parent
@@ -109,6 +110,8 @@ def play(case, original, rom, args, work, expected):
             stream = wild_gunman()
         elif case['movie'] in TEAM_COURSES:
             stream = super_team(TEAM_COURSES[case['movie']])
+        elif case['movie'] in QUIZZES:
+            stream = quiz_stream(case['movie'], rom, env)
         elif case['movie'] in TRACK_MEETS:
             stream = tournament(case['movie'])
         else:

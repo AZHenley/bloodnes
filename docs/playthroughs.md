@@ -1,7 +1,7 @@
 # Full-length playthroughs
 
-We tried 854 distinct controller recordings on 467 games.
-We reviewed endings in 101 games and match, race or score outcomes in 26 more.
+We tried 857 distinct controller recordings on 470 games.
+We reviewed endings in 101 games and match, race or score outcomes in 29 more.
 We finished and lost matches in 6 other games.
 Another 4 reached a milestone short of a full ending. Of the rest, 194 missed a target,
 2 halted and 134 still need review.
@@ -410,12 +410,33 @@ gave the same puzzle each time. Removing two idle frames gave FCEUmm the
 same first Family puzzle. These tests establish repeatability on Bloodnes.
 The cause of the different selections is still open.
 
+## Jeopardy!
+
+The [solo player](../tests/quiz_inputs.py) reads the response from RAM,
+moves the cursor across the keyboard and presses A for each character.
+It plays both 30-clue boards, places all three Daily Double wagers and
+bets $10,000 on Final Jeopardy. A second run starts from power-on and
+uses only the recorded button presses. We checked the winner screen in
+all three editions.
+
+| Edition | Score | Final frame |
+| --- | ---: | ---: |
+| Junior | $35,130 | 121,985 |
+| 25th Anniversary | $36,030 | 127,655 |
+| Original | $35,630 | 123,345 |
+
+In Junior, 67 of 68 pictures matched FCEUmm, including the final score.
+One sample was inconclusive. The original and 25th Anniversary editions
+differed from both reference cores by frame 3,600. The checklist still
+lacks a catalog match for the original US release. Its local copy is
+listed under the filename in the route log.
+
 ## Compare independent cores
 
-The [comparison log](route-comparisons.csv) covers 227 recordings across
-187 games. Of 7,703 sampled pictures, 1,415 matched both cores, 1,985
-matched only FCEUmm, 665 matched only Nestopia, 3,489 differed from both
-and 149 were inconclusive. The sample includes 69 missed routes and
+The [comparison log](route-comparisons.csv) covers 231 recordings across
+190 games. Of 9,462 sampled pictures, 1,418 matched both cores, 2,253
+matched only FCEUmm, 665 matched only Nestopia, 4,972 differed from both
+and 154 were inconclusive. The sample includes 69 missed routes and
 favors recordings with reviewed outcomes. Longer routes contribute more
 samples. These totals do not estimate the percentage of games that work.
 
