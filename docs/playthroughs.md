@@ -327,7 +327,14 @@ agreed at 134 checkpoints through frame 234,277, including 1,800 idle
 frames. The controller stream has SHA-256
 `c5fc141e24ddf2069d8c7e607748003c8bb34c02cc55e51fbf2a76e2a03b6904`.
 This career is outside the indexed totals pending a reproducible public
-input generator and independent comparison.
+input generator.
+
+With the same inputs and a one-frame comparison window, FCEUmm matched
+the color boundaries at 39 of 134 samples, Nestopia at nine and Mesen 2
+at four. Their first differing samples were at frames 45,000, 18,000 and
+7,200 respectively. None matched the credits at 232,477. The references
+used their default power-on RAM settings. Bloodnes used striped RAM.
+The first differing sample does not identify the cause of a divergence.
 
 In Championship Bowling the original recording knocked down eight pins on
 the first roll. Starting from the same menu selections, we searched for
