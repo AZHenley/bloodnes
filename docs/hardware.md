@@ -221,6 +221,10 @@ reports 4,422 differences confined to $AB. Neither run skips any cases.
 The native tests independently check the console behavior for all
 65,536 accumulator and operand combinations.
 
+Bit 5 of a [$4015 read](https://www.nesdev.org/wiki/APU#Status_($4015)) is
+open bus. When sample DMA stalls the read, the bit comes from the sample
+byte, the last value on the CPU's data bus.
+
 Power-on palette RAM defaults to [a measured NTSC sample](https://github.com/christopherpow/nes-test-roms/blob/95d8f621ae55cee0d09b91519a8989ae0e64753b/blargg_ppu_tests_2005.09.15b/source/power_up_palette.asm).
 Real units can differ. Use `BLOODNES_POWER_PALETTE=zero` to replay movies
 recorded with the old startup colors. Reset preserves palette RAM.

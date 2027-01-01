@@ -40,6 +40,26 @@ test "OAM page 40 leaves APU status alone when CPU is fetching program code" {
     assert c.bus.synth.frame_irq
 }
 
+// Bit 5 is open bus and keeps the last cycle that did not read $4015.
+// Low address bits $15 make the fetch itself read $4015 inside the chip,
+// so the operand's level survives. https://www.nesdev.org/wiki/APU
+test "a status read stalled by DMC takes its open bit from the sample byte" {
+    for low in 0u64..32 {
+        for value in [0u8,32] {
+            let b=cartridge(board_fixture(0)) ?? return assert false
+            let c=power(move b)
+            let at=c.bus.board.code[4]+low
+            c.bus.board.prg[at]=value
+            assert program(c.bus.board,0xc000+low.to_u16())==value
+            c.bus.latch=32-value
+            c.bus.synth=Synth { pcm:[], left:1, request_at:c.bus.cycles, location:0xc000+low.to_u16() }
+            let expected=if low==21 { 32-value } else { value }
+            assert rd(mut c.bus,0x4015)==expected
+            assert c.bus.synth.buffered
+        }
+    }
+}
+
 test "inhibited frame IRQ is visible for two clocks without asserting IRQ" {
     let a=Synth { pcm:[], seq:29827, blocked:true }
     assert status(mut a)==0
