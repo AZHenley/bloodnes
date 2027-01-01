@@ -269,7 +269,7 @@ fn control(mut t: Timeline, bytes: [u8]) -> str {
         return std.json.encode(report(t.live,watch,hit))
     } else if op=="run" || op=="predict" || op=="sample" {
         let budget:u64=3600
-        let invalid="expected [frames,pad1,pad2], [frames,pad1,unplugged], [frames,pad1,pad2,pad3,pad4], [frames,pad1,0,mat], [frames,pad1,paddle,position,fire] or [frames,pad1,0,x,y,trigger], 3600 total frames maximum"
+        let invalid="expected [frames,pad1,pad2], [frames,pad1,unplugged], [frames,pad1,pad2,pad3,pad4], [frames,pad1,0,mat], [frames,pad1,paddle,position,fire] or [frames,pad1,0,x,y,trigger], up to 256 steps per path and 3600 total frames"
         let samples: Vec<u8>=[]
         if op!="predict" {
             if op=="sample" && watch.len()==0 { return error_reply("sample requires watched addresses") }
