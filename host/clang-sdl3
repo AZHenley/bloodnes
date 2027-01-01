@@ -1,0 +1,9 @@
+#!/bin/sh
+# Clang that links SDL3 from the folder pkg-config names and looks there again at run time.
+# Like Blood, take the newest clang-NN on PATH and plain clang only if there is none.
+cc=clang
+for v in 16 17 18 19 20 21 22 23 24 25 26 27 28 29; do
+  if command -v "clang-$v" >/dev/null; then cc=clang-$v; fi
+done
+lib=$(pkg-config --variable=libdir sdl3)
+exec "$cc" --start-no-unused-arguments "-L$lib" "-Wl,-rpath,$lib" --end-no-unused-arguments "$@"
