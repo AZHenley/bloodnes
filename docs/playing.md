@@ -230,6 +230,7 @@ The optional input file holds two bytes per frame, one per controller.
 Bits 0–7 represent A, B, Select, Start, Up, Down, Left and Right.
 Missing frames have no buttons pressed. The JSON report includes the
 frame count, CPU cycles, halt state, and checksums of RAM and the image.
+Use `/dev/null` as the picture path to play inputs without keeping a picture.
 `test` understands blargg's memory status convention. A result of 256
 means the signature was absent.
 

@@ -1,5 +1,6 @@
 """Test poll-based playback without any external ROM or movie."""
 import json
+import os
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -85,6 +86,18 @@ def main():
         assert result['input_frame']==1 and result['frames']==3
         # The third read must be neutral on both ports.
         assert result['ram']==zlib.crc32(bytes(1)+data+bytes(2043)),result
+        # A device or a pipe gets the same picture as a file and stays in place.
+        pipe=Path(tmp)/'pipe'
+        os.mkfifo(pipe)
+        reader=os.open(pipe,os.O_RDONLY|os.O_NONBLOCK)
+        for args in (['replay',rom,pads,'1','2'],['run',rom,'3']):
+            png.write_bytes(bytes(9999))
+            report=subprocess.check_output([BINARY,*args,png])
+            for out in ('/dev/null',pipe):
+                r=subprocess.run([BINARY,*args,out],capture_output=True)
+                assert r.stdout==report,(args[0],str(out),r.stdout,r.stderr)
+            assert pipe.is_fifo() and os.read(reader,65536)==png.read_bytes()
+        os.close(reader)
         timeout=play(data*2,2)
         assert not timeout['complete'] and not timeout['halt'] and timeout['polls']==3
         assert timeout['frames']==1 and 0<result['last_cycle']<timeout['last_cycle']<1000
