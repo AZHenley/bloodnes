@@ -974,7 +974,9 @@ python3 tests/bench.py "$ZELDA" "$MEGAMAN" --reference "$OLD_BINARY"
 The split AccuracyCoin build returned 143 passes, up from 140. The
 combined ROM has four more tests. Both versions now pass the $2007
 stress test, ALE + Read and Hybrid Addresses. The read buffer samples
-rendering fetches four dots after a CPU read. A delayed PPUADDR reload
+rendering fetches four dots after a CPU read. Reads and writes step both
+scroll fields on that dot, once even if a tile increment falls on it, and
+keep the AND of both addresses if a copy from t does. A delayed PPUADDR reload
 preserves the low byte already on the address latch. For a simultaneous
 read and latch enable the emulator uses the preceding data byte. This
 deterministic choice cannot reproduce all analog feedback outcomes.

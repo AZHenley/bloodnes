@@ -63,6 +63,8 @@ struct Video {
 const RELOAD_V:u8=1
 const BEGIN_READ:u8=2
 const COMPLETE_READ:u8=4
+const BEGIN_WRITE:u8=8
+const COMPLETE_WRITE:u8=16
 const NO_LATCH:u16=256
 // PPUCTRL bits 3 to 5 pass a second latch that opens when the CPU
 // releases the register. The top port bits hold their pending changes.
@@ -227,12 +229,26 @@ fn down(mut p: Video) {
     }
 }
 
+// A PPUDATA access during rendering loads the next value of every scroll
+// field at once. An increment due on the same dot is that same load. A copy
+// from t on that dot leaves the AND of both addresses in v and t:
+// https://www.nesdev.org/wiki/PPU_glitches#PPU-internal_bus_conflicts
+@overflow(wrap)
+fn step_scroll(mut p: Video, before: u16) {
+    let d=p.dot-1
+    p.v=before
+    across(mut p)
+    down(mut p)
+    let copied:u16=if d==257 { 0x041f }
+        else if p.line==p.last_line && d>=280 && d<=304 { 0x7be0 } else { 0 }
+    p.t &= p.v | ~copied
+    p.v=(p.v & ~copied) | (p.t & copied)
+}
+
 @overflow(wrap)
 fn after_data(mut p: Video, mut b: Board) {
-    if (p.line < 240 || p.line == p.last_line) && p.mask & 24 != 0 {
-        across(mut p)
-        down(mut p)
-    } else {
+    if rendering(p) { p.port |= BEGIN_WRITE }
+    else {
         p.v = (p.v + if p.control & 4 == 0 { 1 } else { 32 }) & 32767
         address_line(mut b,p.v,p.ticks)
     }
@@ -1064,21 +1080,27 @@ fn port_latch(p: Video, b: Board) -> u16 {
     rendering_byte(p,b,rendering_bus(p,p.dot)).to_u16()
 }
 
-// Called after the first dot of a CPU cycle. A PPUDATA read
-// finishes four dots after the CPU released the register, on
-// the second dot of the second subsequent cycle.
+// Called after the first dot of a CPU cycle. A PPUDATA read or a
+// write during rendering finishes four dots after the CPU released the
+// register, on the second dot of the second subsequent cycle.
 fn port_dots(mut p: Video, mut b: Board, pending: u8, mask: u16, pins: u16) {
     let latch=NO_LATCH
-    if pending & BEGIN_READ != 0 { p.port |= COMPLETE_READ }
-    if pending & COMPLETE_READ != 0 {
+    p.port |= (pending & (BEGIN_READ | BEGIN_WRITE))<<1
+    if pending & COMPLETE_WRITE != 0 {
+        let active=rendering(p)
+        let before=p.v
+        dot(mut p,mut b)
+        if active { step_scroll(mut p,before) } else { after_data(mut p,mut b) }
+    } else if pending & COMPLETE_READ != 0 {
         if rendering(p) {
             let conflict=p.dot & 1 != 0
             let d=if conflict { p.dot+1 } else { p.dot }
             let a=fetch_address(rendering_bus(p,d),pins)
             p.buffer=rendering_byte(p,b,a)
             if conflict { latch=pins }
+            let before=p.v
             dot(mut p,mut b)
-            after_data(mut p,mut b)
+            step_scroll(mut p,before)
         } else {
             refill(mut p,mut b)
             dot(mut p,mut b)

@@ -580,7 +580,7 @@ fn wr(mut b: Bus, a: u16, value: u8) {
         if a & 7 == 7 && port & (BEGIN_READ | COMPLETE_READ) != 0 && !rendering(b.video) {
             if port & COMPLETE_READ != 0 { refill(mut b.video,mut b.board) }
             if port & BEGIN_READ != 0 { refill(mut b.video,mut b.board) }
-            port &= RELOAD_V
+            port &= ~(BEGIN_READ | COMPLETE_READ)
         }
         if b.board.id==5 && a==0x2001 {
             if value & 24 == 0 { mmc5_idle(mut b.board) }

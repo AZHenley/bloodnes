@@ -528,6 +528,39 @@ test "PPUDATA refills from a concurrent name fetch four dots after the CPU read"
     assert freeze(c)==expected
 }
 
+test "a PPUDATA access while rendering steps both scroll fields once" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.video.mask=8
+    let start=freeze(c)
+    // Line, first dot of the access, v before, then v and t two CPU cycles
+    // later. The eighth dot completes it. Values from the Visual 2C02 netlist.
+    let cases:[[u16;5];5]=[
+        [40,100,0x50a5,0x60a7,0x55b7],
+        // A tile increment, or both increments of dot 256, on the eighth dot.
+        [40,97,0x50a5,0x60a6,0x55b7],
+        [40,249,0x50b8,0x64b7,0x55b7],
+        // The copies from t on dot 257 and during pre-render.
+        [40,250,0x50b8,0x70b2,0x51b2],
+        [261,290,0x55b7,0x45b8,0x45b7],
+    ]
+    for row in cases {
+        for write in [false,true] {
+            assert thaw(mut c,start)
+            c.bus.video.line=row[0]
+            c.bus.video.dot=row[1]
+            c.bus.video.v=row[2]
+            c.bus.video.t=0x55b7
+            if write { wr(mut c.bus,0x2007,0x55) } else { let _=rd(mut c.bus,0x2007) }
+            clock_bus(mut c.bus)
+            let saved=freeze(c)
+            assert thaw(mut c,saved)
+            clock_bus(mut c.bus)
+            assert c.bus.video.v==row[3] && c.bus.video.t==row[4] && c.bus.video.port==0
+        }
+    }
+}
+
 test "a simultaneous read and address latch reuses data pins for the next pattern byte" {
     let b=cartridge(board_fixture(0)) ?? return assert false
     let c=power(move b)
