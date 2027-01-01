@@ -6,6 +6,8 @@ cp tools/video.py "$app/Resources/"
 swiftc -parse-as-library -O host/mac/*.swift -o "$app/MacOS/Library"
 cp host/mac/Info.plist "$app/"
 # macOS remembers a file's signature. Rewriting the signed player in place can crash its next launch.
-rm -f "$app/MacOS/bloodnes"
-cp bin/bloodnes "$app/MacOS/bloodnes"
+player=$(mktemp "$app/MacOS/.bloodnes.XXXXXXXX")
+trap 'rm -f "$player"' EXIT
+cp -p bin/bloodnes "$player"
+mv -f "$player" "$app/MacOS/bloodnes"
 codesign --force --sign - bin/Bloodnes.app

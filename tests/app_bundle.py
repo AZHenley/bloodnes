@@ -24,13 +24,22 @@ def main():
         # A second name keeps the first player's file, as the kernel does while it caches the signature.
         kept=folder/'first player'
         for build in ('first','second'):
-            (folder/'bin/bloodnes').write_text(build)
+            source = folder/'bin/bloodnes'
+            source.write_text(build)
+            source.chmod(0o755)
             subprocess.run(['sh','host/mac/build.sh'],cwd=folder,env=env,check=True)
             if build=='first':
                 os.link(player,kept)
         assert player.read_text()=='second'
         assert kept.read_text()=='first', 'the second build rewrote the signed player in place'
-    print('PASS each app build installs the player as a new file')
+        assert os.access(player, os.X_OK), 'the installed player lost its executable bit'
+        # A copy failure must leave the previous player available.
+        source.unlink()
+        result=subprocess.run(['sh','host/mac/build.sh'],cwd=folder,env=env,capture_output=True)
+        assert result.returncode!=0
+        assert player.is_file() and player.read_text()=='second', 'failed copy removed the previous player'
+        assert not list(player.parent.glob('.bloodnes.*')), 'temporary player left in the bundle'
+    print('PASS fresh player on rebuild and preserved player on copy failure')
 
 
 if __name__=='__main__':
