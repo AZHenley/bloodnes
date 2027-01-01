@@ -33,10 +33,16 @@ With the Xcode command line tools installed, run
 without launching, run `./dev app`. Open `bin/Bloodnes.app` in Finder
 to return to your last folder.
 
-**Open Folder** (Command-O) lists the .nes and .zip files directly inside
+**Open Folder** (Command-O) lists .nes, .fds and .zip files directly inside
 one folder. Bloodnes leaves them in place and checks the cartridge when
 you launch it. Refresh after adding files. Search by title, star games
 for **Favorites**, or check **Recent** for the last 30 successful sessions.
+
+For [Disk System games](hardware.md#disk-system), put your 8 KiB
+`disksys.rom` beside the disk images or set `BLOODNES_FDS_BIOS` before
+launching the library. F2 ejects or reinserts a disk and F3 inserts the
+next side. Input recordings only store controller buttons, so they
+cannot reproduce disk changes.
 
 Select a title and click **Play** to start normally. To continue from a
 checkpoint, select a preview under **Save states** and click **Resume**.

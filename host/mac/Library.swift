@@ -7,6 +7,10 @@ struct Game: Identifiable, Hashable {
     let file: URL
     var id: String { file.path }
     var title: String { file.deletingPathExtension().lastPathComponent }
+    var disk: Bool { file.pathExtension.lowercased() == "fds" }
+    func biosPath(_ env: [String:String]) -> String {
+        env["BLOODNES_FDS_BIOS"] ?? file.deletingLastPathComponent().appendingPathComponent("disksys.rom").path
+    }
     func slot(_ number: Int) -> URL {
         URL(fileURLWithPath: id + (number == 0 ? ".state" : ".\(number).state"))
     }
@@ -15,7 +19,7 @@ struct Game: Identifiable, Hashable {
         let files = try FileManager.default.contentsOfDirectory(at: root,
             includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles])
         return files.compactMap { url -> Game? in
-            guard ["nes", "zip"].contains(url.pathExtension.lowercased()),
+            guard ["nes", "zip", "fds"].contains(url.pathExtension.lowercased()),
                   let info = try? url.resourceValues(forKeys: keys),
                   info.isRegularFile == true, info.isSymbolicLink != true else { return nil }
             return Game(file: url)
@@ -129,6 +133,15 @@ struct Slot: Identifiable {
         proc.executableURL = video ? URL(fileURLWithPath:"/usr/bin/python3") : playerURL
         proc.arguments = arguments ?? ["play", game.id]
         var env = ProcessInfo.processInfo.environment
+        let bios = game.biosPath(env)
+        if game.disk {
+            let attributes = try? FileManager.default.attributesOfItem(atPath: bios)
+            guard (attributes?[.size] as? NSNumber)?.intValue == 8192 else {
+                error = "Place your 8 KiB disksys.rom beside the .fds file or set BLOODNES_FDS_BIOS."
+                return
+            }
+        }
+        env["BLOODNES_FDS_BIOS"] = bios
         env["BLOODNES_SLOT"] = String(slot)
         env["BLOODNES_RESUME"] = resume ? "1" : "0"
         env.merge(settings.environment) { _, setting in setting }
@@ -240,8 +253,12 @@ struct Browser: View {
                                 Image(systemName: library.favorites.contains(game.id) ? "star.fill" : "star")
                             }.help("Toggle favorite")
                         }
-                        Label(game.file.lastPathComponent,systemImage: "doc.zipper")
+                        Label(game.file.lastPathComponent,systemImage: game.disk ? "opticaldisc" : "doc.zipper")
                             .foregroundStyle(.secondary).lineLimit(1)
+                        if game.disk {
+                            Text("F2 ejects or reinserts the disk. F3 inserts the next side.")
+                                .font(.callout).foregroundStyle(.secondary)
+                        }
                         HStack {
                             Button("Play", systemImage: "play.fill") { library.launch(game) }
                                 .buttonStyle(.borderedProminent).keyboardShortcut(.return, modifiers: [])
@@ -279,7 +296,7 @@ struct Browser: View {
                 ContentUnavailableView {
                     Label(library.root == nil ? "Your NES library" : "No matching games",systemImage: "gamecontroller")
                 } description: {
-                    Text("Choose a folder with .nes files or single-game ZIPs.")
+                    Text("Choose a folder with .nes files, .fds disks or single-game ZIPs.")
                 } actions: {
                     Button("Choose Folder", action: library.chooseFolder)
                 }

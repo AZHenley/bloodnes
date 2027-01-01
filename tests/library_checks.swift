@@ -7,12 +7,16 @@ import Foundation
         let dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try fm.createDirectory(at: dir, withIntermediateDirectories: false)
         defer { try? fm.removeItem(at: dir) }
-        for name in ["Game 10.NES","Game 2.zip",".hidden.nes","Puzzle.nes","file.sav","Game 2.zip.state"] {
+        for name in ["Game 10.NES","Game 2.zip",".hidden.nes","Puzzle.nes","file.sav","Game 2.zip.state","Side A.FDS","Side A.FDS.track","disksys.rom"] {
             try Data().write(to:dir.appendingPathComponent(name))
         }
         try fm.createDirectory(at: dir.appendingPathComponent("Folder.zip"), withIntermediateDirectories: false)
         let games = try Game.scan(dir)
-        precondition(games.map(\.title) == ["Game 2","Game 10","Puzzle"])
+        precondition(games.map(\.title) == ["Game 2","Game 10","Puzzle","Side A"])
+        precondition(games[3].disk && !games[1].disk)
+        let bios = URL(fileURLWithPath: games[3].biosPath([:]))
+        precondition(bios.resolvingSymlinksInPath() == dir.appendingPathComponent("disksys.rom").resolvingSymlinksInPath())
+        precondition(games[3].biosPath(["BLOODNES_FDS_BIOS":"/tmp/custom"]) == "/tmp/custom")
         let model = Library()
         model.games = games
         model.selected = games[0].id
