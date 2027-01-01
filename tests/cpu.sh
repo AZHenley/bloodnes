@@ -7,7 +7,7 @@ python3 tests/vectors.py
 mkdir -p .cache/validation/src
 cp src/cpu.blood tests/cpu_bus.blood .cache/validation/src/
 echo 'Package { name: "validation", src: "src" }' >.cache/validation/package.blood
-(cd .cache/validation && blood build bloodnes.main --release -o runner)
+(cd .cache/validation && unset BLOOD_DB && blood build bloodnes.main --release -o runner)
 set --
 i=0
 while [ "$i" -lt 256 ]; do

@@ -61,6 +61,7 @@ def summarize(cases):
 def profile(folder, games, frames):
     os.environ['PATH'] = str(ROOT/'.blood/toolchain') + os.pathsep + os.environ['PATH']
     os.environ['BLOOD_TOOLCHAIN'] = '0.0.25'
+    os.environ.pop('BLOOD_DB',None)
     os.environ['BLOODNES_BENCH_PCM'] = '1'
     exe = instrument(folder)
     cases = []

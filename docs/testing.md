@@ -14,6 +14,9 @@ python3 tests/outer_banks.py
 python3 tests/fds.py
 ```
 
+Tests that build an instrumented copy of the player, and `./dev web`, ignore
+`BLOOD_DB`. You can set it to keep a compiler store for this checkout.
+
 For game tests, set `GAMES` to the directory containing your cartridges.
 The [hardware guide](hardware.md#cpu-and-power-on-settings) covers CPU test
 vectors, power-on settings and differences between recordings.
