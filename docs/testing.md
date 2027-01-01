@@ -53,6 +53,10 @@ python3 tests/diagnostics.py --accuracycoin
 BLOODNES_LXA=EE python3 tests/diagnostics.py --accuracycoin
 ```
 
+GitHub Actions runs every pinned diagnostic in the FF model and AccuracyCoin in both
+on Ubuntu for each pull request, after the native, protocol and replay tests.
+See the [workflow](../.github/workflows/linux.yml) for the exact commands.
+
 The runner verifies the ROM checksum and checks the displayed score
 against the individual results in emulated RAM. It saves the result
 screen to `.cache/accuracy.png` and exits nonzero on an incomplete run
