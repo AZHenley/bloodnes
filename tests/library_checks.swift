@@ -22,6 +22,12 @@ import Foundation
         model.selected = games[0].id
         precondition(model.slots.count == 10 && model.slots[0].date != nil)
         precondition(model.slots[1].date == nil)
+        model.slot = 3
+        model.selected = games[0].id
+        precondition(model.slot == 3)
+        model.selected = games[1].id
+        model.selected = games[0].id
+        precondition(model.slot == 0)
         precondition(games[0].slot(9).lastPathComponent == "Game 2.zip.9.state")
         model.query = "GAME"
         precondition(model.visible.count == 2)
