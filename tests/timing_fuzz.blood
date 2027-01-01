@@ -1,5 +1,18 @@
 namespace bloodnes
 
+// Put the last clock of the frame IRQ inside the stall of the next sample
+// fetch, and the end of the 375 second NES-EVENT timer in this frame.
+// Short programs rarely get there alone. Normal play can reach both.
+fn hurry(mut c: Console, jitter: u16) {
+    if !c.bus.synth.five && c.bus.synth.pending==0 {
+        let i=(c.bus.synth.rate & 15).to_u64()
+        let period=if c.bus.synth.pal { PAL_DELTA[i] } else { DELTA[i] }
+        let fetch=c.bus.synth.countdown+(c.bus.synth.bits.to_u16()-1)*period
+        c.bus.synth.seq=four_irq(c.bus.synth)+2-fetch-jitter
+    }
+    if c.bus.board.id==105 && c.bus.board.running { c.bus.board.low_since=0x28000000-100 }
+}
+
 // This entry point is compiled in a temporary package, never into the player.
 pub fn main() fails { std.sys.IoError } {
     provide { std.sys.Host } {
@@ -29,6 +42,13 @@ pub fn main() fails { std.sys.IoError } {
                 if pads.len()!=0 { fast.bus.pads=[pads[tick*2],pads[tick*2+1]] }
                 else { fast.bus.pads=[data[idx],data[idx+1]] }
                 reference.bus.pads=fast.bus.pads
+                // Only generated programs ask for this. NES 2.0 games keep
+                // their CHR RAM size in the same header byte.
+                if pads.len()==0 && data[11]!=0 {
+                    let jitter=3+(data[idx+129]%3).to_u16()
+                    hurry(mut fast,jitter)
+                    hurry(mut reference,jitter)
+                }
                 let start=reference.bus.video.frames
                 if tick & 1 != 0 {
                     let end=fast.bus.cycles+1+word(data[idx+128],data[idx+129]).to_u64()%28500

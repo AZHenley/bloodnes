@@ -7,6 +7,7 @@ const NAMCO_SCHEMA: u32 = 0x275da03c
 const PADDLE_SCHEMA: u32 = 0xa0f2325e
 const EEPROM_SCHEMA: u32 = 0xdc8960f8
 const DISK_SCHEMA: u32 = 0x0bbc2cac
+const SUNSOFT_SCHEMA: u32 = 0xb2a90ab3
 
 fn pack_Console(mut w: std.bytes.Bytes, x: Console) {
     pack_Registers(mut w,x.cpu)
@@ -108,6 +109,25 @@ fn pack_Disk(mut w: std.bytes.Bytes, x: Disk) {
         w.push_u32_le(x.elapsed[i])
     }
     w.push_byte(x.divider)
+}
+
+fn pack_Sunsoft5b(mut w: std.bytes.Bytes, x: Sunsoft5b) {
+    w.push_byte(if x.used { 1 } else { 0 })
+    w.push_byte(x.address)
+    for i in 0u64..14 {
+        w.push_byte(x.registers[i])
+    }
+    w.push_byte(x.elapsed)
+    for i in 0u64..3 {
+        w.push_u16_le(x.tone[i])
+    }
+    for i in 0u64..3 {
+        w.push_byte(if x.high[i] { 1 } else { 0 })
+    }
+    w.push_byte(x.noise)
+    w.push_u32_le(x.lfsr)
+    w.push_u16_le(x.envelope)
+    w.push_byte(x.ramp)
 }
 
 fn pack_Registers(mut w: std.bytes.Bytes, x: Registers) {
@@ -408,6 +428,26 @@ fn unpack_Disk(mut r: std.bytes.Reader, mut x: Disk) -> Option<()> {
         x.elapsed[i]=r.u32_le() ?? return .None
     }
     x.divider=r.u8() ?? return .None
+    .Some(())
+}
+
+fn unpack_Sunsoft5b(mut r: std.bytes.Reader, mut x: Sunsoft5b) -> Option<()> {
+    x.used=unpack_flag(mut r) ?? return .None
+    x.address=r.u8() ?? return .None
+    for i in 0u64..14 {
+        x.registers[i]=r.u8() ?? return .None
+    }
+    x.elapsed=r.u8() ?? return .None
+    for i in 0u64..3 {
+        x.tone[i]=r.u16_le() ?? return .None
+    }
+    for i in 0u64..3 {
+        x.high[i]=unpack_flag(mut r) ?? return .None
+    }
+    x.noise=r.u8() ?? return .None
+    x.lfsr=r.u32_le() ?? return .None
+    x.envelope=r.u16_le() ?? return .None
+    x.ramp=r.u8() ?? return .None
     .Some(())
 }
 

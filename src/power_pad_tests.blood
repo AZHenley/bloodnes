@@ -33,7 +33,9 @@ test "mat sampled by strobe retains its serial position through restoration" {
     c.bus.accessory=MAT_ATTACHED
     assert rd(mut c.bus,0x4017) & 24 == 8
     let saved=freeze(c)
+    clock_bus(mut c.bus)
     assert rd(mut c.bus,0x4017) & 24 == 16
+    clock_bus(mut c.bus)
     assert rd(mut c.bus,0x4017) & 24 == 0
     assert thaw(mut c,saved)
     assert rd(mut c.bus,0x4017) & 24 == 16

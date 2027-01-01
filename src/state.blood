@@ -5,6 +5,9 @@ const STATE_LIMIT:u64=800000
 // retain the existing wire format and size.
 const TINT_FLAG:u32=0x54494e54
 const ODD_FLAG:u32=0x4f444400
+// Set while a controller movie is loaded. The host keeps the movie itself, but
+// the position and the cycle of the last pair belong to the frame of the state.
+const MOVIE_FLAG:u32=0x4d4f5649
 
 fn timing_schema(c: Console) -> u32 {
     let schema=board_schema(c.bus.board.id)
@@ -26,6 +29,7 @@ fn freeze(c: Console) -> Vec<u8> {
     w.push_str("BNS2")
     let schema=timing_schema(c)
     if c.bus.video.odd_origin { schema^=ODD_FLAG }
+    if c.bus.movie.len()!=0 { schema^=MOVIE_FLAG }
     // Optional serial device data keeps disconnected snapshots identical.
     if c.bus.paddle.limit!=0 { schema^=PADDLE_SCHEMA ^ STATE_SCHEMA }
     w.push_u32_le(if c.bus.video.tint.len()!=0 { schema ^ TINT_FLAG } else { schema })
@@ -38,6 +42,16 @@ fn freeze(c: Console) -> Vec<u8> {
     if c.bus.board.id==19 { pack_Namco(mut w,c.bus.board.n163) }
     if vrc6(c.bus.board.id) { pack_Vrc6Sound(mut w,c.bus.board.v6) }
     if c.bus.paddle.limit!=0 { pack_Paddle(mut w,c.bus.paddle) }
+    if c.bus.movie.len()!=0 {
+        w.push_u64_le(c.bus.movie_at)
+        w.push_u64_le(c.bus.movie_cycle)
+    }
+    // A 5B that has been written follows under its own tag. Without one,
+    // mapper 69 keeps its format.
+    if c.bus.board.s5b.used {
+        w.push_u32_le(SUNSOFT_SCHEMA)
+        pack_Sunsoft5b(mut w,c.bus.board.s5b)
+    }
     w.push_bytes(c.bus.video.tint[0..])
     let sum=std.hash.crc32(w.view_of())
     w.push_u32_le(sum)
@@ -62,14 +76,14 @@ fn valid_pipeline(p: Video) -> bool {
     // exported directly as PNG indices into a 64-entry palette.
     for color in p.colors { if color>63 { return false } }
     for pixel in p.frame { if pixel>63 { return false } }
-    p.port<=7 && p.line<=p.last_line && p.dot<=340 && p.fine<8 && p.count<=8 && p.scan<=511 && p.oam_row<32 &&
+    p.line<=p.last_line && p.dot<=340 && p.fine<8 && p.count<=8 && p.scan<=511 && p.oam_row<32 &&
         p.skip<=3 && p.scan>=p.skip.to_u64() && p.quad<=3 &&
         p.v<32768 && p.t<32768 && p.refreshed<=p.ticks && p.ticks<0x8000000000000000 &&
         p.frames<=p.ticks
 }
 
 fn valid_sound(a: Synth) -> bool {
-    if a.phase>=sample_clock(a) || !(a.dc>=0.0 && a.dc<=1.1) || a.dac>127 ||
+    if a.phase>=sample_clock(a) || !(a.dc>=0.0 && a.dc<=2.1) || a.dac>127 ||
         a.countdown==0 || a.countdown>428 || a.bits==0 || a.bits>8 ||
         a.seq>five_end(a) || a.location<32768 || a.start<49152 || a.size==0 || a.size>4081 ||
         a.left>4081 || a.voices[2].phase>=32 { return false }
@@ -91,6 +105,12 @@ fn remap_state(mut b: Board) -> bool {
     true
 }
 
+// One of a board's two schemas, with or without a tint plane.
+fn tagged(tag: u32, schema: u32, extended: u32) -> bool {
+    let plain=tag ^ TINT_FLAG
+    tag==schema || plain==schema || tag==extended || plain==extended
+}
+
 fn thaw(mut c: Console, data: [u8]) -> bool {
     if data.len()<18 || data.len()>STATE_LIMIT || le32(data,0)!=0x32534e42 ||
         le32(data,8)!=c.bus.board.fingerprint || data[13]!=c.bus.board.id { return false }
@@ -103,17 +123,19 @@ fn thaw(mut c: Console, data: [u8]) -> bool {
     let schema=timing_schema(c)
     let extended=schema ^ PADDLE_SCHEMA ^ STATE_SCHEMA
     let tag=le32(data,4).to_u32()
+    let bare=tag ^ MOVIE_FLAG
+    let movie=tagged(bare,schema,extended) || tagged(bare ^ ODD_FLAG,schema,extended)
+    if movie { tag=bare }
     let alternate=tag ^ ODD_FLAG
-    let odd=!c.bus.board.pal && (alternate==schema || alternate==(schema ^ TINT_FLAG) ||
-        alternate==extended || alternate==(extended ^ TINT_FLAG))
+    let odd=!c.bus.board.pal && tagged(alternate,schema,extended)
     if odd { tag=alternate }
     let paddle=tag==extended || tag==(extended ^ TINT_FLAG)
     if paddle { schema=extended }
     if tag==(schema ^ TINT_FLAG) {
         if end<61454 { return false }
-        return restore_payload(mut c,data[14..end-61440],data[end-61440..end],mask,paddle,odd)
+        return restore_payload(mut c,data[14..end-61440],data[end-61440..end],mask,paddle,odd,movie)
     }
-    if tag==schema { return restore_payload(mut c,data[14..end],data[0..0],mask,paddle,odd) }
+    if tag==schema { return restore_payload(mut c,data[14..end],data[0..0],mask,paddle,odd,movie) }
     if schema!=STATE_SCHEMA { return false }
     // Previous schemas lack one or more trailing device and video fields.
     let missing:u64=match le32(data,4) {
@@ -126,10 +148,10 @@ fn thaw(mut c: Console, data: [u8]) -> bool {
     }
     let payload=data[14..end].to_vec()
     for _ in 0u64..missing { payload.push(0) }
-    restore_payload(mut c,payload,data[0..0],mask,false,false)
+    restore_payload(mut c,payload,data[0..0],mask,false,false,false)
 }
 
-fn restore_payload(mut c: Console, payload: [u8], tint: [u8], mask: u8, paddle: bool, odd: bool) -> bool {
+fn restore_payload(mut c: Console, payload: [u8], tint: [u8], mask: u8, paddle: bool, odd: bool, movie: bool) -> bool {
     // Never install a partially decoded state, even on a valid checksum.
     let copy=c.clone()
     copy.cpu.lxa_mask=mask
@@ -169,11 +191,25 @@ fn restore_payload(mut c: Console, payload: [u8], tint: [u8], mask: u8, paddle: 
         for i in 0u64..3 { if s.period[i]>4095 || s.divider[i]>4095 { return false } }
     }
     copy.bus.paddle=Paddle {}
+    copy.bus.pad_cycle=0
     if paddle {
         let _=unpack_Paddle(mut r,mut copy.bus.paddle) ?? return false
         let p=copy.bus.paddle
         if p.started>copy.bus.cycles || p.limit<196 || p.limit>516 || p.cleared>p.limit || p.low>1 ||
             (p.started!=0 && p.cleared.to_u64()>(copy.bus.cycles-p.started)/24) { return false }
+    }
+    // States without a position, including every older one, leave the movie where it is.
+    if movie {
+        copy.bus.movie_at=r.u64_le() ?? return false
+        copy.bus.movie_cycle=r.u64_le() ?? return false
+        if copy.bus.movie_at & 1 != 0 || copy.bus.movie_at>67108864 { return false }
+    }
+    copy.bus.board.s5b=Sunsoft5b {}
+    if copy.bus.board.id==69 && r.remaining()!=0 {
+        let tag=r.u32_le() ?? return false
+        let _=unpack_Sunsoft5b(mut r,mut copy.bus.board.s5b) ?? return false
+        let s=copy.bus.board.s5b
+        if tag!=SUNSOFT_SCHEMA || !s.used || s.elapsed>15 || s.ramp>63 || s.lfsr==0 || s.lfsr>0x1ffff { return false }
     }
     if r.remaining()!=0 || copy.bus.video.pending_mask>511 || copy.bus.dma>256 || copy.bus.cycles>=0x4000000000000000 ||
         !valid_pipeline(copy.bus.video) || !valid_sound(copy.bus.synth) ||
