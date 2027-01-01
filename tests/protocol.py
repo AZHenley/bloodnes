@@ -48,9 +48,9 @@ def expect_error(nes,op,**arguments):
     before=nes.request('status')
     try:
         nes.request(op,**arguments)
-    except ValueError:
+    except ValueError as error:
         assert before==nes.request('status')
-        return
+        return str(error)
     raise AssertionError((op,arguments))
 
 
@@ -114,6 +114,11 @@ def checks(rom):
         expect_error(nes,'run',moves=[[9,1,2],[0,0,0]])
         expect_error(nes,'predict',paths=[[[3,1,0]],[[1,256,1]]])
         expect_error(nes,'run',moves=[[3601,0,0]])
+        # One-frame steps reach the step limit long before the frame budget.
+        assert call('predict',paths=[[[1,0,0]]*256])[0]['frame']==call('status')['frame']+256
+        for op,arguments in [('run',dict(moves=[[1,0,0]]*257)),('predict',dict(paths=[[[1,0,0]]*257]))]:
+            message=expect_error(nes,op,**arguments)
+            assert '256 steps' in message,message
         for invalid in ([1,0,1,0],[1,0,0,4096],[1,0,1,0,0,1],[1,0,0,256,0,1],[1,0,0,0,241,1],
                         [1,0,0,0,0,2],[1,0,0,0,0,0,0],
                         [1,0,'paddle',161,0],[1,0,'paddle',80,2],[1,0,'paddle',0]):

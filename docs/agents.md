@@ -33,8 +33,10 @@ Use `nes.image()` for PNG bytes, `nes.ram()` for internal RAM and
 `nes.sprites()` for visible OAM entries. The wire format uses
 `{"op":"run","moves":[[60,8,0]],"until":[10,256]}` to hold Start on
 port one for up to 60 frames or until byte 10 changes. Use 0–255 in
-place of 256 for equality. Predictions share a 3,600-frame budget across
-up to 64 paths. Checkpoint slots 0–15 last for the session.
+place of 256 for equality. A run takes up to 256 steps and 3,600 frames.
+Send a longer movie in several calls. Predictions share one 3,600-frame
+budget across up to 64 paths of 256 steps each. Checkpoint slots 0–15
+last for the session.
 
 Use `end, data = nes.sample(steps, watch=[1, 2])` to collect these
 addresses at **every** frame boundary. The returned bytes are in frame
