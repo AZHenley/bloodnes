@@ -622,7 +622,7 @@ a half-frame step and count length clocks. From power-on, all eleven now print
 on the cycle after a step counted as a second clock. After Reset, 2 and 6 pass
 or fail depending on the CPU phase. On an
 [NES](https://forums.nesdev.org/viewtopic.php?t=11174) they also did both, and
-1, 3, 4, 5, 7 and 8 passed. The thread has no result for 11.
+1, 3, 4, 5 and 7 to 10 passed. The thread has no result for 11.
 
 ## Cross-core accuracy
 

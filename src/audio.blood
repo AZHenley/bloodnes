@@ -246,8 +246,9 @@ fn mixed_tick(mut a: Synth, cycle: u64, expansion: f64, scale: f64) {
     if a.pending>0 {
         a.pending-=1
         if a.pending==0 {
-            // A half-frame step on the previous cycle is still clocking the
-            // channels. The write extends that pulse and adds no second one.
+            // On the chip the half-frame steps and this write feed one gate.
+            // In the same APU cycle they give one clock, so a write right
+            // after a step adds none.
             let held=half_step(a,a.seq-1)
             a.seq=0
             a.five=a.next_five
