@@ -14,11 +14,22 @@ static void capture_edges(retro_video_refresh_t callback) {
     retro_set_video_refresh(fingerprint);
 }
 
+// Read RAM after retro_run returns, not inside the video callback.
+static FILE *memory;
+static void snapshot(void) {
+    retro_run();
+    const void *ram=retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
+    if (!ram || retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM)<2048 ||
+        fwrite(ram,2048,1,memory)!=1) exit(9);
+}
+
+#define retro_run snapshot
 #define retro_set_video_refresh capture_edges
 #define main frontend
 #include "core_host.c"
 #undef main
 #undef retro_set_video_refresh
+#undef retro_run
 
 static void fingerprint(const void *buf,unsigned w,unsigned h,size_t pitch) {
     if (!buf || w!=256 || h!=240 || (bpp!=2 && bpp!=4) || pitch<w*bpp) exit(9);
@@ -40,8 +51,9 @@ static void fingerprint(const void *buf,unsigned w,unsigned h,size_t pitch) {
 
 int main(int argc,char **argv) {
     trace=fopen("reference.bin","wbx");
-    if(!trace) return 9;
+    memory=fopen("system.bin","wbx");
+    if(!trace || !memory) return 9;
     int status=frontend(argc,argv);
-    if(fclose(trace)) return 9;
+    if(fclose(trace) || fclose(memory)) return 9;
     return status;
 }

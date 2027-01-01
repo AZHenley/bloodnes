@@ -14,8 +14,14 @@ pub fn main() fails { std.sys.IoError } {
             if pads.len()!=0 && pads.len()!=2*count { return std.sys.Process.exit(2) }
             let board=cartridge(data) ?? return std.sys.Process.exit(2)
             let fast=power(move board)
+            if pads.len()!=0 {
+                let dot=std.os.env("BLOODNES_POWER_DOT") ?? "auto"
+                let odd=std.os.env("BLOODNES_POWER_ODD") ?? "0"
+                if !configure_raster(mut fast,dot,odd) { return std.sys.Process.exit(2) }
+            }
             fast.bus.synth.audible=pads.len()!=0 || data[16] & 1 != 0
             let trace=std.bytes.Bytes.new()
+            let memory=std.bytes.Bytes.new()
             let cold=fast.clone()
             let reference=fast.clone()
             for tick in 0u64..count {
@@ -62,11 +68,17 @@ pub fn main() fails { std.sys.IoError } {
                         break
                     }
                 }
-                if pads.len()!=0 { trace.push_u64_le(edge_hash(fast.bus.video)) }
+                if pads.len()!=0 {
+                    trace.push_u64_le(edge_hash(fast.bus.video))
+                    memory.push_bytes(fast.bus.memory[0..])
+                }
                 fast.bus.synth.pcm.clear()
                 reference.bus.synth.pcm.clear()
             }
-            if pads.len()!=0 { std.sys.Fs.write_atomic("${file}.edges",trace.view_of())? }
+            if pads.len()!=0 {
+                std.sys.Fs.write_atomic("${file}.edges",trace.view_of())?
+                std.sys.Fs.write_atomic("${file}.ram",memory.view_of())?
+            }
         }
         if failures!=0 { std.sys.Process.exit(1) }
     }

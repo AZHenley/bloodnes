@@ -116,6 +116,51 @@ for 1,014 of them. In Rad Racer all 2 KiB of CPU RAM matched both Mesen 2
 and Nestopia at all 1,500 frame boundaries. Several differences appear near
 the right edge on scanlines with mid-line scroll changes.
 
+### Five games with the most unmatched frames
+
+Use repeated `--game` arguments to run a subset. The JSON includes exact
+2 KiB CPU RAM matches per core in command-line order. It also lists two
+overlapping groups of unmatched pictures. One group has identical RAM to
+at least one reference on the same frame. In the other group, all the
+references agree on the same nonblank picture boundaries at that frame.
+
+```sh
+python3 tests/game_timing.py "$GAMES" --frames 10000 \
+  --game Excitebike --game "Mega Man III" --game "Kirby's Adventure" \
+  --game "Rad Racer" --game "Life Force" \
+  --include "$HEADERS" --core "$MESEN2" --core "$NESTOPIA" --core "$FCEUMM" \
+  --output .cache/five-games.json
+```
+
+Here are the first 1,500 frames per game with the default startup settings.
+
+| Game | Unmatched pictures | Unmatched with identical RAM | Unmatched with all references agreeing |
+| --- | ---: | ---: | ---: |
+| Excitebike | 332 | 0 | 0 |
+| Mega Man III | 233 | 85 | 1 |
+| Kirby's Adventure | 159 | 0 | 3 |
+| Rad Racer | 150 | 150 | 26 |
+| Life Force | 140 | 1 | 1 |
+
+The 31 pictures where the three references agreed differed by 5 to 34
+horizontal or vertical color boundaries each. For example, in Life Force
+at frame 335 the five differences were along the left edge. The other
+983 pictures remain unresolved. Reference agreement alone cannot tell us
+what an NES would show.
+
+Over 10,000 frames per game, the optimized and single-dot paths matched
+on all 50,000 frames and 25,000 intermediate checks. The scripts release
+the controls by frame 1,551. Rad Racer and Mega Man III had no further
+unmatched pictures after frames 610 and 1,249 respectively. In Excitebike
+the paths diverged continuously from frame 1,173 through 10,000. Counting
+each divergent picture separately can magnify a single earlier difference.
+
+For sensitivity checks, use `--dot` and `--odd` to change only Bloodnes's
+NTSC startup. With `--odd` alone, Life Force went from 140 unmatched
+pictures to 11 in the short run, while Excitebike went from 332 to 445.
+The [six-race recording](top-ten.md) uses dot 26 and odd parity. The
+default remains dot 21 and even parity.
+
 ## Check a cartridge library for changes
 
 Run a fixed input sequence before and after changing the emulator. These

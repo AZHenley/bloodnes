@@ -25,8 +25,9 @@ def games():
     return rows
 
 
-def resolve(folder):
-    rows = games()
+def resolve(folder, rows=None):
+    if rows is None:
+        rows = games()
     wanted = {row['sha256'] for row in rows}
     found = {}
     for path in sorted(folder.rglob('*')):
