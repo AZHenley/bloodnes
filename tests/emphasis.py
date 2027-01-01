@@ -4,6 +4,7 @@ from itertools import groupby
 import json
 from pathlib import Path
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import zlib
 
@@ -12,6 +13,7 @@ from agent import EXE
 from compare import core_hosts
 from states import checked
 
+ROOT=Path(__file__).resolve().parents[1]
 # PPUMASK grayscale on the cold-boot backdrop selects color $00.
 GRAY=(0x626262,0x674837,0x376037,0x43472a,0x4f4680,0x4f3a4f,0x37464f,0x3c3c3c)
 
@@ -117,7 +119,12 @@ def main():
         assert report['video']==h,report
         if args.core:
             compare(args,Path(tmp).resolve(),rom.resolve(),pads.resolve())
-    print('PASS timed NTSC stripes, PNG, desktop raster and cross-process snapshot')
+    # Only a plain run may write the table. A misspelled check is an error.
+    for option,code in [('--check',0),('--help',0),('--chekc',2)]:
+        table=(ROOT/'src/display.blood').stat().st_mtime_ns
+        done=subprocess.run([sys.executable,ROOT/'tools/emphasis.py',option],capture_output=True)
+        assert done.returncode==code and table==(ROOT/'src/display.blood').stat().st_mtime_ns,option
+    print('PASS timed NTSC stripes, PNG, desktop raster, cross-process snapshot and generator options')
 
 
 if __name__=='__main__':
