@@ -66,7 +66,39 @@ DARTS = (
 )
 
 
+def bowling_stream():
+    """Play a single 300 game of Championship Bowling from power-on."""
+    buttons = bytearray(583)
+    buttons[31] = buttons[151] = 8
+    for frame in (252, 269, 286, 303, 321):
+        buttons[frame] = 1
+    # Each throw gets 1,100 frames including the pinsetter animation.
+    # Wait, left hold, release, then the intervals between three A presses.
+    throws = (
+        (0, 45, 2, 23, 33), (4, 34, 2, 19, 32), (11, 38, 2, 23, 32),
+        (0, 36, 2, 23, 33), (9, 30, 2, 19, 32), (0, 36, 2, 23, 33),
+        (0, 36, 2, 23, 33), (9, 51, 2, 28, 33), (10, 54, 2, 23, 32),
+        (4, 56, 2, 28, 33), (5, 54, 1, 19, 34), (4, 52, 2, 19, 33),
+    )
+    for wait, left, release, aim, power in throws:
+        roll = bytearray(1100)
+        roll[wait:wait+left] = bytes([64])*left
+        first = wait + left + release
+        roll[first] = 1
+        roll[first+aim:first+aim+2] = bytes([1, 1])
+        roll[first+aim+power] = 1
+        buttons.extend(roll)
+    stream = bytearray(3*len(buttons))
+    stream[1::3] = buttons
+    return bytes(stream)
+
+
 def match_stream(name, frames):
+    if name == 'match147':
+        data = bowling_stream()
+        if len(data) != 3*frames:
+            raise ValueError('expected a full Championship Bowling game')
+        return data
     if name in WHEEL:
         data = wheel(name)
         if len(data) != 3*frames:

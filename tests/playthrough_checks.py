@@ -377,6 +377,18 @@ class ControllerTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 match_stream(name, frames)
 
+    def test_perfect_bowling_inputs(self):
+        stream = match_stream('match147', 13783)
+        self.assertFalse(any(stream[::3]) or any(stream[2::3]))
+        buttons = stream[1::3]
+        self.assertEqual(len(buttons), 583 + 12*1100)
+        for i in range(583, len(buttons), 1100):
+            roll = buttons[i:i+1100]
+            self.assertIn(64, roll)
+            self.assertEqual(roll.count(b'\x00\x01'), 3)
+        with self.assertRaises(ValueError):
+            match_stream('match147', 13782)
+
     def test_alternate_payloads(self):
         from playthroughs import variant_cases
         with (HERE/'playthroughs.csv').open() as file:

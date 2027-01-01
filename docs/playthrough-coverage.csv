@@ -112,7 +112,7 @@ Castlevania,miss,poll001 poll044 tas3865 tas6630
 Castlevania II: Simon's Quest,miss,tas1119 tas290 tas3400 tas933
 Castlevania III: Dracula's Curse,miss,poll014 tas2753 tas4218 tas4895 tas6974 tas7006
 Caveman Games,review,sub5336
-Championship Bowling,review,tas5064
+Championship Bowling,result,match147 tas5064
 Championship Pool,unrouted,
 "Chessmaster, The",miss,tas5221
 "Chip 'n Dale Rescue Rangers 2, Disney's",miss,tas1995 tas2044 tas3942 tas6418 tas918
@@ -164,7 +164,7 @@ Donkey Kong 3,review,tas2175 tas5172
 Donkey Kong Classics,miss,sub7903 sub7904
 Donkey Kong Jr.,miss,tas1078 tas1388
 Donkey Kong Jr. Math,result,tas4880
-Double Dare,miss,tas2174 tas3079
+Double Dare,result,tas2174 tas3079
 Double Dragon,ending,legacy08 tas3211
 Double Dragon II: The Revenge,ending,legacy07 legacy09 tas2607
 Double Dragon III: The Sacred Stones,miss,tas1156 tas3409 tas805 tas882
@@ -453,7 +453,7 @@ R.C. Pro-Am II,miss,tas4909
 Racket Attack,unrouted,
 Rad Racer,ending,legacy16 tas2847
 Rad Racer II,ending,sub1151 sub1152 sub1188
-Raid on Bungeling Bay,review,tas3396
+Raid on Bungeling Bay,result,tas3396
 Rainbow Islands,miss,tas2178
 Rally Bike,milestone,tas4992
 Rambo,ending,tas4216
@@ -652,7 +652,7 @@ Wizardry: Proving Grounds of the Mad Overlord,miss,tas1227
 Wizards & Warriors,ending,legacy18 legacy19 tas929 tas956
 Wizards & Warriors III,ending,tas2867 tas298 tas316 tas401
 Wolverine,ending,tas3207 tas3258
-World Champ,review,tas5940
+World Champ,ending,tas5940
 World Class Track Meet,result,track002
 World Games,miss,tas4863
 Wrath of the Black Manta,ending,tas2574

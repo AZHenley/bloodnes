@@ -1,10 +1,10 @@
 # Full-length playthroughs
 
-We tried 886 distinct controller recordings on 493 games.
-We reviewed endings in 103 games and match, race or score outcomes in 38 more.
+We tried 887 distinct controller recordings on 493 games.
+We reviewed endings in 104 games and match, race or score outcomes in 41 more.
 Other completed matches included 1 draw and 30 losses.
-Another 4 reached a milestone short of a full ending. Of the rest, 192 missed a target,
-2 halted and 123 still need review.
+Another 4 reached a milestone short of a full ending. Of the rest, 191 missed a target,
+2 halted and 120 still need review.
 We count each game once by its strongest observed outcome. A game with a
 successful route can still have other routes that fail. These are selected
 paths, including tool-assisted shortcuts and glitches.
@@ -260,7 +260,7 @@ runs straight through without restoring a saved state.
 
 ## Scripted matches
 
-[Twenty-nine controller scripts](../tests/match_inputs.py) play sports games
+[Thirty controller scripts](../tests/match_inputs.py) play sports games
 from power-on. These tests use the normal game controls. They confirm
 the menus, play and postgame transition on the specific path tested.
 Holding the pad neutral from frame 3,600 changed the picture at frame
@@ -284,6 +284,7 @@ can verify the postgame transition even if the bot lost badly.
 | John Elway’s Quarterback | End of Game, New York lost to San Francisco | 81,140 |
 | Roundball | Gold beat Blue 99–0 | 82,800 |
 | Magic Darts | Solo 301, first-place screen | 7,920 |
+| Championship Bowling | Twelve strikes and a perfect 300 | 13,783 |
 | Super Spike V’Ball on the two-game cartridge | Daytona, Game Over at 3–15 | 10,800 |
 | Tag Team Wrestling | Strong Bads won the first bout | 5,400 |
 | Ultimate League Soccer | France 0–27 England | 60,900 |
@@ -307,6 +308,15 @@ Nestopia matched all 17 pictures sampled in Bad News Baseball. Both
 reference cores matched all eight in George Foreman’s KO Boxing.
 Neither core matched a sampled picture in Hoops, Magic Johnson’s Fast
 Break or Pro Sport Hockey.
+
+In Championship Bowling the original recording knocked down eight pins on
+the first roll. Starting from the same menu selections, we searched for
+strikes by varying the leftward movement and the timing of three A presses.
+The first nine strikes left a difficult tenth frame. Replaying from the
+eighth roll with different inputs yielded twelve consecutive strikes.
+The resulting script uses only controller input from power-on. Nestopia
+matched 11 of 12 sampled pictures, including the score of 300. FCEUmm
+matched none. A supplemental Mesen 2 run matched all 12.
 
 In Magic Darts we tested five ways to time the A button over each
 600-frame window. The bot kept the ten selected sequences and replayed
@@ -625,12 +635,25 @@ listed under the filename in the route log.
 
 ## Compare independent cores
 
-The [comparison log](route-comparisons.csv) covers 263 recordings across
-220 games. Of 11,157 sampled pictures, 1,515 matched both cores, 2,272
-matched only FCEUmm, 839 matched only Nestopia, 6,369 differed from both
+The [comparison log](route-comparisons.csv) covers 267 recordings across
+224 games. Of 11,213 sampled pictures, 1,515 matched both cores, 2,290
+matched only FCEUmm, 851 matched only Nestopia, 6,395 differed from both
 and 162 were inconclusive. The sample includes 69 missed routes and
 favors recordings with reviewed outcomes. Longer routes contribute more
 samples. These totals do not estimate the percentage of games that work.
+
+World Champ reached the heavyweight title, retirement message and The End
+with one extra idle frame at startup. With the original timing, Nestopia
+matched one sample and FCEUmm matched none. With the extra frame on all
+cores, FCEUmm matched 12 of 14 samples including the ending. Nestopia
+matched two. The comparison table retains the original timing.
+
+Double Dare won the quiz and cleared the obstacle course for $3,000 in
+prizes. Keeping the recording's first frame fixed an earlier stall at
+character selection. FCEUmm matched all 18 samples. Nestopia matched none.
+In Raid on Bungeling Bay, starting with striped RAM instead of zeroes
+cleared all six factories and showed COMPLETE before a new map began.
+Neither reference matched a sample. We count one map as a separate goal.
 
 Both Hydlide recordings reached the rescue and the Congratulations
 message after Varalys. FCEUmm and Nestopia matched the picture edges at
