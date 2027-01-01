@@ -239,6 +239,28 @@ test "MMC6 RAM mirrors two independently protected halves and resets permissions
     assert work_read(b,0x7200,13)==13
 }
 
+test "MC-ACC clocks its counter on the first of every eight A12 falls" {
+    let raw=board_fixture(4)
+    raw[7]=8
+    raw[8]=48
+    let b=cartridge(raw) ?? return assert false
+    switch_bank(mut b,0xc000,1,1)
+    switch_bank(mut b,0xe001,0,2)
+    for lead in [0u64,3,8] {
+        for i in 0u64..lead { address_line(mut b,4096,8*i); address_line(mut b,0,8*i+4) }
+        // $C001 also restarts the group of eight.
+        switch_bank(mut b,0xe000,0,3)
+        switch_bank(mut b,0xe001,0,4)
+        switch_bank(mut b,0xc001,0,5)
+        for i in 1u64..10 {
+            address_line(mut b,4096,100+8*i)
+            assert !b.irq
+            address_line(mut b,0,104+8*i)
+            assert b.irq==(i==9)
+        }
+    }
+}
+
 test "MMC6 and NEC MMC3 disagree when the IRQ latch is zero" {
     for sub in [1u8,4u8] {
         let raw=board_fixture(4)
