@@ -50,6 +50,12 @@ def main():
         for data in (b'',b'x'):
             frames.write_bytes(data)
             assert subprocess.run(cmd,capture_output=True).returncode==1 and not pads.exists()
+        # run and test refuse a truncated file and extra arguments as well.
+        for command in ('run','test'):
+            for data,extra,code in [(b'\xa5\x46',[],0),(b'\xa5\x46\x19',[],1),(b'\xa5\x46',['--unplugged'],1)]:
+                frames.write_bytes(data)
+                r=subprocess.run([BINARY,command,rom,'2',png,frames,*extra],capture_output=True)
+                assert r.returncode==code,f'{command}, {len(data)} bytes, {extra}: exit {r.returncode}'
         with Bloodnes(rom) as nes:
             action=[dict(frames=1,p1='A',unplugged=True)]
             expect_error(nes,'run',moves=[[1,0,'unplugged',0]])

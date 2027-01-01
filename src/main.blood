@@ -288,11 +288,12 @@ pub fn main() fails { std.sys.IoError } {
             return
         }
         if args[0]=="run" || args[0]=="test" {
-            if args.len()<3 { return fatal("run ROM frames [pixels] [inputs]") }
+            if args.len()<3 || args.len()>5 { return fatal("${args[0]} ROM frames [pixels] [inputs]") }
             let n=std.num.parse_u64(args[2]) ?? 0
             if n==0 || n>10000000 { return fatal("invalid frame count") }
             let c=move machine
-            let pads=if args.len()>=5 { std.sys.Fs.read(args[4])? } else { zeros(0) }
+            let pads=if args.len()==5 { std.sys.Fs.read(args[4])? } else { zeros(0) }
+            if pads.len()%2!=0 { return fatal("expected two pad bytes per frame") }
             let waiting:u64=0
             for i in 0u64..n {
                 if i*2+1<pads.len() { c.bus.pads=[pads[i*2],pads[i*2+1]] } else { c.bus.pads=[0,0] }
