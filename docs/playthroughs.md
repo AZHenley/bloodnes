@@ -1,8 +1,8 @@
 # Full-length playthroughs
 
-We tried 880 distinct controller recordings on 487 games.
+We tried 883 distinct controller recordings on 490 games.
 We reviewed endings in 102 games and match, race or score outcomes in 37 more.
-Other completed matches included 1 draw and 24 losses.
+Other completed matches included 1 draw and 27 losses.
 Another 4 reached a milestone short of a full ending. Of the rest, 192 missed a target,
 2 halted and 125 still need review.
 We count each game once by its strongest observed outcome. A game with a
@@ -257,7 +257,7 @@ runs straight through without restoring a saved state.
 
 ## Scripted matches
 
-[Twenty-three controller scripts](../tests/match_inputs.py) play sports games
+[Twenty-six controller scripts](../tests/match_inputs.py) play sports games
 from power-on. These tests use the normal game controls. They confirm
 the menus, play and postgame transition on the specific path tested.
 Holding the pad neutral from frame 3,600 changed the picture at frame
@@ -281,6 +281,9 @@ can verify the postgame transition even if the bot lost badly.
 | John Elway’s Quarterback | End of Game, New York lost to San Francisco | 81,140 |
 | Roundball | Gold beat Blue 99–0 | 82,800 |
 | Magic Darts | Solo 301, first-place screen | 7,920 |
+| Super Spike V’Ball on the two-game cartridge | Daytona, Game Over at 3–15 | 10,800 |
+| Tag Team Wrestling | Strong Bads won the first bout | 5,400 |
+| Ultimate League Soccer | France 0–27 England | 60,900 |
 | Magic Johnson’s Fast Break | Fourth-quarter statistics, 0–250 | 88,200 |
 | Hoops | Jammer beat Mr. Doc in a game to ten | 14,610 |
 | Ultimate Basketball | New York 0–42 Los Angeles | 45,000 |
@@ -306,6 +309,17 @@ six, went bust, and finished on exactly zero in round seven at frame 7,020.
 The solo winner screen appeared during the following 900 idle frames.
 This tests one 301 game. Neither reference core matched any of the eight
 sampled pictures. Other darts modes still need their own tests.
+
+The complete Super Spike V’Ball / Nintendo World Cup cartridge played
+through the first American Circuit volleyball match. Both reference
+cores matched all nine samples, including Game Over. The soccer half
+of that cartridge still needs a full match.
+
+In Ultimate League Soccer, France lost 0–27 to England. The game
+displayed the result at frame 60,900 and Game Over at 61,200. Continuing
+past the title screen produced a France–Brazil demo. Its 3–2 score belongs
+to the demo. Nestopia matched the France–England result screen at frame
+60,900. That was its only match in 37 samples. FCEUmm matched none.
 
 The first Tecmo Super Bowl script kept switching defenders before the snap.
 The Cyberball run stalled with 2:51 on the clock. After frame 3,600 we
@@ -584,9 +598,9 @@ listed under the filename in the route log.
 
 ## Compare independent cores
 
-The [comparison log](route-comparisons.csv) covers 254 recordings across
-212 games. Of 10,949 sampled pictures, 1,442 matched both cores, 2,265
-matched only FCEUmm, 757 matched only Nestopia, 6,323 differed from both
+The [comparison log](route-comparisons.csv) covers 257 recordings across
+215 games. Of 11,001 sampled pictures, 1,451 matched both cores, 2,265
+matched only FCEUmm, 759 matched only Nestopia, 6,364 differed from both
 and 162 were inconclusive. The sample includes 69 missed routes and
 favors recordings with reviewed outcomes. Longer routes contribute more
 samples. These totals do not estimate the percentage of games that work.

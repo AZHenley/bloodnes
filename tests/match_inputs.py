@@ -29,6 +29,9 @@ MATCHES = {
     'match137': (3, 0),  # John Elway's Quarterback
     'match138': (5, 1),  # Roundball
     'match139': (3, 0),  # Magic Darts
+    'match140': (7, 2),  # Super Spike V'Ball on the two-game cartridge
+    'match141': (4, 4),  # Tag Team Wrestling
+    'match142': (3, 0),  # Ultimate League Soccer
 }
 
 
@@ -80,11 +83,11 @@ def match_stream(name, frames):
     # Preserve the opening menu and first play when trying a different
     # cadence. In particular, rapid changes can prevent the football snap.
     cycle = None
-    if name in ('match017', 'match132', 'match137'):
+    if name in ('match017', 'match132', 'match137', 'match142'):
         cycle = bytes([129])*6 + bytes([128])*42 + bytes(312)
-    elif name in ('match019', 'match134'):
+    elif name in ('match019', 'match134', 'match140'):
         cycle = bytes([65])*6 + bytes([64])*42 + bytes(17) + bytes([2])*6 + bytes(169)
-    elif name in ('match133', 'match135', 'match138'):
+    elif name in ('match133', 'match135', 'match138', 'match141'):
         cycle = loop
     split = min(3600, frames) if cycle else frames
     stream = bytearray(3*frames)
