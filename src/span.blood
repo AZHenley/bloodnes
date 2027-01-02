@@ -43,6 +43,368 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
         }
         let op=code[i]
         let arg=code[i+1]
+        // Constants let the compiler combine addressing and ALU work into
+        // one dispatch. Slow addresses fall through with no state change.
+        // Begin generated cases (tools/dispatch.py)
+        match op {
+            0x04 => { latch=ram[arg.to_u64()]; read_op(mut r,0x04,latch); r.pc+=2; left-=3; continue }
+            0x05 => { latch=ram[arg.to_u64()]; read_op(mut r,0x05,latch); r.pc+=2; left-=3; continue }
+            0x06 => { latch=shift_value(mut r,0,ram[arg.to_u64()]); ram[arg.to_u64()]=latch; previous=0; r.pc+=2; left-=5; continue }
+            0x07 => { latch=shift_value(mut r,0,ram[arg.to_u64()]); ram[arg.to_u64()]=latch; previous=0; read_op(mut r,0x07,latch); r.pc+=2; left-=5; continue }
+            0x09 => { latch=arg; read_op(mut r,0x09,arg); r.pc+=2; left-=2; continue }
+            0x0a => { register_op(mut r,0x0a); latch=arg; r.pc+=1; left-=2; continue }
+            0x0b => { latch=arg; read_op(mut r,0x0b,arg); r.pc+=2; left-=2; continue }
+            0x0d => {
+                let base=word(arg,code[i+2]); let addr=base
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    read_op(mut r,0x0d,latch); left-=4; r.pc+=3; continue
+                }
+            }
+            0x14 => { latch=ram[(arg+r.x).to_u64()]; read_op(mut r,0x14,latch); r.pc+=2; left-=4; continue }
+            0x15 => { latch=ram[(arg+r.x).to_u64()]; read_op(mut r,0x15,latch); r.pc+=2; left-=4; continue }
+            0x16 => { if left<6 { break }; latch=shift_value(mut r,0,ram[(arg+r.x).to_u64()]); ram[(arg+r.x).to_u64()]=latch; previous=0; r.pc+=2; left-=6; continue }
+            0x17 => { if left<6 { break }; latch=shift_value(mut r,0,ram[(arg+r.x).to_u64()]); ram[(arg+r.x).to_u64()]=latch; previous=0; read_op(mut r,0x17,latch); r.pc+=2; left-=6; continue }
+            0x18 => { register_op(mut r,0x18); latch=arg; r.pc+=1; left-=2; continue }
+            0x19 => {
+                let base=word(arg,code[i+2]); let addr=base+r.y.to_u16()
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    if (base^addr) & 0xff00 != 0 { left-=1 }
+                    read_op(mut r,0x19,latch); left-=4; r.pc+=3; continue
+                }
+            }
+            0x1d => {
+                let base=word(arg,code[i+2]); let addr=base+r.x.to_u16()
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    if (base^addr) & 0xff00 != 0 { left-=1 }
+                    read_op(mut r,0x1d,latch); left-=4; r.pc+=3; continue
+                }
+            }
+            0x24 => { latch=ram[arg.to_u64()]; read_op(mut r,0x24,latch); r.pc+=2; left-=3; continue }
+            0x25 => { latch=ram[arg.to_u64()]; read_op(mut r,0x25,latch); r.pc+=2; left-=3; continue }
+            0x26 => { latch=shift_value(mut r,1,ram[arg.to_u64()]); ram[arg.to_u64()]=latch; previous=0; r.pc+=2; left-=5; continue }
+            0x27 => { latch=shift_value(mut r,1,ram[arg.to_u64()]); ram[arg.to_u64()]=latch; previous=0; read_op(mut r,0x27,latch); r.pc+=2; left-=5; continue }
+            0x29 => { latch=arg; read_op(mut r,0x29,arg); r.pc+=2; left-=2; continue }
+            0x2a => { register_op(mut r,0x2a); latch=arg; r.pc+=1; left-=2; continue }
+            0x2b => { latch=arg; read_op(mut r,0x2b,arg); r.pc+=2; left-=2; continue }
+            0x2c => {
+                let base=word(arg,code[i+2]); let addr=base
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    read_op(mut r,0x2c,latch); left-=4; r.pc+=3; continue
+                }
+            }
+            0x2d => {
+                let base=word(arg,code[i+2]); let addr=base
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    read_op(mut r,0x2d,latch); left-=4; r.pc+=3; continue
+                }
+            }
+            0x34 => { latch=ram[(arg+r.x).to_u64()]; read_op(mut r,0x34,latch); r.pc+=2; left-=4; continue }
+            0x35 => { latch=ram[(arg+r.x).to_u64()]; read_op(mut r,0x35,latch); r.pc+=2; left-=4; continue }
+            0x36 => { if left<6 { break }; latch=shift_value(mut r,1,ram[(arg+r.x).to_u64()]); ram[(arg+r.x).to_u64()]=latch; previous=0; r.pc+=2; left-=6; continue }
+            0x37 => { if left<6 { break }; latch=shift_value(mut r,1,ram[(arg+r.x).to_u64()]); ram[(arg+r.x).to_u64()]=latch; previous=0; read_op(mut r,0x37,latch); r.pc+=2; left-=6; continue }
+            0x38 => { register_op(mut r,0x38); latch=arg; r.pc+=1; left-=2; continue }
+            0x39 => {
+                let base=word(arg,code[i+2]); let addr=base+r.y.to_u16()
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    if (base^addr) & 0xff00 != 0 { left-=1 }
+                    read_op(mut r,0x39,latch); left-=4; r.pc+=3; continue
+                }
+            }
+            0x3d => {
+                let base=word(arg,code[i+2]); let addr=base+r.x.to_u16()
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    if (base^addr) & 0xff00 != 0 { left-=1 }
+                    read_op(mut r,0x3d,latch); left-=4; r.pc+=3; continue
+                }
+            }
+            0x44 => { latch=ram[arg.to_u64()]; read_op(mut r,0x44,latch); r.pc+=2; left-=3; continue }
+            0x45 => { latch=ram[arg.to_u64()]; read_op(mut r,0x45,latch); r.pc+=2; left-=3; continue }
+            0x46 => { latch=shift_value(mut r,2,ram[arg.to_u64()]); ram[arg.to_u64()]=latch; previous=0; r.pc+=2; left-=5; continue }
+            0x47 => { latch=shift_value(mut r,2,ram[arg.to_u64()]); ram[arg.to_u64()]=latch; previous=0; read_op(mut r,0x47,latch); r.pc+=2; left-=5; continue }
+            0x49 => { latch=arg; read_op(mut r,0x49,arg); r.pc+=2; left-=2; continue }
+            0x4a => { register_op(mut r,0x4a); latch=arg; r.pc+=1; left-=2; continue }
+            0x4b => { latch=arg; read_op(mut r,0x4b,arg); r.pc+=2; left-=2; continue }
+            0x4d => {
+                let base=word(arg,code[i+2]); let addr=base
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    read_op(mut r,0x4d,latch); left-=4; r.pc+=3; continue
+                }
+            }
+            0x54 => { latch=ram[(arg+r.x).to_u64()]; read_op(mut r,0x54,latch); r.pc+=2; left-=4; continue }
+            0x55 => { latch=ram[(arg+r.x).to_u64()]; read_op(mut r,0x55,latch); r.pc+=2; left-=4; continue }
+            0x56 => { if left<6 { break }; latch=shift_value(mut r,2,ram[(arg+r.x).to_u64()]); ram[(arg+r.x).to_u64()]=latch; previous=0; r.pc+=2; left-=6; continue }
+            0x57 => { if left<6 { break }; latch=shift_value(mut r,2,ram[(arg+r.x).to_u64()]); ram[(arg+r.x).to_u64()]=latch; previous=0; read_op(mut r,0x57,latch); r.pc+=2; left-=6; continue }
+            0x59 => {
+                let base=word(arg,code[i+2]); let addr=base+r.y.to_u16()
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    if (base^addr) & 0xff00 != 0 { left-=1 }
+                    read_op(mut r,0x59,latch); left-=4; r.pc+=3; continue
+                }
+            }
+            0x5d => {
+                let base=word(arg,code[i+2]); let addr=base+r.x.to_u16()
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    if (base^addr) & 0xff00 != 0 { left-=1 }
+                    read_op(mut r,0x5d,latch); left-=4; r.pc+=3; continue
+                }
+            }
+            0x64 => { latch=ram[arg.to_u64()]; read_op(mut r,0x64,latch); r.pc+=2; left-=3; continue }
+            0x65 => { latch=ram[arg.to_u64()]; read_op(mut r,0x65,latch); r.pc+=2; left-=3; continue }
+            0x66 => { latch=shift_value(mut r,3,ram[arg.to_u64()]); ram[arg.to_u64()]=latch; previous=0; r.pc+=2; left-=5; continue }
+            0x67 => { latch=shift_value(mut r,3,ram[arg.to_u64()]); ram[arg.to_u64()]=latch; previous=0; read_op(mut r,0x67,latch); r.pc+=2; left-=5; continue }
+            0x69 => { latch=arg; read_op(mut r,0x69,arg); r.pc+=2; left-=2; continue }
+            0x6a => { register_op(mut r,0x6a); latch=arg; r.pc+=1; left-=2; continue }
+            0x6b => { latch=arg; read_op(mut r,0x6b,arg); r.pc+=2; left-=2; continue }
+            0x6d => {
+                let base=word(arg,code[i+2]); let addr=base
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    read_op(mut r,0x6d,latch); left-=4; r.pc+=3; continue
+                }
+            }
+            0x74 => { latch=ram[(arg+r.x).to_u64()]; read_op(mut r,0x74,latch); r.pc+=2; left-=4; continue }
+            0x75 => { latch=ram[(arg+r.x).to_u64()]; read_op(mut r,0x75,latch); r.pc+=2; left-=4; continue }
+            0x76 => { if left<6 { break }; latch=shift_value(mut r,3,ram[(arg+r.x).to_u64()]); ram[(arg+r.x).to_u64()]=latch; previous=0; r.pc+=2; left-=6; continue }
+            0x77 => { if left<6 { break }; latch=shift_value(mut r,3,ram[(arg+r.x).to_u64()]); ram[(arg+r.x).to_u64()]=latch; previous=0; read_op(mut r,0x77,latch); r.pc+=2; left-=6; continue }
+            0x79 => {
+                let base=word(arg,code[i+2]); let addr=base+r.y.to_u16()
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    if (base^addr) & 0xff00 != 0 { left-=1 }
+                    read_op(mut r,0x79,latch); left-=4; r.pc+=3; continue
+                }
+            }
+            0x7d => {
+                let base=word(arg,code[i+2]); let addr=base+r.x.to_u16()
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    if (base^addr) & 0xff00 != 0 { left-=1 }
+                    read_op(mut r,0x7d,latch); left-=4; r.pc+=3; continue
+                }
+            }
+            0x80 => { latch=arg; read_op(mut r,0x80,arg); r.pc+=2; left-=2; continue }
+            0x82 => { latch=arg; read_op(mut r,0x82,arg); r.pc+=2; left-=2; continue }
+            0x84 => { latch=r.y; ram[arg.to_u64()]=latch; previous=0; r.pc+=2; left-=3; continue }
+            0x85 => { latch=r.a; ram[arg.to_u64()]=latch; previous=0; r.pc+=2; left-=3; continue }
+            0x86 => { latch=r.x; ram[arg.to_u64()]=latch; previous=0; r.pc+=2; left-=3; continue }
+            0x87 => { latch=r.a & r.x; ram[arg.to_u64()]=latch; previous=0; r.pc+=2; left-=3; continue }
+            0x88 => { register_op(mut r,0x88); latch=arg; r.pc+=1; left-=2; continue }
+            0x89 => { latch=arg; read_op(mut r,0x89,arg); r.pc+=2; left-=2; continue }
+            0x8a => { register_op(mut r,0x8a); latch=arg; r.pc+=1; left-=2; continue }
+            0x8b => { latch=arg; read_op(mut r,0x8b,arg); r.pc+=2; left-=2; continue }
+            0x8c => {
+                let base=word(arg,code[i+2]); let addr=base
+                if base<8192 && addr<8192 {
+                    latch=r.y; ram[(addr & 2047).to_u64()]=latch; previous=0
+                    left-=4; r.pc+=3; continue
+                }
+            }
+            0x8d => {
+                let base=word(arg,code[i+2]); let addr=base
+                if base<8192 && addr<8192 {
+                    latch=r.a; ram[(addr & 2047).to_u64()]=latch; previous=0
+                    left-=4; r.pc+=3; continue
+                }
+            }
+            0x8e => {
+                let base=word(arg,code[i+2]); let addr=base
+                if base<8192 && addr<8192 {
+                    latch=r.x; ram[(addr & 2047).to_u64()]=latch; previous=0
+                    left-=4; r.pc+=3; continue
+                }
+            }
+            0x94 => { latch=r.y; ram[(arg+r.x).to_u64()]=latch; previous=0; r.pc+=2; left-=4; continue }
+            0x95 => { latch=r.a; ram[(arg+r.x).to_u64()]=latch; previous=0; r.pc+=2; left-=4; continue }
+            0x96 => { latch=r.x; ram[(arg+r.y).to_u64()]=latch; previous=0; r.pc+=2; left-=4; continue }
+            0x97 => { latch=r.a & r.x; ram[(arg+r.y).to_u64()]=latch; previous=0; r.pc+=2; left-=4; continue }
+            0x98 => { register_op(mut r,0x98); latch=arg; r.pc+=1; left-=2; continue }
+            0x99 => {
+                let base=word(arg,code[i+2]); let addr=base+r.y.to_u16()
+                if base<8192 && addr<8192 {
+                    latch=r.a; ram[(addr & 2047).to_u64()]=latch; previous=0
+                    left-=5; r.pc+=3; continue
+                }
+            }
+            0x9a => { register_op(mut r,0x9a); latch=arg; r.pc+=1; left-=2; continue }
+            0x9d => {
+                let base=word(arg,code[i+2]); let addr=base+r.x.to_u16()
+                if base<8192 && addr<8192 {
+                    latch=r.a; ram[(addr & 2047).to_u64()]=latch; previous=0
+                    left-=5; r.pc+=3; continue
+                }
+            }
+            0xa0 => { latch=arg; read_op(mut r,0xa0,arg); r.pc+=2; left-=2; continue }
+            0xa2 => { latch=arg; read_op(mut r,0xa2,arg); r.pc+=2; left-=2; continue }
+            0xa4 => { latch=ram[arg.to_u64()]; read_op(mut r,0xa4,latch); r.pc+=2; left-=3; continue }
+            0xa5 => { latch=ram[arg.to_u64()]; read_op(mut r,0xa5,latch); r.pc+=2; left-=3; continue }
+            0xa6 => { latch=ram[arg.to_u64()]; read_op(mut r,0xa6,latch); r.pc+=2; left-=3; continue }
+            0xa7 => { latch=ram[arg.to_u64()]; read_op(mut r,0xa7,latch); r.pc+=2; left-=3; continue }
+            0xa8 => { register_op(mut r,0xa8); latch=arg; r.pc+=1; left-=2; continue }
+            0xa9 => { latch=arg; read_op(mut r,0xa9,arg); r.pc+=2; left-=2; continue }
+            0xaa => { register_op(mut r,0xaa); latch=arg; r.pc+=1; left-=2; continue }
+            0xab => { latch=arg; read_op(mut r,0xab,arg); r.pc+=2; left-=2; continue }
+            0xac => {
+                let base=word(arg,code[i+2]); let addr=base
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    read_op(mut r,0xac,latch); left-=4; r.pc+=3; continue
+                }
+            }
+            0xad => {
+                let base=word(arg,code[i+2]); let addr=base
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    read_op(mut r,0xad,latch); left-=4; r.pc+=3; continue
+                }
+            }
+            0xae => {
+                let base=word(arg,code[i+2]); let addr=base
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    read_op(mut r,0xae,latch); left-=4; r.pc+=3; continue
+                }
+            }
+            0xb4 => { latch=ram[(arg+r.x).to_u64()]; read_op(mut r,0xb4,latch); r.pc+=2; left-=4; continue }
+            0xb5 => { latch=ram[(arg+r.x).to_u64()]; read_op(mut r,0xb5,latch); r.pc+=2; left-=4; continue }
+            0xb6 => { latch=ram[(arg+r.y).to_u64()]; read_op(mut r,0xb6,latch); r.pc+=2; left-=4; continue }
+            0xb7 => { latch=ram[(arg+r.y).to_u64()]; read_op(mut r,0xb7,latch); r.pc+=2; left-=4; continue }
+            0xb8 => { register_op(mut r,0xb8); latch=arg; r.pc+=1; left-=2; continue }
+            0xb9 => {
+                let base=word(arg,code[i+2]); let addr=base+r.y.to_u16()
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    if (base^addr) & 0xff00 != 0 { left-=1 }
+                    read_op(mut r,0xb9,latch); left-=4; r.pc+=3; continue
+                }
+            }
+            0xba => { register_op(mut r,0xba); latch=arg; r.pc+=1; left-=2; continue }
+            0xbc => {
+                let base=word(arg,code[i+2]); let addr=base+r.x.to_u16()
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    if (base^addr) & 0xff00 != 0 { left-=1 }
+                    read_op(mut r,0xbc,latch); left-=4; r.pc+=3; continue
+                }
+            }
+            0xbd => {
+                let base=word(arg,code[i+2]); let addr=base+r.x.to_u16()
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    if (base^addr) & 0xff00 != 0 { left-=1 }
+                    read_op(mut r,0xbd,latch); left-=4; r.pc+=3; continue
+                }
+            }
+            0xbe => {
+                let base=word(arg,code[i+2]); let addr=base+r.y.to_u16()
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    if (base^addr) & 0xff00 != 0 { left-=1 }
+                    read_op(mut r,0xbe,latch); left-=4; r.pc+=3; continue
+                }
+            }
+            0xc0 => { latch=arg; read_op(mut r,0xc0,arg); r.pc+=2; left-=2; continue }
+            0xc2 => { latch=arg; read_op(mut r,0xc2,arg); r.pc+=2; left-=2; continue }
+            0xc4 => { latch=ram[arg.to_u64()]; read_op(mut r,0xc4,latch); r.pc+=2; left-=3; continue }
+            0xc5 => { latch=ram[arg.to_u64()]; read_op(mut r,0xc5,latch); r.pc+=2; left-=3; continue }
+            0xc6 => { latch=shift_value(mut r,6,ram[arg.to_u64()]); ram[arg.to_u64()]=latch; previous=0; r.pc+=2; left-=5; continue }
+            0xc7 => { latch=shift_value(mut r,6,ram[arg.to_u64()]); ram[arg.to_u64()]=latch; previous=0; read_op(mut r,0xc7,latch); r.pc+=2; left-=5; continue }
+            0xc8 => { register_op(mut r,0xc8); latch=arg; r.pc+=1; left-=2; continue }
+            0xc9 => { latch=arg; read_op(mut r,0xc9,arg); r.pc+=2; left-=2; continue }
+            0xca => { register_op(mut r,0xca); latch=arg; r.pc+=1; left-=2; continue }
+            0xcb => { latch=arg; read_op(mut r,0xcb,arg); r.pc+=2; left-=2; continue }
+            0xcc => {
+                let base=word(arg,code[i+2]); let addr=base
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    read_op(mut r,0xcc,latch); left-=4; r.pc+=3; continue
+                }
+            }
+            0xcd => {
+                let base=word(arg,code[i+2]); let addr=base
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    read_op(mut r,0xcd,latch); left-=4; r.pc+=3; continue
+                }
+            }
+            0xd4 => { latch=ram[(arg+r.x).to_u64()]; read_op(mut r,0xd4,latch); r.pc+=2; left-=4; continue }
+            0xd5 => { latch=ram[(arg+r.x).to_u64()]; read_op(mut r,0xd5,latch); r.pc+=2; left-=4; continue }
+            0xd6 => { if left<6 { break }; latch=shift_value(mut r,6,ram[(arg+r.x).to_u64()]); ram[(arg+r.x).to_u64()]=latch; previous=0; r.pc+=2; left-=6; continue }
+            0xd7 => { if left<6 { break }; latch=shift_value(mut r,6,ram[(arg+r.x).to_u64()]); ram[(arg+r.x).to_u64()]=latch; previous=0; read_op(mut r,0xd7,latch); r.pc+=2; left-=6; continue }
+            0xd8 => { register_op(mut r,0xd8); latch=arg; r.pc+=1; left-=2; continue }
+            0xd9 => {
+                let base=word(arg,code[i+2]); let addr=base+r.y.to_u16()
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    if (base^addr) & 0xff00 != 0 { left-=1 }
+                    read_op(mut r,0xd9,latch); left-=4; r.pc+=3; continue
+                }
+            }
+            0xdd => {
+                let base=word(arg,code[i+2]); let addr=base+r.x.to_u16()
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    if (base^addr) & 0xff00 != 0 { left-=1 }
+                    read_op(mut r,0xdd,latch); left-=4; r.pc+=3; continue
+                }
+            }
+            0xe0 => { latch=arg; read_op(mut r,0xe0,arg); r.pc+=2; left-=2; continue }
+            0xe2 => { latch=arg; read_op(mut r,0xe2,arg); r.pc+=2; left-=2; continue }
+            0xe4 => { latch=ram[arg.to_u64()]; read_op(mut r,0xe4,latch); r.pc+=2; left-=3; continue }
+            0xe5 => { latch=ram[arg.to_u64()]; read_op(mut r,0xe5,latch); r.pc+=2; left-=3; continue }
+            0xe6 => { latch=shift_value(mut r,7,ram[arg.to_u64()]); ram[arg.to_u64()]=latch; previous=0; r.pc+=2; left-=5; continue }
+            0xe7 => { latch=shift_value(mut r,7,ram[arg.to_u64()]); ram[arg.to_u64()]=latch; previous=0; read_op(mut r,0xe7,latch); r.pc+=2; left-=5; continue }
+            0xe8 => { register_op(mut r,0xe8); latch=arg; r.pc+=1; left-=2; continue }
+            0xe9 => { latch=arg; read_op(mut r,0xe9,arg); r.pc+=2; left-=2; continue }
+            0xea => { register_op(mut r,0xea); latch=arg; r.pc+=1; left-=2; continue }
+            0xeb => { latch=arg; read_op(mut r,0xeb,arg); r.pc+=2; left-=2; continue }
+            0xec => {
+                let base=word(arg,code[i+2]); let addr=base
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    read_op(mut r,0xec,latch); left-=4; r.pc+=3; continue
+                }
+            }
+            0xed => {
+                let base=word(arg,code[i+2]); let addr=base
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    read_op(mut r,0xed,latch); left-=4; r.pc+=3; continue
+                }
+            }
+            0xf4 => { latch=ram[(arg+r.x).to_u64()]; read_op(mut r,0xf4,latch); r.pc+=2; left-=4; continue }
+            0xf5 => { latch=ram[(arg+r.x).to_u64()]; read_op(mut r,0xf5,latch); r.pc+=2; left-=4; continue }
+            0xf6 => { if left<6 { break }; latch=shift_value(mut r,7,ram[(arg+r.x).to_u64()]); ram[(arg+r.x).to_u64()]=latch; previous=0; r.pc+=2; left-=6; continue }
+            0xf7 => { if left<6 { break }; latch=shift_value(mut r,7,ram[(arg+r.x).to_u64()]); ram[(arg+r.x).to_u64()]=latch; previous=0; read_op(mut r,0xf7,latch); r.pc+=2; left-=6; continue }
+            0xf8 => { register_op(mut r,0xf8); latch=arg; r.pc+=1; left-=2; continue }
+            0xf9 => {
+                let base=word(arg,code[i+2]); let addr=base+r.y.to_u16()
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    if (base^addr) & 0xff00 != 0 { left-=1 }
+                    read_op(mut r,0xf9,latch); left-=4; r.pc+=3; continue
+                }
+            }
+            0xfd => {
+                let base=word(arg,code[i+2]); let addr=base+r.x.to_u16()
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    if (base^addr) & 0xff00 != 0 { left-=1 }
+                    read_op(mut r,0xfd,latch); left-=4; r.pc+=3; continue
+                }
+            }
+            _ => ()
+        }
+        // End generated cases
         if op & 31 == 16 {
             let next=r.pc+2
             if !branch_taken(r.p,op) {
@@ -121,121 +483,94 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
                     left-=4
                     continue
                 }
-                0xe8|0xc8|0xca|0x88|0x18|0x38|0x8a|0x98|0xaa|0xa8|
-                0x0a|0x2a|0x4a|0x6a|0xea|0xba|0x9a|0xd8|0xf8|0xb8 => register_op(mut r,op),
                 _ => break
             }
-            latch=arg
-            left-=2
-            r.pc+=1
-            continue
-        }
-        if mode=='#' {
-            read_op(mut r,op,arg)
-            latch=arg
-            left-=2
-            r.pc+=2
-            continue
         }
         // Keep the unstable stores on the bus path.
         let kind=op>>5
         let store=kind==4
         let modify=op & 2 != 0 && kind!=5 && !store
         if store && (op==0x93 || (op>=0x9b && op!=0x9d)) { break }
-        let addr=arg.to_u16()
-        if mode=='z' || mode=='x' || mode=='y' {
-            if modify {
-                if left<6 && mode!='z' { break }
-                left-=2
-            }
-            if mode!='z' {
-                addr=(arg+if mode=='x' { r.x } else { r.y }).to_u16()
-                left-=1
-            }
+        if op==0x6c { break }
+        if op==0x4c {
+            let dst=word(arg,code[i+2])
+            // A jump to itself only repeats the same three ROM reads.
+            if dst==r.pc { left%=3; latch=code[i+2]; break }
+            r.pc=dst
+            latch=code[i+2]
             left-=3
-            r.pc+=2
-        } else {
-            if op==0x6c { break }
-            if op==0x4c {
-                let dst=word(arg,code[i+2])
-                // A jump to itself only repeats the same three ROM reads.
-                if dst==r.pc { left%=3; latch=code[i+2]; break }
-                r.pc=dst
-                latch=code[i+2]
-                left-=3
-                continue
-            }
-            let indirect=mode=='i' || mode=='j'
-            let start=word(arg,code[i+2])
-            let cost=4u64
-            if indirect {
-                if left<6 { break }
-                let z=if mode=='i' { arg+r.x } else { arg }
-                start=word(ram[z.to_u64()],ram[(z+1).to_u64()])
-                cost=if mode=='i' { 6 } else { 5 }
-            }
-            addr=start
-            if mode=='b' || mode=='c' || mode=='j' {
-                addr+=if mode=='b' { r.x.to_u16() } else { r.y.to_u16() }
-                if store || modify || (start ^ addr) & 0xff00 != 0 { cost+=1 }
-            }
-            if ex && (start>=0xfffa || addr>=0xfffa) { break }
-            // On these boards $6000-$7fff cannot select a bank. Keep
-            // RAM protection and the bus value of an indexed dummy read
-            // even when the final read is from an unmapped address.
-            if start>=0x6000 && start<0x8000 && addr<0x8000 && !modify && c.bus.board.id<=4 {
-                if store {
-                    latch=match op & 3 { 0=>r.y, 1=>r.a, 2=>r.x, _=>r.a & r.x }
-                    work_write(mut c.bus.board,addr,latch)
-                    previous=0
-                } else {
-                    latch=(start>>8).to_u8()
-                    if (start ^ addr) & 0xff00 != 0 {
-                        latch=work_read(c.bus.board,(start & 0xff00) | (addr & 255),latch)
-                    }
-                    latch=work_read(c.bus.board,addr,latch)
-                    read_op(mut r,op,latch)
-                }
-                left-=cost
-                r.pc+=if indirect { 2 } else { 3 }
-                continue
-            }
-            if store && start>=8192 && mode=='a' {
-                output=start
+            continue
+        }
+        let indirect=mode=='i' || mode=='j'
+        let start=word(arg,code[i+2])
+        let cost=4u64
+        if indirect {
+            if left<6 { break }
+            let z=if mode=='i' { arg+r.x } else { arg }
+            start=word(ram[z.to_u64()],ram[(z+1).to_u64()])
+            cost=if mode=='i' { 6 } else { 5 }
+        }
+        let addr=start
+        if mode=='b' || mode=='c' || mode=='j' {
+            addr+=if mode=='b' { r.x.to_u16() } else { r.y.to_u16() }
+            if store || modify || (start ^ addr) & 0xff00 != 0 { cost+=1 }
+        }
+        if ex && (start>=0xfffa || addr>=0xfffa) { break }
+        // On these boards $6000-$7fff cannot select a bank. Keep
+        // RAM protection and the bus value of an indexed dummy read
+        // even when the final read is from an unmapped address.
+        if start>=0x6000 && start<0x8000 && addr<0x8000 && !modify && c.bus.board.id<=4 {
+            if store {
                 latch=match op & 3 { 0=>r.y, 1=>r.a, 2=>r.x, _=>r.a & r.x }
-                left-=3
-                r.pc+=3
-                break
-            }
-            if (start==0x4016 || start==0x4017) && mode=='a' && !store && !modify && c.bus.accessory==0 {
-                poll=op
-                pad=start
-                r.pc+=3
-                left-=4
-                break
-            }
-            if start==0x2002 && mode=='a' && !store && !modify && c.bus.video.line<240 {
-                poll=op
-                left-=4
-                r.pc+=3
-                break
-            }
-            // Check both pages. The indexed dummy read uses the original high byte.
-            if start>=8192 && (store || modify || start<32768) { break }
-            if addr>=8192 && addr<32768 { break }
-            if modify {
-                cost+=2
-                if left<cost { break }
+                work_write(mut c.bus.board,addr,latch)
+                previous=0
+            } else {
+                latch=(start>>8).to_u8()
+                if (start ^ addr) & 0xff00 != 0 {
+                    latch=work_read(c.bus.board,(start & 0xff00) | (addr & 255),latch)
+                }
+                latch=work_read(c.bus.board,addr,latch)
+                read_op(mut r,op,latch)
             }
             left-=cost
             r.pc+=if indirect { 2 } else { 3 }
-            if addr>=32768 {
-                latch=program(c.bus.board,addr)
-                read_op(mut r,op,latch)
-                continue
-            }
-            addr &= 2047
+            continue
         }
+        if store && start>=8192 && mode=='a' {
+            output=start
+            latch=match op & 3 { 0=>r.y, 1=>r.a, 2=>r.x, _=>r.a & r.x }
+            left-=3
+            r.pc+=3
+            break
+        }
+        if (start==0x4016 || start==0x4017) && mode=='a' && !store && !modify && c.bus.accessory==0 {
+            poll=op
+            pad=start
+            r.pc+=3
+            left-=4
+            break
+        }
+        if start==0x2002 && mode=='a' && !store && !modify && c.bus.video.line<240 {
+            poll=op
+            left-=4
+            r.pc+=3
+            break
+        }
+        // Check both pages. The indexed dummy read uses the original high byte.
+        if start>=8192 && (store || modify || start<32768) { break }
+        if addr>=8192 && addr<32768 { break }
+        if modify {
+            cost+=2
+            if left<cost { break }
+        }
+        left-=cost
+        r.pc+=if indirect { 2 } else { 3 }
+        if addr>=32768 {
+            latch=program(c.bus.board,addr)
+            read_op(mut r,op,latch)
+            continue
+        }
+        addr &= 2047
         if modify {
             // In internal RAM the first write repeats the old byte. Both
             // write clocks count, but only the second changes memory.
