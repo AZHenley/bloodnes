@@ -55,6 +55,10 @@ struct Video {
     halted: bool = false
     pending_mask: u16 = 0
     port: u8 = 0
+    // Secondary OAM bytes, kept once a write changes the sprites behind
+    // them, then the number of slots they cover. Empty while the selected
+    // offsets still describe the copies.
+    kept: Vec<u8> = []
 }
 
 // CPU-cycle events. The video address reload follows the second
@@ -256,10 +260,26 @@ fn after_data(mut p: Video, mut b: Board) {
 
 // Secondary OAM is a list of selected source offsets. If fewer than
 // eight sprites matched, a rejected Y remains in the next free byte.
+// A match on the last sprite ends evaluation and leaves that byte clear.
 fn secondary(p: Video, slot: u64, index: u64) -> u8 {
-    if slot<p.count.to_u64() { return p.oam[(p.slots[slot].to_u64()+index) & 255] }
-    if slot==p.count.to_u64() && index==0 && p.scan>=256 { return p.oam[252] }
+    if p.kept.len()!=0 && slot<p.kept[32].to_u64() { return p.kept[slot*4+index] }
+    let n=p.count.to_u64()
+    if slot<n { return p.oam[(p.slots[slot].to_u64()+index) & 255] }
+    if slot==n && index==0 && p.scan>=256 && (n==0 || p.slots[n-1]<252) { return p.oam[252] }
     255
+}
+
+// Secondary OAM holds its own bytes. Copy them before a write to OAM in
+// blanking, because the next fetch still uses the old sprites.
+fn keep_objects(mut p: Video) {
+    // Evaluation can resume and append slots between two blanking intervals.
+    // Retain the earlier copies and capture any newly selected sprites too.
+    let covered=if p.scan>=256 { 8u8 } else { p.count }
+    if p.kept.len()!=0 && p.kept[32]>=covered { return }
+    let bytes=zeros(33)
+    for i in 0u64..32 { bytes[i]=secondary(p,i>>2,i & 3) }
+    bytes[32]=covered
+    p.kept=move bytes
 }
 
 // During sprite fetch the secondary pointer takes four steps per
@@ -302,6 +322,9 @@ fn start_oam(mut p: Video) {
     // RP2C07 refresh may leave OAMADDR above seven. PAL hardware
     // does not exhibit the 2C02 row copy at rendering start.
     if p.last_line==261 && source!=target {
+        // Each row holds eight bytes of OAM and one of secondary OAM.
+        keep_objects(mut p)
+        p.kept[target>>3]=p.kept[source>>3]
         p.oam_revision+=1
         for i in 0u64..8 { p.oam[target+i]=p.oam[source+i] }
     }
@@ -402,7 +425,7 @@ fn video_write(mut p: Video, mut b: Board, reg: u16, v: u8) {
                 p.pointer=(p.pointer+4) & 252
             } else {
                 let data=if p.pointer & 3 == 2 { v & 227 } else { v }
-                if p.oam[p.pointer.to_u64()]!=data { p.oam_revision+=1 }
+                if p.oam[p.pointer.to_u64()]!=data { keep_objects(mut p); p.oam_revision+=1 }
                 p.oam[p.pointer.to_u64()]=data
                 p.pointer+=1
             }
@@ -551,7 +574,7 @@ fn shift_background(mut p: Video, mut b: Board, signal: bool, latch: u16) {
 // Evaluate one OAM byte on each even dot. A match consumes three extra
 // pairs of dots. After eight matches the hardware increments both counters.
 fn evaluate(mut p: Video) {
-    if p.dot==66 { p.scan=p.pointer.to_u64(); p.count=0; p.skip=0; p.zero=false }
+    if p.dot==66 { p.scan=p.pointer.to_u64(); p.count=0; p.skip=0; p.zero=false; p.kept.clear() }
     if p.skip>0 {
         p.skip-=1
         if p.skip==0 && p.scan & 3 != 0 {
@@ -601,7 +624,7 @@ fn object_cycle(mut p: Video, mut b: Board, latch: u16) {
     if phase==1 { address_line(mut b,0x2000,p.ticks); return }
     if phase!=5 && phase!=6 && phase!=0 { return }
     let slot=((p.dot-257)>>3).to_u8()
-    let shifted=p.frozen || p.oam_row!=0
+    let shifted=p.frozen || p.oam_row!=0 || p.kept.len()!=0
     let valid=if shifted { p.count!=0 } else { slot<p.count }
     let k=p.slots[slot.to_u64()].to_u64()
     let index: u16=if valid { p.oam[(k+1) & 255].to_u16() } else { 255 }
@@ -759,7 +782,7 @@ fn dot_latched(mut p: Video, mut b: Board, latch: u16) {
         }
         // Forced blanking can suppress the pre-render clear. Retained
         // secondary OAM is then fetched with the low eight line bits.
-        if pre && on && d>=1 && d<=64 { p.count=0 }
+        if pre && on && d>=1 && d<=64 { p.count=0; p.kept.clear() }
         if d==339 {
             if pre && p.odd_skip && on && p.count!=0 {
                 // Without the last dot the first shift precedes the X delay.
@@ -973,7 +996,7 @@ fn draw_hblank(mut p: Video, mut b: Board, length: u16) {
         }
     }
     if first<=264 && end>264 { start_patterns(mut p) }
-    let limit=if p.frozen || p.oam_row!=0 { 320u16 } else { 256+p.count.to_u16()*8 }
+    let limit=if p.frozen || p.oam_row!=0 || p.kept.len()!=0 { 320u16 } else { 256+p.count.to_u16()*8 }
     let at=(first & ~7u16)+6
     if first & 7 == 0 { at=first }
     else if first & 7 == 7 { at+=2 }

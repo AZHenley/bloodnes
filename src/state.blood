@@ -8,6 +8,9 @@ const ODD_FLAG:u32=0x4f444400
 // Set while a controller movie is loaded. The host keeps the movie itself, but
 // the position and the cycle of the last pair belong to the frame of the state.
 const MOVIE_FLAG:u32=0x4d4f5649
+// Marks a copy of secondary OAM. Only snapshots taken between an OAM write in
+// blanking and the next sprite evaluation have it.
+const KEPT_FLAG:u32=0x4b455054
 
 fn timing_schema(c: Console) -> u32 {
     let schema=board_schema(c.bus.board.id)
@@ -32,6 +35,7 @@ fn freeze(c: Console) -> Vec<u8> {
     if c.bus.movie.len()!=0 { schema^=MOVIE_FLAG }
     // Optional serial device data keeps disconnected snapshots identical.
     if c.bus.paddle.limit!=0 { schema^=PADDLE_SCHEMA ^ STATE_SCHEMA }
+    if c.bus.video.kept.len()!=0 { schema^=KEPT_FLAG }
     w.push_u32_le(if c.bus.video.tint.len()!=0 { schema ^ TINT_FLAG } else { schema })
     w.push_u32_le(c.bus.board.fingerprint)
     w.push_byte(c.cpu.lxa_mask)
@@ -46,6 +50,7 @@ fn freeze(c: Console) -> Vec<u8> {
         w.push_u64_le(c.bus.movie_at)
         w.push_u64_le(c.bus.movie_cycle)
     }
+    w.push_bytes(c.bus.video.kept[0..])
     // A 5B that has been written follows under its own tag. Without one,
     // mapper 69 keeps its format.
     if c.bus.board.s5b.used {
@@ -123,6 +128,11 @@ fn thaw(mut c: Console, data: [u8]) -> bool {
     let schema=timing_schema(c)
     let extended=schema ^ PADDLE_SCHEMA ^ STATE_SCHEMA
     let tag=le32(data,4).to_u32()
+    // Take the flags out one at a time. A tag may still hold the later ones.
+    let rest=tag ^ KEPT_FLAG
+    let kept=tagged(rest,schema,extended) || tagged(rest ^ ODD_FLAG,schema,extended) ||
+        tagged(rest ^ MOVIE_FLAG,schema,extended) || tagged(rest ^ MOVIE_FLAG ^ ODD_FLAG,schema,extended)
+    if kept { tag=rest }
     let bare=tag ^ MOVIE_FLAG
     let movie=tagged(bare,schema,extended) || tagged(bare ^ ODD_FLAG,schema,extended)
     if movie { tag=bare }
@@ -133,9 +143,9 @@ fn thaw(mut c: Console, data: [u8]) -> bool {
     if paddle { schema=extended }
     if tag==(schema ^ TINT_FLAG) {
         if end<61454 { return false }
-        return restore_payload(mut c,data[14..end-61440],data[end-61440..end],mask,paddle,odd,movie)
+        return restore_payload(mut c,data[14..end-61440],data[end-61440..end],mask,paddle,odd,movie,kept)
     }
-    if tag==schema { return restore_payload(mut c,data[14..end],data[0..0],mask,paddle,odd,movie) }
+    if tag==schema { return restore_payload(mut c,data[14..end],data[0..0],mask,paddle,odd,movie,kept) }
     if schema!=STATE_SCHEMA { return false }
     // Previous schemas lack one or more trailing device and video fields.
     let missing:u64=match le32(data,4) {
@@ -148,10 +158,10 @@ fn thaw(mut c: Console, data: [u8]) -> bool {
     }
     let payload=data[14..end].to_vec()
     for _ in 0u64..missing { payload.push(0) }
-    restore_payload(mut c,payload,data[0..0],mask,false,false,false)
+    restore_payload(mut c,payload,data[0..0],mask,false,false,false,false)
 }
 
-fn restore_payload(mut c: Console, payload: [u8], tint: [u8], mask: u8, paddle: bool, odd: bool, movie: bool) -> bool {
+fn restore_payload(mut c: Console, payload: [u8], tint: [u8], mask: u8, paddle: bool, odd: bool, movie: bool, kept: bool) -> bool {
     // Never install a partially decoded state, even on a valid checksum.
     let copy=c.clone()
     copy.cpu.lxa_mask=mask
@@ -203,6 +213,11 @@ fn restore_payload(mut c: Console, payload: [u8], tint: [u8], mask: u8, paddle: 
         copy.bus.movie_at=r.u64_le() ?? return false
         copy.bus.movie_cycle=r.u64_le() ?? return false
         if copy.bus.movie_at & 1 != 0 || copy.bus.movie_at>67108864 { return false }
+    }
+    copy.bus.video.kept.clear()
+    if kept {
+        copy.bus.video.kept=(r.take(33) ?? return false).to_vec()
+        if copy.bus.video.kept[32]>8 { return false }
     }
     copy.bus.board.s5b=Sunsoft5b {}
     if copy.bus.board.id==69 && r.remaining()!=0 {

@@ -323,6 +323,9 @@ CRT. A target with fewer lit rows reads lit for less time.
 
 ## Video
 
+Sprite fetches use the copies that evaluation made in secondary OAM. A
+write to OAM in blanking reaches the picture at the next evaluation.
+
 A PPUCTRL write changes the nametable and NMI bits at once. The pattern
 table and sprite size bits pass a second latch and reach the fetches four
 dots after the write cycle begins. The timing follows the `bkg_pat_out`,

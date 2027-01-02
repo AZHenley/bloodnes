@@ -297,6 +297,116 @@ test "scanline zero fetch uses retained sprites only after a missed clear" {
     }
 }
 
+test "selecting the last sprite leaves no rejected Y behind" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    for y in [0u8,20] {
+        let p=display()
+        p.mask=24
+        p.line=20
+        for i in 0u64..256 { p.oam[i]=240 }
+        p.oam[252]=y
+        p.dot=1
+        while p.dot<250 { dot(mut p,mut b) }
+        assert p.count==(if y==20 { 1 } else { 0 })
+        // Even dots show the first free byte after evaluation ends.
+        assert oam_data(p)==(if y==20 { 255 } else { 0 })
+    }
+}
+
+// Each dot runs alone. Scanline 239 has already selected the sprites.
+priv fn finish_pre_render(mut p: Video, mut b: Board) {
+    while p.line==261 { dot(mut p,mut b) }
+}
+
+test "OAM writes in blanking leave the selected copies for the next fetch" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.board.chr[21]=128
+    c.bus.video.mask=24
+    c.bus.video.line=3
+    c.bus.video.dot=1
+    for i in 0u64..256 { c.bus.video.oam[i]=if i & 3 == 0 { 240 } else { 1 } }
+    c.bus.video.oam[252]=0
+    c.bus.video.oam[255]=40
+    while c.bus.video.dot<330 { dot(mut c.bus.video,mut c.bus.board) }
+    video_write(mut c.bus.video,mut c.bus.board,1,0)
+    let before=freeze(c)
+    c.bus.video.pointer=252
+    for v in [0u8,1,2,90] { video_write(mut c.bus.video,mut c.bus.board,4,v) }
+    assert secondary(c.bus.video,0,2)==1 && secondary(c.bus.video,0,3)==40
+    // Snapshots grow by the copied bytes until the next evaluation.
+    let blank=freeze(c)
+    assert blank.len()==before.len()+33
+    assert thaw(mut c,before) && c.bus.video.kept.len()==0
+    assert thaw(mut c,blank) && freeze(c)==blank
+    c.bus.video.line=261
+    c.bus.video.dot=100
+    video_write(mut c.bus.video,mut c.bus.board,1,24)
+    finish_pre_render(mut c.bus.video,mut c.bus.board)
+    assert c.bus.video.objects[40]==21 && c.bus.video.objects[90]==0
+    while c.bus.video.line==0 { dot(mut c.bus.video,mut c.bus.board) }
+    assert c.bus.video.kept.len()==0 && freeze(c).len()==before.len()
+    assert secondary(c.bus.video,0,2)==2 && secondary(c.bus.video,0,3)==90
+}
+
+test "evaluation resumed after an OAM write appends to the kept copies" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let p=display()
+    p.mask=24
+    p.line=20
+    for i in 0u64..256 { p.oam[i]=240 }
+    for i in [0u64,160] { p.oam[i]=20; p.oam[i+3]=10 }
+    p.dot=1
+    while p.dot<80 { dot(mut p,mut b) }
+    video_write(mut p,mut b,1,0)
+    for at in [3u8,163] {
+        video_write(mut p,mut b,3,at)
+        video_write(mut p,mut b,4,99)
+    }
+    video_write(mut p,mut b,1,24)
+    while p.dot<257 { dot(mut p,mut b) }
+    // Only the sprite selected after the writes has the new X.
+    assert p.count==2 && secondary(p,0,3)==10 && secondary(p,1,3)==99
+}
+
+test "batched sprite fetches read the kept copies on the same dots" {
+    for id in [0u8,4] {
+        let board=cartridge(board_fixture(id)) ?? return assert false
+        let fast=power(move board)
+        for i in 0u64..8192 { fast.bus.board.chr[i]=255 }
+        for i in 0u64..256 { fast.bus.video.oam[i]=if i & 3 == 0 { 10 } else { 0 } }
+        fast.bus.video.line=12
+        fast.bus.video.dot=258
+        fast.bus.video.count=1
+        fast.bus.video.scan=256
+        // One sprite was selected. The Y rejected last is copied too, and
+        // the write that hides its sprite comes after the copy.
+        fast.bus.video.pointer=252
+        video_write(mut fast.bus.video,mut fast.bus.board,4,240)
+        fast.bus.video.mask=30
+        let slow=fast.clone()
+        fast.bus.batch=true
+        for _ in 0..27 { clock_bus(mut fast.bus); clock_bus(mut slow.bus) }
+        sync_video(mut fast.bus)
+        assert freeze(fast)==freeze(slow)
+        assert fast.bus.video.objects[0]!=0 && fast.bus.video.objects[255]!=0
+    }
+}
+
+test "the OAM row copy at rendering start moves one secondary OAM byte" {
+    let p=display()
+    p.line=261
+    p.count=8
+    for i in 0u64..256 { p.oam[i]=i.to_u8() }
+    for i in 0u64..8 { p.slots[i]=(64+i*8).to_u8() }
+    p.pointer=24
+    start_oam(mut p)
+    assert p.oam[0..8]==p.oam[24..32]
+    // Byte 3 is the X of the first selected sprite. It replaces byte 0.
+    assert secondary(p,0,0)==67 && secondary(p,0,1)==65 && secondary(p,0,3)==67
+    assert secondary(p,1,0)==72
+}
+
 test "an empty pre-render slot clocks MMC3 even with a stale out-of-range Y" {
     let b=cartridge(board_fixture(4)) ?? return assert false
     let p=display()
@@ -1315,4 +1425,34 @@ test "alternate NTSC startup parity survives restore without inventing a host fr
     assert c.bus.video.odd_skip
     assert thaw(mut c,original) && !c.bus.video.odd_origin
     assert freeze(c)==original
+}
+
+test "another OAM write after resumed evaluation protects newly selected sprites too" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let p=display()
+    p.mask=24
+    p.line=20
+    for i in 0u64..256 { p.oam[i]=240 }
+    for i in [0u64,80] { p.oam[i]=20; p.oam[i+3]=10 }
+    p.dot=1
+    while p.dot<80 { dot(mut p,mut b) }
+    video_write(mut p,mut b,1,0)
+    while p.dot<92 { dot(mut p,mut b) }
+    video_write(mut p,mut b,3,3)
+    while p.dot<104 { dot(mut p,mut b) }
+    video_write(mut p,mut b,4,99)
+    while p.dot<116 { dot(mut p,mut b) }
+    video_write(mut p,mut b,1,24)
+    while p.dot<182 { dot(mut p,mut b) }
+    assert p.count==2 && secondary(p,1,3)==10
+    video_write(mut p,mut b,1,0)
+    while p.dot<194 { dot(mut p,mut b) }
+    video_write(mut p,mut b,3,83)
+    while p.dot<206 { dot(mut p,mut b) }
+    video_write(mut p,mut b,4,77)
+    while p.dot<218 { dot(mut p,mut b) }
+    video_write(mut p,mut b,1,24)
+    while p.dot<257 { dot(mut p,mut b) }
+    assert p.oam[3]==99 && p.oam[83]==77 && secondary(p,0,3)==10
+    assert secondary(p,1,3)==10
 }
