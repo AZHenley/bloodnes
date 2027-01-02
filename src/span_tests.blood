@@ -29,7 +29,7 @@ test "each opcode retires like a bus step or leaves the span untouched" {
             c.bus.batch=true
             plan_audio(mut c.bus)
             c.bus.stable_until=c.bus.cycles+6
-            cpu_span(mut c)
+            let _=cpu_span(mut c)
             if c.bus.cycles!=reference.bus.cycles {
                 advance(mut reference)
                 ran+=1
@@ -106,6 +106,79 @@ test "filtered MMC3 background edges preserve the first IRQ poll and last fallin
             sync_video(mut fast.bus)
             sync_audio(mut fast.bus)
             assert freeze(fast)==freeze(slow)
+        }
+    }
+}
+
+test "stack wrap, subroutine return, RAM updates and status polls respect the span budget" {
+    let raw=board_fixture(0)
+    // JSR $8008, BIT $2002, BVC back to BIT.
+    raw[16]=0x20; raw[17]=8; raw[18]=128
+    raw[19]=0x2c; raw[20]=2; raw[21]=32; raw[22]=0x50; raw[23]=251
+    // PHA, INC $07ff,X (RAM mirror), RLA ($ff),Y, PLA, RTS.
+    raw[24]=0x48; raw[25]=0xfe; raw[26]=255; raw[27]=7
+    raw[28]=0x33; raw[29]=255; raw[30]=0x68; raw[31]=0x60
+    let b=cartridge(raw) ?? return assert false
+    let start=power(move b)
+    start.cpu.pc=0x8000
+    start.cpu.s=0
+    start.cpu.a=0xa4
+    start.cpu.x=1
+    start.cpu.y=2
+    start.bus.memory[255]=254
+    start.bus.memory[512]=0x81
+    start.bus.video.second=true
+    start.bus.video.mask=30
+    for budget in 5u64..76 {
+        let fast=start.clone()
+        let slow=start.clone()
+        fast.bus.batch=true
+        plan_audio(mut fast.bus)
+        let end=fast.bus.cycles+budget
+        fast.bus.stable_until=end
+        let polled=cpu_span(mut fast)
+        assert fast.bus.cycles<=end
+        // The call and return take 34 clocks in total. BIT takes four.
+        assert polled==(fast.bus.cycles==start.bus.cycles+38)
+        if budget>=39 { assert polled }
+        while slow.bus.cycles<fast.bus.cycles { advance(mut slow) }
+        sync_video(mut fast.bus)
+        sync_audio(mut fast.bus)
+        assert freeze(fast)==freeze(slow)
+    }
+}
+
+test "MMC3 sprite fetches stop for mixed 8x16 pattern tables and background prefetch" {
+    let b=cartridge(board_fixture(4)) ?? return assert false
+    let start=power(move b)
+    start.bus.video.mask=30
+    start.bus.video.ticks=2000
+    start.bus.video.count=8
+    start.bus.video.slots=[0,4,8,12,16,20,24,28]
+    start.bus.board.armed=true
+    start.bus.board.latch=2
+    for pattern in [0u8,1,0x55,0x80,0x8f,0xf0,0xff] {
+        for i in 0u64..8 { start.bus.video.oam[i*4+1]=(pattern>>i.to_u8()) & 1 }
+        for control in [0u8,8,16,24,32,48] {
+            for d in 258u16..261 {
+                let fast=start.clone()
+                fast.bus.video.control=control
+                fast.bus.video.dot=d
+                let slow=fast.clone()
+                fast.bus.batch=true
+                plan_audio(mut fast.bus)
+                while fast.bus.video.dot<=337 {
+                    clock_bus(mut fast.bus)
+                    clock_bus(mut slow.bus)
+                    assert fast.bus.sampled==slow.bus.sampled
+                    assert fast.bus.board.high==slow.bus.board.high
+                    assert fast.bus.board.low_since==slow.bus.board.low_since
+                    assert fast.bus.board.counter==slow.bus.board.counter
+                }
+                sync_video(mut fast.bus)
+                sync_audio(mut fast.bus)
+                assert freeze(fast)==freeze(slow)
+            }
         }
     }
 }

@@ -12,15 +12,25 @@ prompted a look at how FCEUmm handles
 [instruction deadlines](https://github.com/libretro/libretro-fceumm/blob/dac51b8e48afffb0532190972b94e4a5aea7d6f1/src/x6502.c#L785-L837),
 [repeated loops](https://github.com/libretro/libretro-fceumm/blob/dac51b8e48afffb0532190972b94e4a5aea7d6f1/src/x6502.c#L352-L375)
 and [background tiles](https://github.com/libretro/libretro-fceumm/blob/dac51b8e48afffb0532190972b94e4a5aea7d6f1/src/ppu.c#L650-L697).
-Bloodnes now uses these ideas in three places.
+Bloodnes applies these ideas to the CPU and video scheduler.
 
 - The [CPU](../src/span.blood) keeps registers local while instruction
-  fetches stay in one 4 KiB page and every access, including discarded
-  reads, goes to ROM or internal RAM. The scheduler has already checked
+  fetches stay in one 4 KiB page and direct accesses, including discarded
+  reads, stay in ROM or internal RAM. The scheduler has already checked
   for interrupts, DMA and other device events up to a deadline. A backward
   branch returning to the same PC and register values with no intervening
   writes can retire whole repetitions before that deadline. Single stepping
   still runs the bus one cycle at a time.
+- Like [FCEUmm’s handling of RAM updates](https://github.com/libretro/libretro-fceumm/blob/dac51b8e48afffb0532190972b94e4a5aea7d6f1/src/x6502.c#L622-L630),
+  the CPU can update a RAM byte directly. An increment writes the original
+  byte and then the new value. Both clocks count. Only the second write
+  changes internal RAM. Device registers still see both physical writes.
+  Calls and returns use the same fast path when their stack and return
+  address accesses are safe.
+- A read of the PPU status register can finish a run during a visible
+  scanline. Bloodnes advances to the read clock and reads the actual port,
+  then reuses the device deadline. This matters in games like *Gradius*
+  that poll for a sprite hit thousands of times a frame.
 - The [renderer](../src/video.blood) computes the pattern row and attribute
   row once for adjacent tiles. It updates the nametable page at a horizontal
   wrap. MMC2, MMC4 and MMC5 keep individual tile fetches.
@@ -29,7 +39,10 @@ Bloodnes now uses these ideas in three places.
   low between fetches are too few to clock the interrupt counter again.
   The [scheduler](../src/bus.blood) computes the latest falling edge and
   final level directly. A rise just after the CPU's interrupt poll still
-  needs a fresh poll before batching can resume.
+  needs a fresh poll before batching can resume. During sprite fetches,
+  the scheduler looks ahead through the eight sprite slots. For 8×16
+  sprites, a tile number can switch the pattern table. The run stops
+  before the first fetch that would change the address sequence.
 
 The [regression tests](../src/span_tests.blood) compare all 256 opcodes
 with single stepping, exercise polling loops with and without writes, and

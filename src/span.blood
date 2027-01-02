@@ -1,20 +1,22 @@
 namespace bloodnes
 
-// Run complete instructions from a single 4 KiB code page. All bus
-// accesses, including dummy reads, must be to PRG ROM or internal RAM.
+// Fetch instructions from a single 4 KiB page. Direct accesses, including
+// dummy reads, must stay in ROM or internal RAM. A final PPUSTATUS read
+// uses the actual port. Return true after that read to resume dispatch.
 // plan_clocks bounds the run before any device or interrupt can change.
-// Five clocks cover indexed absolute stores. Indirect modes check for six.
+// Check the entire instruction cost before changing state.
 @inline(never)
 @overflow(wrap)
-fn cpu_span(mut c: Console) {
+fn cpu_span(mut c: Console) -> bool {
     let r=c.cpu
     let page=r.pc & 0xf000
     let base=c.bus.board.code[((r.pc>>12) & 7).to_u64()]
-    if base+4096>c.bus.board.prg.len() { return }
+    if base+4096>c.bus.board.prg.len() { return false }
     let code=c.bus.board.prg[base..base+4096]
     let ram=c.bus.memory.items.slice_mut(0,2048)
     let left=c.bus.stable_until-c.bus.cycles
     let limit=left
+    let poll=0u8
     let latch=c.bus.latch
     let previous=0u16
     let saved=r
@@ -54,8 +56,48 @@ fn cpu_span(mut c: Console) {
         }
         let mode=mode_for(op)
         if mode=='I' || mode=='A' {
-            // No stack accesses, jumps, changes to the IRQ mask or jams.
+            // Stack accesses stay in the internal RAM page at $0100.
             match op {
+                0x20 => {
+                    if left<6 { break }
+                    let ret=r.pc+2
+                    ram[256+r.s.to_u64()]=(ret>>8).to_u8()
+                    ram[256+(r.s-1).to_u64()]=ret.to_u8()
+                    previous=0
+                    r.s-=2
+                    latch=code[i+2]
+                    r.pc=word(arg,latch)
+                    left-=6
+                    continue
+                }
+                0x60 => {
+                    if left<6 { break }
+                    let ret=word(ram[256+(r.s+1).to_u64()],ram[256+(r.s+2).to_u64()])
+                    if ret<32768 { break }
+                    latch=program(c.bus.board,ret)
+                    r.pc=ret+1
+                    r.s+=2
+                    left-=6
+                    continue
+                }
+                0x08|0x48 => {
+                    latch=if op==8 { r.p | 48 } else { r.a }
+                    ram[256+r.s.to_u64()]=latch
+                    previous=0
+                    r.s-=1
+                    r.pc+=1
+                    left-=3
+                    continue
+                }
+                0x68 => {
+                    r.s+=1
+                    latch=ram[256+r.s.to_u64()]
+                    r.a=latch
+                    nz(mut r,latch)
+                    r.pc+=1
+                    left-=4
+                    continue
+                }
                 0xe8|0xc8|0xca|0x88|0x18|0x38|0x8a|0x98|0xaa|0xa8|
                 0x0a|0x2a|0x4a|0x6a|0xea|0xba|0xd8|0xf8|0xb8 => register_op(mut r,op),
                 _ => break
@@ -72,13 +114,17 @@ fn cpu_span(mut c: Console) {
             r.pc+=2
             continue
         }
-        // Leave read-modify-write and unstable store instructions to the bus.
+        // Keep the unstable stores on the bus path.
         let kind=op>>5
         let store=kind==4
-        if op & 2 != 0 && kind!=5 && !store { break }
+        let modify=op & 2 != 0 && kind!=5 && !store
         if store && (op==0x93 || (op>=0x9b && op!=0x9d)) { break }
         let addr=arg.to_u16()
         if mode=='z' || mode=='x' || mode=='y' {
+            if modify {
+                if left<6 && mode!='z' { break }
+                left-=2
+            }
             if mode!='z' {
                 addr=(arg+if mode=='x' { r.x } else { r.y }).to_u16()
                 left-=1
@@ -86,7 +132,15 @@ fn cpu_span(mut c: Console) {
             left-=3
             r.pc+=2
         } else {
-            if op==0x4c || op==0x6c { break }
+            if op==0x6c { break }
+            if op==0x4c {
+                let dst=word(arg,code[i+2])
+                if dst==r.pc { break }
+                r.pc=dst
+                latch=code[i+2]
+                left-=3
+                continue
+            }
             let indirect=mode=='i' || mode=='j'
             let start=word(arg,code[i+2])
             let cost=4u64
@@ -99,11 +153,21 @@ fn cpu_span(mut c: Console) {
             addr=start
             if mode=='b' || mode=='c' || mode=='j' {
                 addr+=if mode=='b' { r.x.to_u16() } else { r.y.to_u16() }
-                if store || (start ^ addr) & 0xff00 != 0 { cost+=1 }
+                if store || modify || (start ^ addr) & 0xff00 != 0 { cost+=1 }
+            }
+            if start==0x2002 && mode=='a' && !store && !modify && c.bus.video.line<240 {
+                poll=op
+                left-=4
+                r.pc+=3
+                break
             }
             // Check both pages. The indexed dummy read uses the original high byte.
-            if start>=8192 && (store || start<32768) { break }
+            if start>=8192 && (store || modify || start<32768) { break }
             if addr>=8192 && addr<32768 { break }
+            if modify {
+                cost+=2
+                if left<cost { break }
+            }
             left-=cost
             r.pc+=if indirect { 2 } else { 3 }
             if addr>=32768 {
@@ -113,7 +177,14 @@ fn cpu_span(mut c: Console) {
             }
             addr &= 2047
         }
-        if store {
+        if modify {
+            // In internal RAM the first write repeats the old byte. Both
+            // write clocks count, but only the second changes memory.
+            latch=shift_value(mut r,kind,ram[addr.to_u64()])
+            ram[addr.to_u64()]=latch
+            previous=0
+            if op & 1 != 0 { read_op(mut r,op,latch) }
+        } else if store {
             latch=match op & 3 { 0=>r.y, 1=>r.a, 2=>r.x, _=>r.a & r.x }
             ram[addr.to_u64()]=latch
             previous=0
@@ -122,8 +193,17 @@ fn cpu_span(mut c: Console) {
             read_op(mut r,op,latch)
         }
     }
-    // Restore the last physical bus value for the next open-bus read.
     stable_clocks(mut c.bus,limit-left)
+    if poll!=0 {
+        // Flush through the actual read clock. On a visible line $2002
+        // observes sprite flags and clears the write toggle, but cannot
+        // suppress vblank or change the deadline. Never skip a poll.
+        let end=c.bus.stable_until
+        latch=read_port(mut c.bus,0x2002)
+        c.bus.stable_until=end
+        read_op(mut r,poll,latch)
+    }
     c.bus.latch=latch
     c.cpu=r
+    poll!=0
 }

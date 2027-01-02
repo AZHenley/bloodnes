@@ -168,6 +168,39 @@ fn pal_dot(mut b: Bus) {
     }
 }
 
+// During sprite fetches each pattern address uses the same A12 level
+// for 8x8 sprites. In 8x16 mode the tile number chooses the pattern
+// table. Stop before the first slot that would change that sequence.
+@overflow(wrap)
+fn plan_sprites(mut b: Bus, d: u16) {
+    if b.board.irq && !b.sampled { return }
+    let high=b.board.high
+    if high && (d<259 || mc_acc(b.board) || b.board.id==64) { return }
+    let control=b.video.control
+    // Dot 325 is the first background pattern fetch. The intervening
+    // nametable fetches drive A12 low, as in background rendering.
+    let end=325u16
+    if control & 32 == 0 {
+        if (control & 8 != 0)!=high { return }
+    } else {
+        // First pattern fetch on or after the next CPU cycle.
+        let at=((d+5) & ~7u16)+5
+        while at<320 {
+            let slot=((at-257)>>3).to_u64()
+            if (fetch_byte(b.video,slot*4+1) & 1 != 0)!=high {
+                end=at
+                break
+            }
+            at+=8
+        }
+    }
+    if end==325 && (control & 16 != 0)==high { end=340 }
+    if end>=d+6 {
+        plan_clocks(mut b,end-d)
+        b.track_a12=high
+    }
+}
+
 // Bound the span by the last complete three-dot group and the next
 // audio event. I/O invalidates the plan early.
 @inline(always)
@@ -266,6 +299,7 @@ fn resume_devices(mut b: Bus) {
         // address edges on their original clocks and defer pixel work.
         if b.board.mmc3 && b.video.mask & 24 != 0 {
             poll_fetch(mut b,d,d<=317)
+            if d<=317 { plan_sprites(mut b,d) }
         } else {
             sample_interrupts(mut b)
             plan_clocks(mut b,340-d)
@@ -755,11 +789,11 @@ fn frame(mut c: Console) {
     // MMC5 observes vector reads and can map PRG RAM. FDS uses disk RAM.
     let direct=id!=5 && id!=20
     while at==c.bus.video.frames {
-        // Amortize entry over several instructions. Always step the first
-        // instruction that needs a device, a poll, or a new clock plan.
+        // Amortize entry over several instructions. A completed status
+        // poll can resume here. Otherwise step the boundary instruction.
         if direct && c.bus.stable_until>=c.bus.cycles+10 && c.cpu.pc>=0x8000 &&
             !c.bus.edge && !c.bus.irq && !c.cpu.halt && (!c.bus.sampled || c.cpu.p & 4 != 0) {
-            cpu_span(mut c)
+            if cpu_span(mut c) { continue }
         }
         let pc=c.cpu.pc
         advance(mut c)
