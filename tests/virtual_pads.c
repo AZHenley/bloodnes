@@ -139,7 +139,7 @@ static void check_raster(void) {
     static uint8_t colors[256*240], banks[256*240];
     uint32_t rgb[512];
     for (unsigned i=0;i<512;i++) rgb[i]=i*13;
-    for (unsigned step=0;step<10;step++) {
+    for (unsigned step=0;step<14;step++) {
         size_t n=step>=2 && step<8 ? sizeof banks : 0;
         if (step==1) colors[513]=255;
         if (step==3) banks[513]=7;
@@ -147,7 +147,14 @@ static void check_raster(void) {
         if (step==6) rgb[7*64+42]++;
         if (step==7) banks[sizeof banks-1]=5;
         if (step==9) rgb[0]++;
-        raster(colors,banks,n,rgb);
+        uint64_t reused[4]={UINT64_MAX,UINT64_MAX,UINT64_MAX,UINT64_MAX};
+        if (step==1 || step==4) reused[0] &= ~(UINT64_C(1)<<2);
+        if (step>=10) {
+            unsigned y=(step-10)*64+47;
+            colors[y*256+252]=(uint8_t)(step*13);
+            reused[y/64] &= ~(UINT64_C(1)<<(y%64));
+        }
+        raster(colors,banks,n,rgb,step ? reused : NULL);
         for (size_t i=0;i<sizeof colors;i++) {
             unsigned index=(colors[i]&63)+(n ? banks[i]*64 : 0);
             if (raster_pixels[i/256][i%256]!=rgb[index]) {

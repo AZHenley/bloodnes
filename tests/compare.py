@@ -1,4 +1,4 @@
-"""Compare full video and audio generation across Bloodnes builds and Libretro cores."""
+"""Compare full video and audio generation across Bloodnes builds and native emulators."""
 import argparse
 from hashlib import sha256
 import json
@@ -29,6 +29,16 @@ def run(command, cwd, env, frames):
     return frames/seconds, report, label
 
 
+def core_arguments(parser):
+    parser.add_argument('--include',type=Path,help='directory containing libretro.h')
+    parser.add_argument('--core',type=Path,action='append',default=[])
+    parser.add_argument('--lemurs',type=Path,help='local executable from tests/build_lemurs.py')
+
+
+def core_names(args):
+    return [p.name for p in args.core] + (['Lemurs'] if args.lemurs else [])
+
+
 def core_hosts(args, folder, source='core_host.c'):
     for index, core in enumerate(args.core):
         core = core.resolve(strict=True)
@@ -37,6 +47,10 @@ def core_hosts(args, folder, source='core_host.c'):
         print(core.name, sha256(core.read_bytes()).hexdigest())
         yield [exe],dict(os.environ,DYLD_LIBRARY_PATH=str(core.parent),
                          LD_LIBRARY_PATH=str(core.parent))
+    if getattr(args,'lemurs',None):
+        host = args.lemurs.resolve(strict=True)
+        print(host.name, sha256(host.read_bytes()).hexdigest())
+        yield [host], os.environ.copy()
 
 
 def benchmark(args, folder):
@@ -75,7 +89,9 @@ def benchmark(args, folder):
             pad.write_bytes(controls_file[:2*n])
             # Rotate starting position so every executable runs in every slot.
             for offset in range(len(programs)):
-                idx = (offset+trial)%len(programs)
+                # Reverse the rotation on alternate complete rounds.
+                pos = (offset+trial)%len(programs)
+                idx = len(programs)-1-pos if trial>=0 and trial//len(programs)%2 else pos
                 cmd, env = programs[idx]
                 fps, report, label = run([*cmd,rom,pad],folder,env,n)
                 if args.native_video and (report['width'],report['height'])!=(256,240):
@@ -136,19 +152,18 @@ if __name__ == '__main__':
                         help='another Bloodnes build to rotate alongside --exe and --reference, repeatable')
     parser.add_argument('--check-pcm', action='store_true', help='compare every sample via rolling hash across Bloodnes builds')
     parser.add_argument('--native-video', action='store_true', help='disable NTSC filtering and cropping on supported cores and require 256x240')
-    parser.add_argument('--include', type=Path, help='directory containing libretro.h')
+    core_arguments(parser)
     parser.add_argument('--jsnes',type=Path,help='unpacked jsnes npm package directory, requires Node.js')
-    parser.add_argument('--core', type=Path, action='append', default=[])
     parser.add_argument('--exe', type=Path, default=ROOT/'bin/bloodnes')
     parser.add_argument('--frames', type=int, default=1500)
     parser.add_argument('--trials', type=int, default=4)
     args = parser.parse_args()
     if args.variant and not args.reference:
         parser.error('--variant requires --reference')
-    if args.check_pcm and (not args.reference or args.core or args.jsnes):
+    if args.check_pcm and (not args.reference or args.core or args.lemurs or args.jsnes):
         parser.error('--check-pcm requires --reference and no external cores')
-    if not args.core and not args.reference and not args.jsnes:
-        parser.error('provide --reference, --core or --jsnes')
+    if not args.core and not args.reference and not args.jsnes and not args.lemurs:
+        parser.error('provide --reference, --core, --lemurs or --jsnes')
     if args.core and not args.include:
         parser.error('--core requires --include')
     binaries = [args.exe, *args.variant]

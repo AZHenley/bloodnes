@@ -11,7 +11,9 @@ ROOT = Path(__file__).resolve().parents[1]
 def build(folder, instrument):
     for name in ('src','host','.cache/include'):
         shutil.copytree(ROOT/name,folder/name)
-    shutil.copy(ROOT/'package.blood',folder)
+    # Probes also call SDL directly and may substitute individual APIs.
+    package = (ROOT/'package.blood').read_text()
+    (folder/'package.blood').write_text(package.replace('c_flags: ["-DBN_LOAD_SDL"]', 'libs: ["SDL3"]'))
     instrument(folder)
     env = dict(os.environ,BLOOD_TOOLCHAIN='0.0.25',
                PATH=str(ROOT/'.blood/toolchain')+os.pathsep+os.environ['PATH'])

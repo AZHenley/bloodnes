@@ -656,6 +656,17 @@ fn work_write(mut b: Board, a: u16, value: u8) {
 fn switch_bank(mut b: Board, a: u16, data: u8, cycle: u64) {
     if a>=0x8000 {
         match b.id {
+            2 => {
+                let v=if b.sub==2 { data & program(b,a) } else { data }
+                if b.select!=v {
+                    b.select=v
+                    // Only the lower 16 KiB window changes. NES 2.0
+                    // can describe an odd number of 8 KiB pages.
+                    let base=v.to_u64()*16384
+                    for i in 0u64..4 { b.code[i]=(base+i*4096)%b.prg.len() }
+                }
+                return
+            }
             65 => { h3001_write(mut b,a,data); return }
             67|68 => { sunsoft_write(mut b,a,data); return }
             73 => { vrc3_write(mut b,a,data); return }
@@ -815,7 +826,7 @@ fn switch_bank(mut b: Board, a: u16, data: u8, cycle: u64) {
         return
     } else {
         let conflict=b.id==78 || (b.id==180 && b.sub!=1) ||
-            (b.sub==2 && (b.id==2 || b.id==3 || b.id==7 || b.id==11 || b.id==34))
+            (b.sub==2 && (b.id==3 || b.id==7 || b.id==11 || b.id==34))
         b.select=if conflict { data & program(b,a) } else { data }
     }
     layout(mut b)
@@ -995,6 +1006,13 @@ fn board_tick(mut b: Board) {
         b.divider-=1
         if b.divider==0 { b.divider=4; rambo_clock(mut b) }
     }
+}
+
+// MMC1 connects the serial register to its outputs on the fifth bit.
+// Only a commit below $E000 can change CHR or mirroring. D7 resets
+// the shift register and forces PRG mode 3.
+fn serial_prg_only(b: Board,a: u16,data: u8) -> bool {
+    b.serial & 1==0 || data & 128!=0 || a>=0xe000
 }
 
 // On mapper 4 the PRG and CHR windows are independent. A write

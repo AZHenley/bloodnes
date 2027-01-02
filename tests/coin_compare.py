@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
-from compare import core_hosts, ROOT
+from compare import core_hosts, core_arguments, ROOT
 from diagnostics import fetch, run
 
 # The six holes in the pinned ROM's result block are not tests.
@@ -58,6 +58,10 @@ def compare(args):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--include',required=True,type=Path)
-    parser.add_argument('--core',type=Path,action='append',required=True)
-    raise SystemExit(0 if compare(parser.parse_args()) else 1)
+    core_arguments(parser)
+    args=parser.parse_args()
+    if args.core and not args.include:
+        parser.error('--include required with --core')
+    if not args.core and not args.lemurs:
+        parser.error('provide --core or --lemurs')
+    raise SystemExit(0 if compare(args) else 1)
