@@ -827,6 +827,63 @@ test "a PPUDATA access while rendering steps both scroll fields once" {
     }
 }
 
+test "a PPUDATA write that lands on a fetch stores the byte on the shared pins" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.video.mask=8
+    c.bus.video.t=0x55a5
+    for i in 0u64..4096 { c.bus.video.names[i]=0x5b }
+    for i in 0u64..256 { c.bus.video.oam[i]=255 }
+    let start=freeze(c)
+    // Line, first dot of the write, v, then the one address that changes
+    // and its byte. Values from the Visual 2C02 netlist.
+    let cases:[[u16;5];12]=[
+        // The name, attribute and both pattern fetches of a tile.
+        [2,98,0x05d3,0x2555,0x55],
+        [2,100,0x05d3,0x27dd,0xdd],
+        [2,102,0x05d3,0x05b0,0xb0],
+        [2,104,0x05d4,0x05b8,0xb8],
+        // The fetches of an empty sprite slot, and the last one of a line.
+        [2,250,0x01c6,0x2155,0x55],
+        [2,252,0x01c6,0x2555,0x55],
+        [2,254,0x01c6,0x0ff4,0xf4],
+        [2,332,0x25c7,0x2555,0x55],
+        // The picture ends or begins before the byte arrives.
+        [239,337,0x5da7,0x1da7,0x55],
+        [260,334,0x2108,0x2108,0x55],
+        [260,335,0x2108,0x2155,0x55],
+        [260,337,0x2108,0x23d2,0xd2],
+    ]
+    for row in cases {
+        // One dot earlier the same fetch keeps its byte.
+        for early in 0u16..=(if row[0]==2 { 1 } else { 0 }) {
+            assert thaw(mut c,start)
+            c.bus.video.line=row[0]
+            c.bus.video.dot=row[1]-early
+            c.bus.video.v=row[2]
+            wr(mut c.bus,0x2007,0x55)
+            clock_bus(mut c.bus)
+            let saved=freeze(c)
+            assert thaw(mut c,saved)
+            clock_bus(mut c.bus)
+            if early==0 {
+                let a=row[3]
+                let byte=row[4].to_u8()
+                if a>=0x2000 {
+                    let index=nametable(c.bus.board,a)
+                    assert c.bus.video.names[index]==byte
+                    c.bus.video.names[index]=0x5b
+                } else {
+                    assert c.bus.board.chr[a.to_u64()]==byte
+                    c.bus.board.chr[a.to_u64()]=0
+                }
+            }
+            for v in c.bus.video.names { assert v==0x5b }
+            for v in c.bus.board.chr { assert v==0 }
+        }
+    }
+}
+
 test "a simultaneous read and address latch reuses data pins for the next pattern byte" {
     let b=cartridge(board_fixture(0)) ?? return assert false
     let c=power(move b)
@@ -1634,8 +1691,8 @@ test "a cached scanline matches fresh dots through writes, sprite changes and pa
         if step==10 || step==12 || step==14 {
             fast.bus.video.v=if step==10 { 0x2000 } else if step==12 { 0x3f01 } else { 8 }
             let before=fast.bus.video.picture_revision
-            // Palette RAM is only in reach with rendering off.
-            if step==12 { fast.bus.video.mask=0 }
+            // The byte arrives at once only with rendering off.
+            fast.bus.video.mask=0
             video_write(mut fast.bus.video,mut fast.bus.board,7,41)
             fast.bus.video.mask=30
             assert fast.bus.video.picture_revision>before

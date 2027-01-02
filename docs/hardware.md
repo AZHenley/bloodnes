@@ -397,7 +397,9 @@ palette indices. Use the PNG when comparing tints. See the
 
 PPUDATA reaches palette RAM only while the PPU is not rendering. Colors
 still being uploaded when the [pre-render line](https://www.nesdev.org/wiki/PPU_rendering#Pre-render_scanline_(-1_or_261))
-starts are lost.
+starts are lost. Any PPUDATA write that lands there or on a visible line
+hits the fetch in progress and can replace another byte, as in the
+[Visual 2C02](https://www.nesdev.org/wiki/Visual_2C02).
 
 A second PPUADDR write during rendering copies t into v four dots after
 the write cycle begins. When the copy lands on a scroll increment, both
