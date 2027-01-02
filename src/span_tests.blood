@@ -1002,7 +1002,8 @@ test "vblank polls clear bit seven once and take both branch exits on time" {
     start.bus.video.io=31
     start.bus.video.ticks=2999900
     start.bus.video.dot=13
-    for code in [[0x2cu8,2,32,0x30,2,0x50,249],[0x2c,2,32,0x70,251,2,2],
+    for code in [[0x2cu8,2,32,0x10,251,2,2],[0xad,2,32,0x10,251,2,2],
+                 [0x2c,2,32,0x30,2,0x50,249],[0x2c,2,32,0x70,251,2,2],
                  [0xad,2,32,0x0a,0x10,250,2],[0xad,2,32,0x29,64,0xd0,249]] {
         for offset in [0u64,253] {
             start.cpu.pc=0x8000+offset.to_u16()
@@ -1155,6 +1156,62 @@ test "merged partial lines preserve forced blank colors and the first MMC3 edge"
                 for _ in 0..1449 { dot(mut slow.bus.video,mut slow.bus.board) }
                 assert freeze(fast)==freeze(slow)
             }
+        }
+    }
+}
+
+test "MMC1 serial stores preserve the write clock and fetch the next opcode from the new bank" {
+    let b=cartridge(board_fixture(1)) ?? return assert false
+    let c=power(move b)
+    c.cpu.pc=0x8000
+    c.bus.video.line=40
+    c.bus.video.mask=30
+    c.bus.video.ticks=13640
+    // STA $E000 / LSR A five times, then LDA #$42 in bank 1.
+    // The final store must refresh the instruction window immediately.
+    for i in 0u64..5 {
+        c.bus.board.prg[4*i]=0x8d
+        c.bus.board.prg[4*i+1]=0
+        c.bus.board.prg[4*i+2]=0xe0
+        c.bus.board.prg[4*i+3]=0x4a
+    }
+    c.bus.board.prg[20]=2
+    c.bus.board.prg[16384+19]=0xa9
+    c.bus.board.prg[16384+20]=0x42
+    c.bus.board.prg[16384+21]=2
+    c.cpu.a=1
+    let fast=c.clone()
+    fast.bus.batch=true
+    plan_audio(mut fast.bus)
+    let end=fast.bus.cycles+33
+    let _=cpu_span(mut fast,end)
+    assert fast.cpu.a==0x42 && fast.cpu.pc==0x8015
+    assert fast.bus.board.last==c.bus.cycles+28 && fast.bus.board.serial==16
+    for high in [0xe0u8,0x80,0xa0,0xc0] {
+        c.bus.board.prg[18]=high
+        for value in [1u8,0x11,0x81] {
+            c.cpu.a=value
+            for clocks in 5u64..36 { check_span_stop(c,clocks) }
+        }
+    }
+}
+
+test "indirect and forward branches respect pointer wrap, dummy reads and page fixups" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.cpu.x=1
+    c.cpu.y=2
+    c.bus.memory[255]=255
+    c.bus.memory[1]=77
+    c.bus.video.line=40
+    // LDA ($fe,X) / EOR ($ff),Y / BNE +2 / INX / INY / STA ($ff),Y
+    let code:[u8;11]=[0xa1,254,0x51,255,0xd0,2,0xe8,0xc8,0x91,255,2]
+    for offset in [0u64,249,250,251,252] {
+        c.cpu.pc=0x8000+offset.to_u16()
+        c.bus.board.prg.copy_from_slice(offset,code[0..],0,11)
+        for high in [0u8,7,128] {
+            c.bus.memory[0]=high
+            for clocks in 6u64..31 { check_span_stop(c,clocks) }
         }
     }
 }

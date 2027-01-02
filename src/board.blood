@@ -994,6 +994,13 @@ fn board_tick(mut b: Board) {
     }
 }
 
+// MMC1 connects the serial register to its outputs on the fifth bit.
+// Only a commit below $E000 can change CHR or mirroring. D7 resets
+// the shift register and forces PRG mode 3.
+fn serial_prg_only(b: Board,a: u16,data: u8) -> bool {
+    b.serial & 1==0 || data & 128!=0 || a>=0xe000
+}
+
 // On mapper 4 the PRG and CHR windows are independent. A write
 // that leaves CHR and IRQ timing alone needs no renderer barrier.
 // Return false without side effects for any other write.

@@ -4,8 +4,8 @@ import argparse
 import re
 
 ROOT = Path(__file__).resolve().parents[1]/'src'
-BEGIN = '        // Begin generated cases (tools/dispatch.py)'
-END = '        // End generated cases'
+BEGIN = '            // Begin generated cases (tools/dispatch.py)'
+END = '            // End generated cases'
 
 
 def generate(cpu):
@@ -16,7 +16,6 @@ def generate(cpu):
     # indexed RAM or PRG case must also cover the dummy read's original
     # page. All other addresses fall through to the mapper and I/O path.
     yield BEGIN
-    yield '        match op {'
     for op,mode in enumerate(table):
         key = f'0x{op:02x}'
         kind = op >> 5
@@ -46,21 +45,33 @@ def generate(cpu):
             else:
                 body = f'latch={loc}; read_op(mut r,{key},latch)'
             body += f'; pc+=2; left-={cost}'
-        elif mode in 'abc' and (op%4==1 or op in (0x8c,0x8e,0xac,0xbc,0xae,0xbe,0x2c,0xcc,0xec)):
-            index = {'a':'','b':'+r.x.to_u16()','c':'+r.y.to_u16()'}[mode]
+        elif (mode in 'abcij' and op%4==1 or
+              mode in 'abc' and op in (0x8c,0x8e,0xac,0xbc,0xae,0xbe,0x2c,0xcc,0xec)):
+            indirect = mode in 'ij'
+            size = 2 if indirect else 3
+            # ($nn,X) always takes six clocks. ($nn),Y takes five for
+            # a read on the original page, six on a crossing or store.
+            cost = 4 if not indirect else 6 if mode=='i' else 5
+            index = {'b':'+r.x.to_u16()','c':'+r.y.to_u16()','j':'+r.y.to_u16()'}.get(mode,'')
             yield f'            {key} => {{'
-            yield f'                let base=word(arg,code[i+2]); let addr=base{index}'
+            if indirect:
+                yield '                if left<6 { break }'
+                z = 'arg' if mode=='j' else 'arg+r.x'
+                yield f'                let z={z}; let base=word(ram[z.to_u64()],ram[(z+1).to_u64()])'
+                yield f'                let addr=base{index}'
+            else:
+                yield f'                let base=word(arg,code[i+2]); let addr=base{index}'
             if kind==4:
                 yield '                if base<8192 && addr<8192 {'
                 yield f'                    latch={store}; ram[(addr & 2047).to_u64()]=latch; previous=0'
-                yield f'                    left-={4+(mode!="a")}; pc+=3; continue'
+                yield f'                    left-={cost+bool(index)}; pc+={size}; continue'
                 yield '                }'
             else:
                 yield '                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {'
                 yield '                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { mapped_program(c.bus.board,addr) }'
                 if index:
                     yield '                    if (base^addr) & 0xff00 != 0 { left-=1 }'
-                yield f'                    read_op(mut r,{key},latch); left-=4; pc+=3; continue'
+                yield f'                    read_op(mut r,{key},latch); left-={cost}; pc+={size}; continue'
                 yield '                }'
             yield '            }'
             continue
@@ -79,8 +90,6 @@ def generate(cpu):
             yield '            }'
             continue
         yield f'            {key} => {{ {body}; continue }}'
-    yield '            _ => ()'
-    yield '        }'
     yield END
 
 
