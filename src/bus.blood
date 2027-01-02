@@ -572,8 +572,8 @@ fn wr(mut b: Bus, a: u16, value: u8) {
         let pins=port_latch(b.video,b.board)
         dot(mut b.video,mut b.board)
         sample_interrupts(mut b)
-        // Changes to rendering propagate four dots after the CPU
-        // write. Preserve the previous transition across an RMW pair.
+        // Preserve the previous mask transition across an RMW pair,
+        // including a layer switch that leaves rendering enabled.
         let port=b.video.port
         b.video.port=0
         release_control(mut b.video,port)
@@ -594,7 +594,7 @@ fn wr(mut b: Bus, a: u16, value: u8) {
             else if mask & 24 == 0 { mmc5_ack_frame(mut b.board) }
         }
         video_write(mut b.video,mut b.board,a & 7,value)
-        if a & 7 == 1 && b.video.flags & HELD == 0 && (pending!=0 || (mask & 24 == 0)!=(value & 24 == 0)) {
+        if a & 7 == 1 && b.video.flags & HELD == 0 && (pending!=0 || mask!=value) {
             next=256+value.to_u16()
             b.video.mask=mask
         }

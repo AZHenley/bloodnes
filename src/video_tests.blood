@@ -1670,6 +1670,42 @@ test "reusing a whole MMC3 row still clocks A12 before the CPU interrupt poll" {
     }
 }
 
+test "PPUMASK layer switches reach the pixel mux four dots after the write" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.video.line=34
+    c.bus.video.dot=113
+    c.bus.video.mask=24
+    c.bus.video.pixels=0x1111111111111111
+    c.bus.video.colors[0]=15
+    c.bus.video.colors[1]=49
+    // Hide only the background, leaving sprite fetches running.
+    wr(mut c.bus,0x2001,16)
+    let state=freeze(c)
+    for _ in 0..2 {
+        clock_bus(mut c.bus)
+        let row=c.bus.video.frame[8704..8960]
+        assert row[112]==49 && row[113]==49 && row[114]==49 && row[115]==49
+        assert row[116]==15 && row[117]==15
+        assert c.bus.video.mask==16 && c.bus.video.pending_mask==0
+        assert thaw(mut c,state)
+    }
+}
+
+test "successive emphasis writes keep both pixel boundaries without blanking" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.video.line=0
+    c.bus.video.dot=113
+    c.bus.video.mask=24
+    wr(mut c.bus,0x2001,56)
+    wr(mut c.bus,0x2001,88)
+    clock_bus(mut c.bus)
+    let tint=c.bus.video.tint[112..121]
+    assert tint[3]==0 && tint[4]==1 && tint[5]==1 && tint[6]==1
+    assert tint[7]==2 && tint[8]==2
+}
+
 test "PPUMASK blanks the video output while the last two fetch dots finish" {
     let b=cartridge(board_fixture(0)) ?? return assert false
     let c=power(move b)

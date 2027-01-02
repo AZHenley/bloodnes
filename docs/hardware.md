@@ -375,6 +375,12 @@ table and sprite size bits pass a second latch and reach the fetches four
 dots after the write cycle begins. The timing follows the `bkg_pat_out`,
 `spr_pat_out` and `spr_size_out` nodes of the [Visual 2C02](https://www.nesdev.org/wiki/Visual_2C02).
 
+When a PPUMASK write leaves rendering enabled, Bloodnes applies the new
+layer and color settings four dots after the write cycle begins. This
+matches the last three background pixels on row 183 of Rollerblade Racer
+in both Lemurs and Mesen 2. The [documented delay](https://www.nesdev.org/wiki/PPU_programmer_reference#PPUMASK)
+is approximate. The exact boundary still needs a console measurement.
+
 Bloodnes tracks NTSC [color emphasis](https://www.nesdev.org/wiki/Colour_emphasis)
 per pixel, including changes within a scanline. Desktop video, PNG
 captures and Zapper sensing share the same display colors. Frames with

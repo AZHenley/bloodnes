@@ -1138,6 +1138,11 @@ fn port_latch(p: Video, b: Board) -> u16 {
 // write during rendering finishes four dots after the CPU released the
 // register, on the second dot of the second subsequent cycle.
 fn port_dots(mut p: Video, mut b: Board, pending: u8, mask: u16, pins: u16) {
+    // With rendering steady, PPUMASK reaches the pixel mux four dots
+    // after the write. Starting or stopping the fetch pipeline has its
+    // own timing and can also change the cartridge address pins.
+    let toggle=(p.mask & 24 == 0)!=(mask & 24 == 0)
+    if mask!=0 && !toggle { p.mask=(mask & 255).to_u8() }
     let latch=NO_LATCH
     p.port |= (pending & (BEGIN_READ | BEGIN_WRITE))<<1
     if pending & COMPLETE_WRITE != 0 {
@@ -1160,7 +1165,7 @@ fn port_dots(mut p: Video, mut b: Board, pending: u8, mask: u16, pins: u16) {
             dot(mut p,mut b)
         }
     } else { dot(mut p,mut b) }
-    if mask!=0 { apply_render_mask(mut p,mut b,mask) }
+    if mask!=0 && toggle { apply_render_mask(mut p,mut b,mask) }
     if pending & RELOAD_V != 0 {
         // A data dot sees the old latched low byte and the new high
         // address pins. The following fetch gets a complete new address.
