@@ -1,0 +1,37 @@
+namespace bloodnes
+
+// Write $4017=$80 `lead` cycles before a half-frame step and count the
+// clocks that reach the triangle. Every sequence started by a $4017 write
+// begins on an odd CPU cycle, so each of its steps lands on an even one.
+priv fn clocks_near(pal: bool, five: bool, step: u16, lead: u16) -> u8 {
+    let a=Synth { pcm:[], pal:pal, five:five, next_five:five, seq:step-8, linear:9 }
+    a.voices[2].length=9
+    let start=(step-7).to_u64()
+    for i in 1u16..20 {
+        audio_tick(mut a,start+i.to_u64())
+        if i+lead==8 { sound_write(mut a,0x4017,128,start+i.to_u64()) }
+    }
+    assert a.linear==a.voices[2].length
+    9-a.linear
+}
+
+// The write takes effect three cycles later on an even cycle and four
+// later on an odd one. Leads of 2 and 3 both put its clock directly
+// after the step, where the two share one pulse.
+priv fn check_step(pal: bool, five: bool, step: u16) {
+    for lead in 0u16..8 {
+        let expected:u8=if lead<2 { 2 } else { 1 }
+        assert clocks_near(pal,five,step,lead)==expected
+    }
+}
+
+test "a frame counter write that takes effect right after a half-frame step adds no second clock" {
+    check_step(false,false,14913)
+    check_step(false,false,29829)
+    check_step(false,true,14913)
+    check_step(false,true,37281)
+    check_step(true,false,16627)
+    check_step(true,false,33253)
+    check_step(true,true,16627)
+    check_step(true,true,41565)
+}

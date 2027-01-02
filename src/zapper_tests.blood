@@ -12,15 +12,40 @@ test "zapper follows the beam and decays across scanlines" {
     assert zapper_read(p,gun)==16
     assert zapper_read(p,aim(115,100,1))==24
     assert zapper_read(p,aim(100,240,0))==8
-    p.line=125
+    p.line=117
     assert zapper_read(p,gun)==16
-    p.line=127
+    p.line=119
     assert zapper_read(p,gun)==24
     for i in 0u64..4 { p.frame[239*256+252+i]=32 }
     p.line=0
+    assert zapper_read(p,aim(255,239,0))==8
+    p.line=255
     assert zapper_read(p,aim(255,239,0))==0
     p.last_line=311
     assert zapper_read(p,aim(255,239,0))==8
+}
+
+// Scanlines that read as lit in one picture with every nth row lit.
+priv fn lit_scanlines(color: u8, nth: u64) -> u64 {
+    let p=display()
+    for i in 0u64..p.frame.len() { p.frame[i]=if (i>>8)%nth==0 { color } else { 15 } }
+    p.dot=200
+    let lit:u64=0
+    for line in 100u16..180 {
+        p.line=line
+        if zapper_read(p,aim(128,120,0))==0 { lit+=1 }
+    }
+    lit
+}
+
+// Zap Ruder counted 26, 24 and 17 scanlines on an NES for these full fields,
+// and 16 to 23 with one white row in eight. NESdev gives 19 for dark gray.
+// https://forums.nesdev.org/viewtopic.php?p=127780#p127780
+test "a lit field holds the zapper for its measured scanlines" {
+    assert lit_scanlines(0x20,1)==26
+    assert lit_scanlines(0x10,1)==24
+    assert lit_scanlines(0x00,1)==19
+    assert lit_scanlines(0x20,8)==18
 }
 
 test "port two zapper reads keep open bus and bypass the serial controller" {
@@ -32,5 +57,6 @@ test "port two zapper reads keep open bus and bypass the serial controller" {
     assert rd(mut c.bus,0x4017)==0xb8
     assert c.bus.serial[1]==1
     c.bus.accessory=0
+    clock_bus(mut c.bus)
     assert rd(mut c.bus,0x4017)==0xa1
 }

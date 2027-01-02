@@ -14,6 +14,9 @@ python3 tests/outer_banks.py
 python3 tests/fds.py
 ```
 
+Tests that build an instrumented copy of the player, and `./dev web`, ignore
+`BLOOD_DB`. You can set it to keep a compiler store for this checkout.
+
 For game tests, set `GAMES` to the directory containing your cartridges.
 The [hardware guide](hardware.md#cpu-and-power-on-settings) covers CPU test
 vectors, power-on settings and differences between recordings.
@@ -34,13 +37,15 @@ python3 tests/slots.py
 python3 tests/settings.py
 python3 tests/desktop.py
 python3 tests/recording.py
+python3 tests/app_bundle.py
 ```
 
 The checks exercise slot compatibility and previews, resume failures,
 remapping, filtering, volume, speed and race pacing. The virtual pads
 send all 256 masks and change inputs during playback to verify isolation.
 The export test checks NTSC and PAL frame counts, codecs and stream
-durations, then forces an encoder failure and retries from the saved inputs.
+durations, then forces an encoder failure and a full disk and retries from
+the saved inputs.
 
 ## Accuracy checks
 
@@ -52,6 +57,10 @@ The second uses EE. The runner downloads the pinned test if it is missing.
 python3 tests/diagnostics.py --accuracycoin
 BLOODNES_LXA=EE python3 tests/diagnostics.py --accuracycoin
 ```
+
+GitHub Actions runs every pinned diagnostic in the FF model and AccuracyCoin in both
+on Ubuntu for each pull request, after the native, protocol and replay tests.
+See the [workflow](../.github/workflows/linux.yml) for the exact commands.
 
 The runner verifies the ROM checksum and checks the displayed score
 against the individual results in emulated RAM. It saves the result

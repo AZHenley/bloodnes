@@ -78,7 +78,10 @@ class Bloodnes:
         return self
 
     def __exit__(self, *exc):
-        self.proc.stdin.close()
+        try:
+            self.proc.stdin.close()
+        except BrokenPipeError:
+            pass  # It already exited. Collect its exit code below.
         try:
             code = self.proc.wait(5)
         except subprocess.TimeoutExpired:
@@ -91,9 +94,13 @@ class Bloodnes:
             raise RuntimeError(f'Bloodnes exited with code {code}')
 
     def request(self, op, **args):
-        self.proc.stdin.write(json.dumps(dict(op=op,**args),allow_nan=False)+'\n')
-        self.proc.stdin.flush()
-        line = self.proc.stdout.readline()
+        message = json.dumps(dict(op=op,**args),allow_nan=False)+'\n'
+        try:
+            self.proc.stdin.write(message)
+            self.proc.stdin.flush()
+            line = self.proc.stdout.readline()
+        except BrokenPipeError:
+            line = ''
         if not line:
             raise RuntimeError('No reply from Bloodnes')
         result = json.loads(line)

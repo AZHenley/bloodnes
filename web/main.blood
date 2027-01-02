@@ -33,6 +33,8 @@ pub fn web_movie(handle: u64, input: [u8]) -> bool {
     let t:Timeline=std.hot.box_take(handle)
     t.live.bus.movie=input.to_vec()
     t.live.bus.movie_at=0
+    // Earlier frames ran without this movie, so a rewind can't return to them.
+    forget(mut t.past)
     std.hot.box_put(handle,move t)
     true
 }
@@ -77,6 +79,8 @@ fn web_step(mut c: Console, pads: u32, mut video: [u32], mut pcm: [i16]) -> i32 
 pub fn web_frame(handle: u64, pads: u32, mut video: [u32], mut pcm: [i16]) -> i32 {
     let t:Timeline=std.hot.box_take(handle)
     remember(mut t.past,t.live)
+    // The console keeps the pads of this frame.
+    t.held=.None
     let n=web_step(mut t.live,pads,mut video,mut pcm)
     std.hot.box_put(handle,move t)
     n
