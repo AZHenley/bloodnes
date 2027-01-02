@@ -772,6 +772,16 @@ fn reset_button(mut c: Console) {
     c.bus.synth.pending=0
     c.bus.synth.five=c.bus.synth.next_five
     c.bus.synth.seq=0
+    // The sample level keeps its low bit and the triangle returns to its
+    // first step. No buffered sample byte or requested DMA survives.
+    c.bus.synth.dac &= 1
+    c.bus.synth.voices[2].phase=0
+    c.bus.synth.buffered=false
+    c.bus.synth.quiet=true
+    c.bus.synth.bits=8
+    c.bus.synth.request_at=NO_DMA
+    c.bus.synth.aborted=false
+    c.bus.dma=256
     let _=rd(mut c.bus,c.cpu.pc)
     let _=rd(mut c.bus,c.cpu.pc)
     for _ in 0..3 {

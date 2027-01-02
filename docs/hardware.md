@@ -300,6 +300,10 @@ Power-on palette RAM defaults to [a measured NTSC sample](https://github.com/chr
 Real units can differ. Use `BLOODNES_POWER_PALETTE=zero` to replay movies
 recorded with the old startup colors. Reset preserves palette RAM.
 
+Reset silences the APU and cancels any requested OAM or sample transfer.
+The triangle and the sample level return to their
+[documented reset state](https://www.nesdev.org/wiki/CPU_power_up_state#APU).
+
 CPU work RAM starts at zero. Set `BLOODNES_POWER_RAM=striped` to alternate
 four zero bytes and four $FF bytes throughout the 2 KiB at power-on.
 This reproduces the [replay archive's startup convention](https://github.com/alyosha-tas/NES_replay_files/tree/841749f770847cbcb5d3af38c3bb72cec46f2b48)

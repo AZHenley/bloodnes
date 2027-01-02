@@ -176,6 +176,52 @@ test "a write after OAM DMA is armed cannot let the next read bypass the stall" 
     assert c.bus.cycles-before>=514
 }
 
+test "reset cancels an OAM transfer that has not started" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    for i in 0u64..256 { c.bus.memory[512+i]=0xa7 }
+    wr(mut c.bus,0x4014,2)
+    let start=c.bus.cycles
+    reset_button(mut c)
+    assert c.bus.cycles==start+7 && c.bus.video.oam==zeros(256)
+}
+
+test "reset drops a requested and a buffered sample byte" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    wr(mut c.bus,0x4010,0x4f)
+    wr(mut c.bus,0x4015,16)
+    for _ in 0..1000 { let _=rd(mut c.bus,0) }
+    assert c.bus.synth.buffered && c.bus.synth.left!=0
+    // Either a fetch is due or the last bit is about to request one.
+    for due in [false,true] {
+        let d=c.clone()
+        if due { d.bus.synth.request_at=d.bus.cycles }
+        else { d.bus.synth.bits=1; d.bus.synth.countdown=2 }
+        let start=d.bus.cycles
+        reset_button(mut d)
+        assert d.bus.cycles==start+7
+        assert !d.bus.synth.buffered && d.bus.synth.request_at==NO_DMA && !d.bus.synth.aborted
+    }
+}
+
+test "reset keeps the low bit of the sample level and restarts the triangle" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    wr(mut c.bus,0x4010,0x0f)
+    wr(mut c.bus,0x4011,0x7f)
+    // Seven bits of the old sample byte have yet to raise the level.
+    c.bus.synth.shift=127
+    c.bus.synth.bits=7
+    c.bus.synth.quiet=false
+    c.bus.synth.voices[2].phase=19
+    reset_button(mut c)
+    assert c.bus.synth.bits==8
+    for _ in 0..2000 { let _=rd(mut c.bus,0) }
+    assert c.bus.synth.dac==1 && c.bus.synth.voices[2].phase==0
+    assert c.bus.synth.rate==0x0f
+}
+
 // NES-001 clocks on the release of /OE, once per contiguous read group.
 // See https://forums.nesdev.org/viewtopic.php?p=275468#p275468
 test "DMC address selects which controller sees a gap in output enable" {
