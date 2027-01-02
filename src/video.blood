@@ -282,6 +282,23 @@ fn keep_objects(mut p: Video) {
     p.kept=move bytes
 }
 
+// Fetch compares the low eight line bits again with the current size.
+@overflow(wrap)
+fn in_range(p: Video, y: u8) -> bool {
+    (p.line & 255)-y.to_u16()<if p.control & 32 == 0 { 8 } else { 16 }
+}
+
+// Count the slots whose fetches can draw or switch a CHR bank. Right after
+// evaluation these are the matches. A new sprite size or a later scanline
+// can also bring the last rejected Y into range.
+fn object_slots(p: Video, b: Board) -> u8 {
+    if p.frozen || p.oam_row!=0 || p.kept.len()!=0 || p.line==p.last_line { return 8 }
+    // An empty 8x16 slot reads tiles $FE and $FF, and $FE sets a latch.
+    if p.control & 32 != 0 && (b.id==9 || b.id==10) { return 8 }
+    if p.count<8 && p.scan>=256 && in_range(p,p.oam[252]) { return p.count+1 }
+    p.count
+}
+
 // During sprite fetch the secondary pointer takes four steps per
 // eight dots. While rendering is off it retains its previous address.
 // During rendering store just the offset from the normal fetch sequence.
@@ -300,8 +317,10 @@ fn rendering_edge(mut p: Video, enabled: bool) {
             p.oam_row=((d>>1) & 31).to_u8()
             p.frozen=d>=64
         } else if d<256 {
-            p.frozen=p.count==8 && (p.skip==0 || p.scan>=256)
-            p.oam_row=if p.frozen || p.count==0 { 0 } else { (p.count*4-p.skip) & 31 }
+            // Without evaluation the pre-render line stays on byte zero.
+            let n=if p.line==p.last_line { 0 } else { p.count }
+            p.frozen=n==8 && (p.skip==0 || p.scan>=256)
+            p.oam_row=if p.frozen || n==0 { 0 } else { (n*4-p.skip) & 31 }
         } else {
             p.oam_row=(p.oam_row+sprite_steps(d)) & 31
             p.frozen=d>=320 && d<340
@@ -339,10 +358,11 @@ fn fetch_byte(p: Video, pos: u64) -> u8 {
 }
 
 fn oam_data(p: Video) -> u8 {
-    if p.mask & 24 != 0 && p.line<240 {
+    if rendering(p) {
         if p.dot==0 || p.dot>320 { return fetch_byte(p,0) }
         if p.dot<=64 { return 255 }
         if p.dot<=256 {
+            if p.line==p.last_line { return secondary(p,0,0) }
             if p.dot<=66 { return p.oam[p.pointer.to_u64()] }
             if p.dot & 1 == 0 {
                 if p.count==8 && (p.skip==0 || p.scan>=256) { return secondary(p,0,0) }
@@ -624,10 +644,9 @@ fn object_cycle(mut p: Video, mut b: Board, latch: u16) {
     if phase==1 { address_line(mut b,0x2000,p.ticks); return }
     if phase!=5 && phase!=6 && phase!=0 { return }
     let slot=((p.dot-257)>>3).to_u8()
-    let shifted=p.frozen || p.oam_row!=0 || p.kept.len()!=0
-    let valid=if shifted { p.count!=0 } else { slot<p.count }
+    let shifted=slot>=p.count || p.frozen || p.oam_row!=0 || p.kept.len()!=0
     let k=p.slots[slot.to_u64()].to_u64()
-    let index: u16=if valid { p.oam[(k+1) & 255].to_u16() } else { 255 }
+    let index=p.oam[(k+1) & 255].to_u16()
     let style=p.oam[(k+2) & 255]
     let y=p.oam[k]
     if shifted {
@@ -639,14 +658,12 @@ fn object_cycle(mut p: Video, mut b: Board, latch: u16) {
     let address=sprite_address(p,y,index,style)
     if phase==5 { address_line(mut b,address,p.ticks); return }
     // Empty slots still drive A12 during the pattern address phase.
-    if !valid { return }
-    if shifted || p.line==p.last_line {
-        let line=p.line & 255
-        if y>line || line-y.to_u16()>=if p.control & 32 == 0 { 8 } else { 16 } { return }
-    }
+    if slot>=p.count && slot>=object_slots(p,b) { return }
     let a=fetch_address(address | (if phase==0 { 8 } else { 0 }),latch)
     if phase==6 { p.obj_low=mapped_pattern(p,mut b,a); return }
     let high=mapped_pattern(p,mut b,a)
+    // The board sees the read of a row outside the sprite. No pixel loads.
+    if !in_range(p,y) { return }
     let start=if shifted { fetch_byte(p,slot.to_u64()*4+3).to_u64() } else { p.oam[(k+3) & 255].to_u64() }
     let tag:u8=16 | (style & 32) | ((style & 3)<<2) | if slot==0 && p.zero { 128 } else { 0 }
     let meta=tag | (style & 64)
@@ -656,7 +673,7 @@ fn object_cycle(mut p: Video, mut b: Board, latch: u16) {
 
 fn sprite_pixels(mut p: Video, low: u8, high: u8, start: u64, meta: u8, short: bool) {
     for j in 0u64..8 {
-        let dest=if !short { start+j } else if j==0 { 0 } else { start+j-1 }
+        let dest=if short && j==0 { 0 } else { start+j }
         if dest>=256 { break }
         if p.objects[dest]!=0 { continue }
         let bit=if meta & 64 != 0 { j } else { 7-j }
@@ -780,11 +797,16 @@ fn dot_latched(mut p: Video, mut b: Board, latch: u16) {
             p.flags=0; p.nmi=false
             if on { start_oam(mut p) }
         }
-        // Forced blanking can suppress the pre-render clear. Retained
-        // secondary OAM is then fetched with the low eight line bits.
-        if pre && on && d>=1 && d<=64 { p.count=0; p.kept.clear() }
+        // This line fetches the sprites selected on scanline 239 again. It
+        // neither clears nor evaluates. Only the sprite zero latch resets.
+        if pre && on && d==66 { p.zero=false }
+        // Secondary OAM fades when nothing uses it for longer than a vertical
+        // blank. If scanline 239 ended with the picture off, rendering that
+        // starts by dot 64 finds empty slots.
+        // https://www.nesdev.org/wiki/PPU_OAM#Dynamic_RAM_decay
+        if pre && on && p.halted && d>=1 && d<=64 { p.count=0; p.scan=0; p.skip=0; p.kept.clear() }
         if d==339 {
-            if pre && p.odd_skip && on && p.count!=0 {
+            if pre && p.odd_skip && on {
                 // Without the last dot the first shift precedes the X delay.
                 redraw_objects(mut p,0,true)
             }
@@ -996,7 +1018,7 @@ fn draw_hblank(mut p: Video, mut b: Board, length: u16) {
         }
     }
     if first<=264 && end>264 { start_patterns(mut p) }
-    let limit=if p.frozen || p.oam_row!=0 || p.kept.len()!=0 { 320u16 } else { 256+p.count.to_u16()*8 }
+    let limit=256+object_slots(p,b).to_u16()*8
     let at=(first & ~7u16)+6
     if first & 7 == 0 { at=first }
     else if first & 7 == 7 { at+=2 }

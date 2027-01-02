@@ -271,29 +271,80 @@ test "background serial input is replaced on tile reload" {
     assert p.pixels & 0xffffffff==0
 }
 
-test "scanline zero fetch uses retained sprites only after a missed clear" {
+// Each dot runs alone. Scanline 239 has already selected the sprites.
+priv fn finish_pre_render(mut p: Video, mut b: Board) {
+    while p.line==261 { dot(mut p,mut b) }
+}
+
+test "the pre-render line fetches retained sprites on long and short frames" {
     let b=cartridge(board_fixture(0)) ?? return assert false
     b.chr[5]=160
-    for mode in 0u64..3 {
+    for frames in 0u64..2 {
+        for start in [1u16,112] {
+            let p=display()
+            p.line=261
+            p.dot=1
+            p.frames=frames
+            p.count=1
+            p.zero=true
+            p.oam[3]=32
+            while p.dot<start { dot(mut p,mut b) }
+            p.mask=24
+            finish_pre_render(mut p,mut b)
+            // The sprite zero latch survives if rendering is off at dot 66.
+            let ink=if start==1 { 17u8 } else { 145u8 }
+            assert p.count==1 && p.objects[34]==ink && p.objects[33]==0
+            // A skipped dot moves only the first pixel.
+            assert p.objects[0]==(if frames==0 { 0 } else { ink })
+            assert p.objects[32]==(if frames==0 { ink } else { 0 })
+        }
+    }
+}
+
+test "a rejected last sprite draws one corner pixel on scanline zero" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    // Flipped both ways, row five of dummy tile $FF starts at bit zero of row two.
+    b.chr[0xff2]=1
+    for frames in 0u64..2 {
         let p=display()
+        p.mask=24
+        p.line=239
         p.dot=1
+        p.frames=frames
+        while p.line==239 { dot(mut p,mut b) }
+        assert p.count==0 && secondary(p,0,0)==0 && secondary(p,0,1)==255
         p.line=261
-        p.frames=mode
-        p.count=1
-        p.zero=true
-        p.oam[3]=32
-        if mode==2 { p.mask=24 }
-        while p.line==261 {
-            if p.dot==112 { p.mask=24 }
-            dot(mut p,mut b)
+        finish_pre_render(mut p,mut b)
+        for x in 0u64..256 {
+            assert p.objects[x]==(if x==(if frames==0 { 255 } else { 0 }) { 61 } else { 0 })
         }
-        if mode==0 {
-            assert p.objects[0]==0 && p.objects[32]==145 && p.objects[34]==145
-        } else if mode==1 {
-            assert p.objects[0]==145 && p.objects[32]==0 && p.objects[33]==145
-        } else {
-            assert p.count==0 && p.objects[32]==0
-        }
+    }
+}
+
+test "sprite fetch compares every selected row with the current size" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    for i in 0u64..8192 { b.chr[i]=255 }
+    for big in [false,true] {
+        // Scanline 30 is ten rows below these sprites. Only 8x16 reaches it.
+        let p=display()
+        p.mask=24
+        p.line=30
+        p.control=if big { 32 } else { 0 }
+        for i in 0u64..256 { p.oam[i]=if i & 3 == 0 { 20 } else { 64 } }
+        p.dot=1
+        while p.dot<240 { dot(mut p,mut b) }
+        assert p.count==(if big { 8 } else { 0 })
+        let fast=p.clone()
+        let board=b.clone()
+        p.control^=32
+        fast.control^=32
+        while p.dot<340 { dot(mut p,mut b) }
+        while fast.dot<257 { dot(mut fast,mut board) }
+        fast.dot=340
+        draw_hblank(mut fast,mut board,83)
+        // An 8x8 evaluation leaves one rejected Y, which 8x16 now accepts.
+        for x in 0u64..256 { assert p.objects[x]==(if x==255 && !big { 63 } else { 0 }) }
+        assert fast.objects==p.objects && fast.obj_low==p.obj_low
     }
 }
 
@@ -313,9 +364,67 @@ test "selecting the last sprite leaves no rejected Y behind" {
     }
 }
 
-// Each dot runs alone. Scanline 239 has already selected the sprites.
-priv fn finish_pre_render(mut p: Video, mut b: Board) {
-    while p.line==261 { dot(mut p,mut b) }
+test "OAMDATA reads secondary OAM throughout the pre-render line" {
+    let p=display()
+    p.mask=24
+    p.line=261
+    p.count=2
+    p.slots=[8,16,0,0,0,0,0,0]
+    p.scan=256
+    for i in 0u64..256 { p.oam[i]=i.to_u8() }
+    for (d,want) in [(0u16,8u8),(1,255),(64,255),(65,8),(256,8),(257,8),(258,9),(264,11),(267,18),(273,252),(274,255),(281,255),(321,8),(340,8)] {
+        p.dot=d
+        assert oam_data(p)==want
+    }
+    // Rendering stopped between the clear and the fetch resumes at byte zero.
+    p.dot=200
+    rendering_edge(mut p,false)
+    assert p.oam_row==0 && !p.frozen
+}
+
+test "eight retained sprites keep A12 low on the pre-render line" {
+    for count in 7u8..9 {
+        let b=cartridge(board_fixture(4)) ?? return assert false
+        let p=display()
+        p.line=261
+        p.dot=1
+        p.mask=24
+        p.control=32
+        p.count=count
+        b.counter=5
+        // The first empty slot reads dummy tile $FF from $1000.
+        while p.dot<321 { dot(mut p,mut b) }
+        assert b.high==(count==7) && b.counter==(if count==7 { 4 } else { 5 })
+    }
+}
+
+// Super Mario Bros. 3 stops rendering in the sprite fetch of scanline 19, loads
+// a map and starts again in vertical blank 13 frames later. If the old sprites
+// survived, the OAM row copy would turn the rejected Y 248 into a tile number
+// and MMC3 would count the pre-render line twice.
+test "sprites from before a long blank are gone on the pre-render line" {
+    // Eight old sprites with tile 10 would keep MMC3 from counting at all.
+    // AccuracyCoin starts rendering after dot 64 and expects old sprites.
+    for (y,start,counter) in [(248u8,1u16,4u8),(10,1,4),(10,64,4),(10,65,5)] {
+        let b=cartridge(board_fixture(4)) ?? return assert false
+        let p=display()
+        p.line=19
+        p.dot=1
+        p.mask=24
+        p.control=32
+        for i in 0u64..256 { p.oam[i]=y }
+        while p.dot<278 { dot(mut p,mut b) }
+        video_write(mut p,mut b,1,0)
+        assert p.oam_row==13 && secondary(p,0,0)==y
+        p.line=239
+        while p.line==239 { dot(mut p,mut b) }
+        p.line=261
+        while p.dot<start { dot(mut p,mut b) }
+        p.mask=24
+        b.counter=5
+        finish_pre_render(mut p,mut b)
+        assert b.counter==counter
+    }
 }
 
 test "OAM writes in blanking leave the selected copies for the next fetch" {
@@ -340,7 +449,7 @@ test "OAM writes in blanking leave the selected copies for the next fetch" {
     assert thaw(mut c,before) && c.bus.video.kept.len()==0
     assert thaw(mut c,blank) && freeze(c)==blank
     c.bus.video.line=261
-    c.bus.video.dot=100
+    c.bus.video.dot=1
     video_write(mut c.bus.video,mut c.bus.board,1,24)
     finish_pre_render(mut c.bus.video,mut c.bus.board)
     assert c.bus.video.objects[40]==21 && c.bus.video.objects[90]==0
@@ -405,6 +514,28 @@ test "the OAM row copy at rendering start moves one secondary OAM byte" {
     // Byte 3 is the X of the first selected sprite. It replaces byte 0.
     assert secondary(p,0,0)==67 && secondary(p,0,1)==65 && secondary(p,0,3)==67
     assert secondary(p,1,0)==72
+}
+
+test "empty 8x16 sprite slots set the right MMC2 and MMC4 latch" {
+    for id in [9u8,10] {
+        for line in 0u16..16 {
+            let board=cartridge(board_fixture(id)) ?? return assert false
+            let c=power(move board)
+            let _=fetch_pattern(mut c.bus.board,0x1fd8)
+            c.bus.video.mask=30
+            c.bus.video.control=32
+            c.bus.video.line=line+64
+            c.bus.video.dot=258
+            for i in 0u64..256 { c.bus.video.oam[i]=240 }
+            let slow=c.clone()
+            c.bus.batch=true
+            for _ in 0..27 { clock_bus(mut c.bus); clock_bus(mut slow.bus) }
+            sync_video(mut c.bus)
+            assert freeze(c)==freeze(slow)
+            // Vertical flip puts tile $FE on the lines with bit three set.
+            assert c.bus.board.graphics[1]==(if line>=7 && line<15 { 3 } else { 2 })
+        }
+    }
 }
 
 test "an empty pre-render slot clocks MMC3 even with a stale out-of-range Y" {
