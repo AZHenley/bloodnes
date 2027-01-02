@@ -349,6 +349,13 @@ that a program waits long enough. In the WebAssembly API, pass
 The console also draws its first frame
 at full length, which is `BLOODNES_POWER_ODD=1`.
 
+Reset also fixes the phase of the DMC timer. It holds the
+[shift register](https://github.com/emu-russia/breaks/blob/ae0f1726ce972065adcbc236b2d22db31be752f6/HDL/APU/dpcm.v#L397-L423)
+behind the timer at zero, so the first output clock comes 1,012 cycles
+after the first opcode, or 1,015 if the CPU reads that opcode on a get.
+This changes which controller reads and sprite transfers a sample fetch
+meets. Bloodnes starts there after power-on and after the reset button.
+
 ## Zapper
 
 The [Zapper](https://www.nesdev.org/wiki/Zapper) reads a full white, light

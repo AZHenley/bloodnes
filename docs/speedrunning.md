@@ -190,7 +190,14 @@ first mismatching block of polls. None of the 3,424 combinations produced
 the archived stream. Eight matched through poll 6,909 and differed at
 6,910. This narrows the search under the current DMA model. It does
 not exhaust possible hardware startup states or prove that each tested
-combination occurs on a console. The release defaults are unchanged.
+combination occurs on a console.
+
+A 2A03 [leaves reset outside that range](hardware.md#cpu-and-power-on-settings),
+1,012 cycles before the timer's first output clock, and so does Bloodnes.
+Both headers name the first cartridge revision. On that cartridge, with
+`BLOODNES_POWER_DOT=26` and `BLOODNES_POWER_ODD=1`, the BK2 gives the
+R08's first 131,320 polls except for 12 extra or missing polls in three
+places. The R08 itself then plays from World 1 to World 8.
 
 Use `--dot N` to advance the picture clock by 0 through 5 dots at
 startup in the temporary build. Across all six offsets and 3,424 DMC

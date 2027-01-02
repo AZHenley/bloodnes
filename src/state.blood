@@ -89,7 +89,7 @@ fn valid_pipeline(p: Video) -> bool {
 
 fn valid_sound(a: Synth) -> bool {
     if a.phase>=sample_clock(a) || !(a.dc>=0.0 && a.dc<=2.1) || a.dac>127 ||
-        a.countdown==0 || a.countdown>428 || a.bits==0 || a.bits>8 ||
+        a.countdown==0 || a.countdown>1022 || a.bits==0 || a.bits>8 ||
         a.seq>five_end(a) || a.location<32768 || a.start<49152 || a.size==0 || a.size>4081 ||
         a.left>4081 || a.voices[2].phase>=32 { return false }
     for i in 0u64..4 {
