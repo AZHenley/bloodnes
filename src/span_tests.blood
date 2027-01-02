@@ -709,3 +709,39 @@ test "direct MMC3 and MMC6 bank writes agree with a full layout" {
         }
     }
 }
+
+test "pre-render spans preserve vertical reload, A12 and the short-frame decision" {
+    let b=cartridge(board_fixture(4)) ?? return assert false
+    let base=power(move b)
+    for i in 0u64..8192 { base.bus.board.chr[i]=(i*29+i/17).to_u8() }
+    for i in 0u64..4096 { base.bus.video.names[i]=(i*47).to_u8() }
+    for i in 0u64..8 {
+        base.bus.video.slots[i]=(4*i).to_u8()
+        base.bus.video.oam[i*4]=254
+        base.bus.video.oam[i*4+1]=(i*19).to_u8()
+        base.bus.video.oam[i*4+3]=(i*17).to_u8()
+    }
+    for ctrl in [0u8,8,16,24,32,48] {
+        for start in [2u16,227,257,258,263,280,300,304,318,321,329,336] {
+            for end in [start,258u16,264,280,281,305,320,336,337,339] {
+                if end<start { continue }
+                let a=base.clone()
+                a.bus.video.dot=start
+                a.bus.video.line=261
+                a.bus.video.v=0x7327
+                a.bus.video.t=0x49bf
+                a.bus.video.frames=3
+                a.bus.video.mask=if ctrl==0 { 0 } else { 30 }
+                a.bus.video.control=ctrl
+                a.bus.video.count=6
+                a.bus.video.ticks=2000
+                a.bus.board.latch=17
+                a.bus.board.reload=true
+                let slow=a.clone()
+                pre_render_span(mut a.bus,end-start)
+                for _ in start..end { dot(mut slow.bus.video,mut slow.bus.board) }
+                assert freeze(a)==freeze(slow)
+            }
+        }
+    }
+}

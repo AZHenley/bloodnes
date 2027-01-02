@@ -791,17 +791,21 @@ fn cpu_deadline(b: Bus) -> u64 {
         if b.video.line<242 || (b.board.id>4 && b.board.id!=7) { return b.stable_until }
         if b.video.line==261 {
             let d=b.video.dot
-            if d<2 || d>=257 || b.video.last_line!=261 { return b.stable_until }
+            if d<2 || d>=339 || b.video.last_line!=261 { return b.stable_until }
+            let stop=339u16
             if b.board.mmc3 && b.video.mask & 24 != 0 {
                 if mc_acc(b.board) { return b.stable_until }
-                if b.video.control & 16 != 0 && !b.board.high &&
-                    b.video.ticks-b.board.low_since>4 { return b.stable_until }
+                if b.board.armed && !b.board.irq {
+                    if d>=257 || (b.video.control & 16 != 0 && !b.board.high &&
+                        b.video.ticks-b.board.low_since>4) { return b.stable_until }
+                    stop=257
+                }
             }
-            let limit=b.cycles+((257-d)/3).to_u64()
+            let limit=b.cycles+((stop-d)/3).to_u64()
             return std.num.min(limit,std.num.min(b.audio_due-1,b.synth.request_at))
         }
         if b.video.line>260 { return b.stable_until }
-        // Leave the entire pre-render line to its own pipeline.
+        // Stop before pre-render clears the status flags at dot 1.
         let blank=b.cycles+((261-b.video.line).to_u64()*341-b.video.dot.to_u64()-1)/3
         return std.num.min(blank,std.num.min(b.audio_due-1,b.synth.request_at))
     }
@@ -840,7 +844,7 @@ fn run_clocks(mut b: Bus, clocks: u64) {
 fn cross_lines(mut b: Bus, clocks: u64) {
     let dots=clocks.to_u16()*3
     b.cycles+=clocks
-    if b.video.line==261 { prefetch_clocks(mut b,dots); return }
+    if b.video.line==261 { pre_render_span(mut b,dots); return }
     if b.video.line>=242 {
         sync_video(mut b)
         b.video.ticks+=dots.to_u64()
@@ -1073,6 +1077,8 @@ fn repeat_rows(mut b: Bus, prior: u16, run: u16, end: u16) {
 @inline(never)
 @overflow(wrap)
 fn prefetch_clocks(mut b: Bus, dots: u16) {
+    // An unsupported first opcode can return to the bus with no elapsed dots.
+    if dots==0 { return }
     let d=b.video.dot
     let end=d+dots
     if b.video.mask & 24 != 0 {
@@ -1111,4 +1117,26 @@ fn sprites_unchanged(p: Video,r: CachedRow,k: u64) -> bool {
     // After eight matches the overflow bug can inspect any OAM byte.
     // In that case only a completely unchanged OAM is safe.
     r.oam_revision==p.oam_revision || (r.count<8 && p.sprite_changes[k>>4]<=r.oam_revision)
+}
+
+// Stop before dot 339 so the short-frame decision and the first
+// sprite shift still land on the original clock. With stable t, all
+// vertical copies between dots 280 and 304 are identical.
+fn pre_render_span(mut b: Bus, dots: u16) {
+    let end=b.video.dot+dots
+    if end<=257 { prefetch_clocks(mut b,dots); return }
+    if b.video.dot<257 { prefetch_clocks(mut b,257-b.video.dot) }
+    if b.video.dot==257 { dot(mut b.video,mut b.board) }
+    let start=b.video.dot
+    if start==end { return }
+    let on=b.video.mask & 24!=0
+    if on {
+        if b.board.mmc3 { run_edges(mut b,start,end) }
+        if start<=304 && end>280 { b.video.v=(b.video.v & 0x41f) | (b.video.t & ~0x41f) }
+    }
+    if start<=336 && end>336 {
+        b.video.odd_skip=on && ((b.video.frames & 1==1)!=b.video.odd_origin)
+    }
+    b.video.dot=end
+    draw_hblank(mut b.video,mut b.board,end-start)
 }
