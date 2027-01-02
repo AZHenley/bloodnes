@@ -27,7 +27,9 @@ def levels():
     with TemporaryDirectory() as td:
         work=Path(td)
         (work/'src').mkdir()
-        shutil.copy(ROOT/'src/audio.blood',work/'src')
+        for path in (ROOT/'src').glob('*.blood'):
+            if path.name not in ('main.blood','desktop.blood') and not path.name.endswith('_tests.blood'):
+                shutil.copy(path,work/'src')
         shutil.copy(ROOT/'tests/dac_levels.blood',work/'src')
         (work/'package.blood').write_text('Package { name: "levels", src: "src" }\n')
         local=ROOT/'.blood/toolchain/blood'

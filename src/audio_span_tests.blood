@@ -176,10 +176,12 @@ test "batched channels match each sample and divider through active DMC bytes" {
 test "constant mixer output preserves every filtered sample at convergence" {
     for pal in [true,false] {
         let a=Synth { pcm:[], audible:true, pal:pal }
-        a.dc=mix_level(a)
+        // Let the DC filter settle on the resting level.
+        for j in 1u64..150001 { audio_tick(mut a,j) }
+        a.pcm=[]
         for i in 0u64..6 {
             let slow=a.clone()
-            let first=i*1000+1
+            let first=150001+i*1000
             render_audio_span(mut a,first,1000)
             for j in first..first+1000 { audio_tick(mut slow,j) }
             assert a.pcm==slow.pcm && audio_bytes(a)==audio_bytes(slow)
@@ -200,4 +202,72 @@ test "long noise steps match individual clocks for every register bit and tap" {
             }
         }
     }
+}
+
+fn play_steady(voice: u64, period: u16) -> Vec<i16> {
+    let a=Synth {pcm:[], audible:true, seq:0, five:true}
+    a.voices[voice]=Voice {period, config:0xbf, sweep:8, length:255}
+    for i in 1u64..357955 { audio_tick(mut a,i) }
+    a.pcm[1600..].to_vec()
+}
+
+fn loudness(pcm: [i16]) -> f64 {
+    let sum=0.0
+    for v in pcm { sum+=v.to_f64()*v.to_f64() }
+    std.f64.sqrt(sum/pcm.len().to_f64())
+}
+
+test "tones and noise above 24 kHz do not fold into the 48 kHz output" {
+    // The seventh harmonic of 6,991 Hz lies at 48,939 Hz.
+    let high=play_steady(0,15)
+    assert tone_level(high,939.1)<0.02*tone_level(high,6991.3)
+    // At 447 kHz only a ninth of the noise power is below 24 kHz.
+    let fast=loudness(play_steady(3,0))
+    let slow=loudness(play_steady(3,8))
+    assert fast<0.4*slow
+}
+
+// Add up the level on every clock, independent of the mixer's schedule.
+fn check_means(pal: bool) {
+    let a=Synth {pcm:[], pal, audible:true, seq:0, linear:9, quiet:false, buffered:true, shift:0xb2,
+        byte:0x4d, dac:60, countdown:31, rate:15, lfsr:0x5249}
+    a.voices[0]=Voice {period:15, config:0xbf, sweep:8, length:9}
+    a.voices[1]=Voice {period:31, divider:7, config:0x5a, sweep:8, length:9}
+    a.voices[2]=Voice {period:3, divider:2, length:9}
+    a.voices[3]=Voice {config:0x1c, length:9}
+    let clock=sample_clock(a).to_u64()
+    let to_go=clock
+    let sums=[0u64,0,0,0]
+    let dc=0.0
+    let count=0u64
+    for i in 1u64..7000 {
+        audio_tick(mut a,i)
+        let v=a.voices
+        let pos=v[2].phase
+        let levels=[0u8,if pos>=16 { pos-16 } else { 15-pos },if a.lfsr & 1==0 { gain(v[3]) } else { 0 },a.dac]
+        for j in 0u64..2 { levels[0]+=((DUTY[(v[j].config>>6).to_u64()]>>v[j].phase) & 1)*gain(v[j]) }
+        let part=std.num.min(to_go,48000)
+        for j in 0u64..4 { sums[j]+=levels[j].to_u64()*part }
+        to_go-=part
+        if to_go==0 {
+            // The interval after sample `count` is complete.
+            if count!=0 {
+                let n=clock.to_f64()
+                let p=sums[0].to_f64()/n
+                let t=sums[1].to_f64()/n/8227.0+sums[2].to_f64()/n/12241.0+sums[3].to_f64()/n/22638.0
+                let mix=95.88*p/(8128.0+100.0*p)+159.79*t/(1.0+100.0*t)
+                dc+=0.012*(mix-dc)
+                let error=(mix-dc)*30000.0-a.pcm[count-1].to_f64()
+                assert error<1.0 && error> -1.0
+            }
+            count+=1
+            for j in 0u64..4 { sums[j]=levels[j].to_u64()*(48000-part) }
+            to_go=clock-(48000-part)
+        }
+    }
+    assert count>180
+}
+
+test "a sample is the mean of all five channels over the time to the next one" {
+    for pal in [false,true] { check_means(pal) }
 }

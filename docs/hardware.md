@@ -310,6 +310,14 @@ Bit 5 of a [$4015 read](https://www.nesdev.org/wiki/APU#Status) is
 open bus. When sample DMA stalls the read, the bit comes from the sample
 byte, the last value on the CPU's data bus.
 
+Each PCM sample is the mean of the five APU channels over the 1/48,000 s
+that follows it. One reading per sample would fold everything above 24 kHz
+into false tones and loud noise. Against a
+[recording of a front-loading NES](https://github.com/christopherpow/nes-test-roms/tree/95d8f621ae55cee0d09b91519a8989ae0e64753b/volume_tests)
+noise still plays 1 to 3.4 dB too loud. The console's
+[14 kHz low-pass filter](https://www.nesdev.org/wiki/APU_Mixer) is not
+modeled. Sound chips on cartridges are still read once per sample.
+
 Power-on palette RAM defaults to [a measured NTSC sample](https://github.com/christopherpow/nes-test-roms/blob/95d8f621ae55cee0d09b91519a8989ae0e64753b/blargg_ppu_tests_2005.09.15b/source/power_up_palette.asm).
 Real units can differ. Use `BLOODNES_POWER_PALETTE=zero` to replay movies
 recorded with the old startup colors. Reset preserves palette RAM.
