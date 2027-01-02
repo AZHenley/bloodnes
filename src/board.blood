@@ -52,6 +52,10 @@ struct Board {
 
 fn zeros(n: u64) -> Vec<u8> { Vec.filled(n, 0u8) }
 
+// The MMC3 has six PRG bank lines. Mapper 4 images over 512 KiB use the
+// whole register, and the modulo by the ROM size drops what they lack.
+fn prg_mask(b: Board) -> u8 { if b.id==4 && b.prg.len()>524288 { 255 } else { 63 } }
+
 fn layout(mut b: Board) {
     if b.id==20 {
         for i in 0u64..8 { b.tiles[i]=1024*i }
@@ -174,8 +178,7 @@ fn layout(mut b: Board) {
     if b.id==9 { banks[1]=n-3 }
     if b.mmc3 || (b.id==206 && b.sub!=1) {
         let swap: u64 = if (b.select & 64) == 0 { 0 } else { 2 }
-        // Extended mapper 4 flash boards add a seventh PRG bank line.
-        let mask:u8=if b.id==4 && n>64 { 127 } else { 63 }
+        let mask=prg_mask(b)
         banks[swap] = (b.bank[6] & mask).to_u64()
         banks[1] = (b.bank[7] & mask).to_u64()
         banks[2-swap] = if b.id==64 { b.extra_banks[2].to_u64() } else { n-2 }
@@ -1036,7 +1039,7 @@ fn prg_only(mut b: Board,a: u16,data: u8) -> bool {
     b.bank[bank]=data
     let slot=if bank==7 { 2u64 } else { (b.select>>4 & 4).to_u64() }
     let n=b.prg.len()/8192
-    let mask=if n>64 { 127u8 } else { 63u8 }
+    let mask=prg_mask(b)
     b.code[slot]=((data & mask).to_u64()%n)*8192
     b.code[slot+1]=b.code[slot]+4096
     true

@@ -181,7 +181,8 @@ Legacy MMC5 headers use a 64 KiB superset because they omit chip sizes.
 
 Mappers 3, 4, 11, 19, 24, 26, 66 and 78 use the NES 2.0 volatile CHR RAM size
 for banked pattern memory up to 128 KiB. Mapper 4 images over 512 KiB
-can use the [1 MiB flash board extension](https://forums.nesdev.org/viewtopic.php?p=206031).
+use all eight bits of the [PRG bank registers](https://www.nesdev.org/wiki/MMC3#Bank_data_($8001-$9FFF,_odd))
+and reach up to 2 MiB, including the [1 MiB flash board](https://forums.nesdev.org/viewtopic.php?p=206031).
 See the [board report tests](../RESUME.md#holy-mapperel) for coverage.
 
 ### RAMBO-1 interrupts
