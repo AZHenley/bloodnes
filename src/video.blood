@@ -426,6 +426,17 @@ fn video_read(mut p: Video, reg: u16) -> u8 {
     p.io
 }
 
+// A write while the PPU is not using OAM. The attribute byte has
+// only five physical bits. Preserve any selected sprites before mutation.
+@inline(always)
+@overflow(wrap)
+fn put_oam(mut p: Video, v: u8) {
+    let data=if p.pointer & 3 == 2 { v & 227 } else { v }
+    if p.oam[p.pointer.to_u64()]!=data { keep_objects(mut p); p.oam_revision+=1 }
+    p.oam[p.pointer.to_u64()]=data
+    p.pointer+=1
+}
+
 @overflow(wrap)
 fn video_write(mut p: Video, mut b: Board, reg: u16, v: u8) {
     p.io=v
@@ -450,10 +461,7 @@ fn video_write(mut p: Video, mut b: Board, reg: u16, v: u8) {
             if (p.line<240 || p.line==p.last_line) && p.mask & 24 != 0 {
                 p.pointer=(p.pointer+4) & 252
             } else {
-                let data=if p.pointer & 3 == 2 { v & 227 } else { v }
-                if p.oam[p.pointer.to_u64()]!=data { keep_objects(mut p); p.oam_revision+=1 }
-                p.oam[p.pointer.to_u64()]=data
-                p.pointer+=1
+                put_oam(mut p,v)
             }
         }
         5 => {

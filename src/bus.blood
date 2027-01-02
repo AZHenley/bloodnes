@@ -489,6 +489,27 @@ fn dma_read(mut b: Bus, held: u16, address: u16) -> u8 {
     data
 }
 
+// Transfer complete get/put pairs from internal RAM while OAM is idle.
+// Return to individual clocks at a scanline, audio event or DMC request.
+@overflow(wrap)
+fn sprite_copy(mut b: Bus, page: u16, first: u16) -> u16 {
+    if b.video.dot>334 || b.video.port!=0 || b.video.pending_mask!=0 || b.board.id==5 { return first }
+    plan_clocks(mut b,340-b.video.dot)
+    if b.stable_until<b.cycles+2 { return first }
+    let count=(b.stable_until-b.cycles)>>1
+    if count>256-first.to_u64() { count=256-first.to_u64() }
+    sample_interrupts(mut b)
+    stable_clocks(mut b,count*2)
+    sync_video(mut b)
+    let base=((page & 7)*256+first).to_u64()
+    let bytes=b.memory[base..base+count]
+    for v in bytes { put_oam(mut b.video,v) }
+    b.latch=bytes[count-1]
+    b.video.io=b.latch
+    b.video.refreshed=b.video.ticks
+    first+count.to_u16()
+}
+
 // Both DMA units can halt, align and advance concurrently. Only a DMC get
 // steals a bus cycle from OAM. Its paired put then has no byte to send.
 // Returns whether the final cycle was a get that ended a sample with an IRQ.
@@ -503,6 +524,15 @@ fn transfer(mut b: Bus, held: u16) -> bool {
     let delay:u8=0
     while index<256 || sample_due(b) {
         let get=b.cycles & 1 == 0
+        if get && !initial && delay==0 && page<32 && held & 0xffe0 != 0x4000 &&
+            b.batch && !b.board.pal && b.video.line>=242 && b.video.line<261 && index<256 {
+            let next=sprite_copy(mut b,page,index)
+            if next!=index {
+                index=next
+                ended=false
+                continue
+            }
+        }
         let request=sample_due(b)
         let fetch=request && delay==2 && get
         if request && delay<2 { delay+=1 }
@@ -793,7 +823,8 @@ fn frame(mut c: Console) {
         // poll can resume here. Otherwise step the boundary instruction.
         if direct && c.bus.stable_until>=c.bus.cycles+10 && c.cpu.pc>=0x8000 &&
             !c.bus.edge && !c.bus.irq && !c.cpu.halt && (!c.bus.sampled || c.cpu.p & 4 != 0) {
-            if cpu_span(mut c) { continue }
+            let end=cpu_deadline(c.bus)
+            if cpu_span(mut c,end) { continue }
         }
         let pc=c.cpu.pc
         advance(mut c)

@@ -411,3 +411,32 @@ test "a sample that ends under an instruction's last cycle interrupts after the 
         }
     }
 }
+
+test "batched sprite DMA preserves OAM wrapping, the data bus and DMC collisions" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let start=power(move b)
+    start.bus.video.mask=30
+    start.bus.video.pointer=247
+    start.bus.video.count=2
+    start.bus.video.slots[1]=4
+    start.bus.dma=26
+    start.bus.synth.audible=true
+    for i in 0u64..256 { start.bus.memory[512+i]=(i*29+3).to_u8() }
+    for line in [242u16,255,259] {
+        for offset in [0u64,1,2,3,4,55,112,113,114,254,509,510,511,512,513,900] {
+            let fast=start.clone()
+            fast.bus.video.line=line
+            fast.bus.video.dot=offset.to_u16()%341
+            fast.bus.synth.left=1
+            fast.bus.synth.request_at=fast.bus.cycles+offset
+            let slow=fast.clone()
+            fast.bus.batch=true
+            plan_audio(mut fast.bus)
+            assert rd(mut fast.bus,0x8000)==rd(mut slow.bus,0x8000)
+            sync_audio(mut fast.bus)
+            sync_video(mut fast.bus)
+            assert fast.bus.synth.pcm==slow.bus.synth.pcm
+            assert freeze(fast)==freeze(slow)
+        }
+    }
+}

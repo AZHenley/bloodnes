@@ -7,14 +7,14 @@ namespace bloodnes
 // Check the entire instruction cost before changing state.
 @inline(never)
 @overflow(wrap)
-fn cpu_span(mut c: Console) -> bool {
+fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
     let r=c.cpu
     let page=r.pc & 0xf000
     let base=c.bus.board.code[((r.pc>>12) & 7).to_u64()]
     if base+4096>c.bus.board.prg.len() { return false }
     let code=c.bus.board.prg[base..base+4096]
     let ram=c.bus.memory.items.slice_mut(0,2048)
-    let left=c.bus.stable_until-c.bus.cycles
+    let left=end_cycle-c.bus.cycles
     let limit=left
     let poll=0u8
     let latch=c.bus.latch
@@ -193,7 +193,7 @@ fn cpu_span(mut c: Console) -> bool {
             read_op(mut r,op,latch)
         }
     }
-    stable_clocks(mut c.bus,limit-left)
+    run_clocks(mut c.bus,limit-left)
     if poll!=0 {
         // Flush through the actual read clock. On a visible line $2002
         // observes sprite flags and clears the write toggle, but cannot
@@ -206,4 +206,78 @@ fn cpu_span(mut c: Console) -> bool {
     c.bus.latch=latch
     c.cpu=r
     poll!=0
+}
+
+// Only after plan_clocks has established a quiet interval. On these boards
+// the picture can progress over several lines without changing a CPU pin.
+@inline(always)
+fn cpu_deadline(b: Bus) -> u64 {
+    if b.video.line>=239 || b.board.pal { return b.stable_until }
+    if b.board.id>3 && b.board.id!=7 {
+        // Count address edges without leaving the CPU loop only while
+        // they cannot raise a new IRQ.
+        if b.board.id!=4 || mc_acc(b.board) || (b.board.armed && !b.board.irq) { return b.stable_until }
+    }
+    let end=b.audio_due-1
+    if b.synth.request_at<end { end=b.synth.request_at }
+    let visible=b.cycles+((240-b.video.line).to_u64()*341-b.video.dot.to_u64())/3
+    if visible<end { visible } else { end }
+}
+
+@inline(always)
+fn run_clocks(mut b: Bus, clocks: u64) {
+    if b.cycles+clocks<=b.stable_until { stable_clocks(mut b,clocks) }
+    else { cross_lines(mut b,clocks) }
+}
+
+// Leave each partial row queued for the existing register-access handlers.
+// Dot 257 reloads scrolling. Dot 340 advances the line, followed by dot 0.
+@inline(never)
+fn cross_lines(mut b: Bus, clocks: u64) {
+    let dots=clocks.to_u16()*3
+    b.cycles+=clocks
+    while dots>0 {
+        let d=b.video.dot
+        if d==257 || d==340 || d==0 {
+            sync_video(mut b)
+            dot(mut b.video,mut b.board)
+            dots-=1
+        } else {
+            let limit=if d<257 { 257u16 } else { 340u16 }
+            let count=if dots>limit-d { limit-d } else { dots }
+            if b.board.mmc3 && b.video.mask & 24 != 0 {
+                run_edges(mut b,d,d+count)
+            }
+            b.queued+=count
+            b.video.dot+=count
+            dots-=count
+        }
+    }
+}
+
+// During a run of upper-table background tiles only the first rise
+// can follow a long low. Remaining low pulses last just four dots.
+@overflow(wrap)
+fn run_edges(mut b: Bus, d: u16, end: u16) {
+    let at=d+((1u16-d) & 3)
+    let start=b.video.ticks+b.queued.to_u64()
+    if d>257 {
+        while at<end {
+            fetch_edge(mut b,at,at<=317,at-d)
+            at+=4
+        }
+        return
+    }
+    if at>=end { return }
+    if at & 4 == 0 || b.video.control & 16 == 0 {
+        address_line(mut b.board,0,start+(at-d).to_u64())
+        at+=4
+    }
+    if at>=end || b.video.control & 16 == 0 { return }
+    address_line(mut b.board,4096,start+(at-d).to_u64())
+    if end>at+4 {
+        let age=(end-2) & 7
+        b.board.high=age>=4
+        b.board.low_since=start+(end-1-age-d).to_u64()
+    }
 }

@@ -29,7 +29,8 @@ test "each opcode retires like a bus step or leaves the span untouched" {
             c.bus.batch=true
             plan_audio(mut c.bus)
             c.bus.stable_until=c.bus.cycles+6
-            let _=cpu_span(mut c)
+            let end=c.bus.stable_until
+            let _=cpu_span(mut c,end)
             if c.bus.cycles!=reference.bus.cycles {
                 advance(mut reference)
                 ran+=1
@@ -136,7 +137,7 @@ test "stack wrap, subroutine return, RAM updates and status polls respect the sp
         plan_audio(mut fast.bus)
         let end=fast.bus.cycles+budget
         fast.bus.stable_until=end
-        let polled=cpu_span(mut fast)
+        let polled=cpu_span(mut fast,end)
         assert fast.bus.cycles<=end
         // The call and return take 34 clocks in total. BIT takes four.
         assert polled==(fast.bus.cycles==start.bus.cycles+38)
@@ -178,6 +179,55 @@ test "MMC3 sprite fetches stop for mixed 8x16 pattern tables and background pref
                 sync_video(mut fast.bus)
                 sync_audio(mut fast.bus)
                 assert freeze(fast)==freeze(slow)
+            }
+        }
+    }
+}
+
+test "CPU runs across scanlines stop on every side of a tile or line boundary" {
+    for id in [0u8,4] {
+        let b=cartridge(board_fixture(id)) ?? return assert false
+        let start=power(move b)
+        start.bus.video.line=70
+        start.bus.video.dot=1
+        start.bus.video.ticks=24000
+        start.bus.video.mask=30
+        start.bus.video.v=0x73bf
+        start.bus.board.latch=4
+        start.bus.board.reload=true
+        start.bus.synth.audible=true
+        for i in 0u64..64 {
+            start.bus.video.oam[i*4]=68
+            start.bus.video.oam[i*4+1]=(i/2).to_u8()
+        }
+        for control in [0u8,8,16,24,32,48] {
+            for prefix in 0u16..3 {
+                let c=start.clone()
+                c.bus.video.control=control
+                for _ in 0u16..prefix { dot(mut c.bus.video,mut c.bus.board) }
+                c.bus.batch=true
+                plan_audio(mut c.bus)
+                clock_bus(mut c.bus)
+                // Get past the first A12 rise when the upper table is active.
+                for _ in 0..3 { clock_bus(mut c.bus) }
+                assert c.bus.stable_until>c.bus.cycles
+                let end=cpu_deadline(c.bus)
+                assert end>=c.bus.cycles+300
+                for clocks in [80u64,81,82,83,101,102,107,108,109,110,111,112,193,194,195,221,222,300] {
+                    let fast=c.clone()
+                    let slow=c.clone()
+                    sync_video(mut slow.bus)
+                    sync_audio(mut slow.bus)
+                    slow.bus.audio_due=0
+                    slow.bus.audio_at=0
+                    slow.bus.batch=false
+                    run_clocks(mut fast.bus,clocks)
+                    for _ in 0u64..clocks { clock_bus(mut slow.bus) }
+                    sync_video(mut fast.bus)
+                    sync_audio(mut fast.bus)
+                    assert fast.bus.synth.pcm==slow.bus.synth.pcm
+                    assert freeze(fast)==freeze(slow)
+                }
             }
         }
     }

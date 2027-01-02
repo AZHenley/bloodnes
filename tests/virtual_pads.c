@@ -133,7 +133,33 @@ static uint32_t check_panel(void) {
     return poll_desktop();
 }
 
+// Check the complete output, including positions that the benchmark
+// hash never samples. Change only emphasis, a single index, or the palette.
+static void check_raster(void) {
+    static uint8_t colors[256*240], banks[256*240];
+    uint32_t rgb[512];
+    for (unsigned i=0;i<512;i++) rgb[i]=i*13;
+    for (unsigned step=0;step<10;step++) {
+        size_t n=step>=2 && step<8 ? sizeof banks : 0;
+        if (step==1) colors[513]=255;
+        if (step==3) banks[513]=7;
+        if (step==4) colors[513]=42;
+        if (step==6) rgb[7*64+42]++;
+        if (step==7) banks[sizeof banks-1]=5;
+        if (step==9) rgb[0]++;
+        raster(colors,banks,n,rgb);
+        for (size_t i=0;i<sizeof colors;i++) {
+            unsigned index=(colors[i]&63)+(n ? banks[i]*64 : 0);
+            if (raster_pixels[i/256][i%256]!=rgb[index]) {
+                fprintf(stderr,"RGB mismatch at step %u pixel %zu\n",step,i);
+                exit(9);
+            }
+        }
+    }
+}
+
 static void attach_pads(void) {
+    check_raster();
     SDL_VirtualJoystickDesc desc;
     SDL_INIT_INTERFACE(&desc);
     desc.name="Bloodnes test pad";
