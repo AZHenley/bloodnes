@@ -248,6 +248,15 @@ if __name__=='__main__':
             with Bloodnes(rom,env=dict(os.environ,BLOODNES_POWER_RAM='zero')) as nes:
                 nes.import_state(state)
                 assert nes.ram()==pattern*256
+        # An early PPUADDR pair reaches $2108 only if the PPU is already running.
+        data=bytearray(probe())
+        code=bytes.fromhex('a9 21 8d 06 20 a9 08 8d 06 20 a9 5a 8d 07 20 4c 0f 80')
+        data[16:16+len(code)]=code
+        rom.write_bytes(data)
+        for mode in ('ready','reset'):
+            with Bloodnes(rom,env=dict(os.environ,BLOODNES_POWER_PPU=mode)) as nes:
+                nes.request('cpu',steps=20)
+                assert (nes.request('nametables')[0x108]==0x5a)==(mode=='ready')
         # Write two distinct DAC values, then halt. A trace cannot affect the live CPU.
         data=bytearray(probe())
         code=bytes.fromhex('a9 25 8d 11 40 a9 42 8d 11 40 02')

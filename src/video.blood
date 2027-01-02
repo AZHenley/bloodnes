@@ -96,6 +96,10 @@ fn palette_values(p: Video) -> Vec<u8> {
     values
 }
 
+// Bit 0 of the status byte is the PPU's own reset signal. It ends with
+// the status flags on the first pre-render line.
+const HELD:u8=1
+
 fn display() -> Video {
     Video { names:zeros(4096), colors:POWER_COLORS[0..].to_vec(), frame:zeros(61440), oam:zeros(256), objects:zeros(256) }
 }
@@ -384,6 +388,7 @@ fn refill(mut p: Video, mut b: Board) {
     else if b.id==5 && b.m5.last_bg && p.control & 32 != 0 {
         p.buffer=b.chr[b.m5.backgrounds[(a>>10).to_u64()]+(a & 1023).to_u64()]
     } else { p.buffer=mapped_pattern(p,mut b,a) }
+    if p.flags & HELD != 0 { p.buffer=0 }
     after_data(mut p,mut b)
 }
 
@@ -425,6 +430,7 @@ fn video_read(mut p: Video, reg: u16) -> u8 {
 fn video_write(mut p: Video, mut b: Board, reg: u16, v: u8) {
     p.io=v
     p.refreshed=p.ticks
+    if p.flags & HELD != 0 && (reg<2 || reg==5 || reg==6) { return }
     let x=v.to_u16()
     match reg {
         0 => {

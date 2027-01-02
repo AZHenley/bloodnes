@@ -1705,6 +1705,38 @@ test "first scanline includes backdrop pixels emitted during CPU startup" {
     }
 }
 
+test "a PPU held in reset ignores register writes until the first pre-render line" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.video.flags=HELD
+    wr(mut c.bus,0x2000,0x80)
+    wr(mut c.bus,0x2001,0x1e)
+    clock_bus(mut c.bus)
+    wr(mut c.bus,0x2005,0x7d)
+    assert c.bus.video.control==0 && c.bus.video.mask==0 && c.bus.video.pending_mask==0
+    assert c.bus.video.t==0 && c.bus.video.fine==0 && !c.bus.video.second
+    // OAM and PPUDATA writes work at once. Reads find an empty buffer.
+    wr(mut c.bus,0x2003,5)
+    wr(mut c.bus,0x2004,0x73)
+    wr(mut c.bus,0x2007,0x5a)
+    assert c.bus.video.oam[5]==0x73 && c.bus.board.chr[0]==0x5a && c.bus.video.v==1
+    c.bus.board.chr[1]=0x33
+    let _=rd(mut c.bus,0x2007)
+    clock_bus(mut c.bus)
+    clock_bus(mut c.bus)
+    assert c.bus.video.buffer==0 && c.bus.video.v==2
+    let saved=freeze(c)
+    while c.bus.video.flags & HELD != 0 { clock_bus(mut c.bus) }
+    assert c.bus.video.line==261 && c.bus.video.dot>=2 && c.bus.video.dot<=4
+    wr(mut c.bus,0x2006,0x21)
+    wr(mut c.bus,0x2006,8)
+    assert c.bus.video.v==0x2108
+    // A snapshot taken during the wait resumes it.
+    assert thaw(mut c,saved)
+    wr(mut c.bus,0x2006,0x21)
+    assert !c.bus.video.second
+}
+
 test "alternate NTSC startup parity survives restore without inventing a host frame" {
     let b=cartridge(board_fixture(0)) ?? return assert false
     let c=power(move b)
