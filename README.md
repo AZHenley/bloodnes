@@ -24,28 +24,31 @@ player to SDL3. The optional [Mac game library](host/mac/) uses SwiftUI.
 
 ## Speed and compatibility
 
+Bloodnes averaged **34,389 FPS** across [50 NES games](docs/speed.md),
+**1.78×** its [previous result](docs/speed.md#before-and-after) of 19,283 FPS.
+It led on **47 of 50 games**, averaged **88.8% more FPS than FCEUmm**,
+and passed **all 191 hardware and cartridge checks**.
+
+| Emulator | Headless FPS | [AccuracyCoin](docs/testing.md#accuracy-checks) | [Cartridge memory](RESUME.md#holy-mapperel) | [Konami chips](RESUME.md#vrc2-and-vrc4) |
+| --- | ---: | ---: | ---: | ---: |
+| **Bloodnes** | **34,389** | **147/147** | **35/35** | **9/9** |
+| FCEUmm | 18,219 | 75/147 | 21/35 | **9/9** |
+| Nestopia | 4,396 | **147/147** | 26/35 | 1/9 |
+| Mesen 2 | 918 | 143/147 | **35/35** | **9/9** |
+
+In [headless Chrome](docs/web.md#speed), Bloodnes WebAssembly averaged
+**21,215 FPS** against JSNES at **4,865 FPS** (4.36×), winning **50 of 50 games**.
+
+On [18 shared games from the same suite](docs/speed.md#lemurs), the Lemurs accelerator averaged **63,168 FPS** and Bloodnes **43,376 FPS**.
+
+All runs used an Apple M5 Max with video and audio enabled. FPS is the geometric
+mean of the per-game medians from four 1,500-frame trials.
+
 **All 649 US retail games we tested** loaded and passed save-state replay
 on desktop and WebAssembly. That covers [649 of 675 titles in our catalog](docs/cartridge-search.md).
 In [longer tests across 493 games](docs/playthroughs.md), **114 games reached
 a reviewed ending** and **44 more met a match, race or score goal**.
 
-Bloodnes was the only emulator here to pass **all 191 hardware and cartridge
-checks**. Across [50 games](tests/speed_games.csv), it delivered **88% more
-FPS than Nestopia** and **9× the FPS of Mesen 2**. Bloodnes beat Nestopia
-on 49 of 50 games.
-
-| Emulator | Headless FPS | [AccuracyCoin](docs/testing.md#accuracy-checks) | [Cartridge memory](RESUME.md#holy-mapperel) | [Konami chips](RESUME.md#vrc2-and-vrc4) |
-| --- | ---: | ---: | ---: | ---: |
-| **Bloodnes** | 8,239 | **147/147** | **35/35** | **9/9** |
-| Nestopia | 4,375 | **147/147** | 26/35 | 1/9 |
-| Mesen 2 | 912 | 143/147 | **35/35** | **9/9** |
-| FCEUmm | **18,109** | 75/147 | 21/35 | **9/9** |
-
-In [headless Chrome](docs/web.md#speed), Bloodnes WebAssembly averaged
-**6,071 FPS** versus **4,939 FPS** for JSNES, a **23% lead** across the
-same 50 games. Bloodnes was faster on 36 of them.
-
-Both benchmarks report the geometric mean of per-game medians on an Apple M5 Max.<br>
 [Builds and test method](docs/testing.md#readme-comparison) · [Results by game](docs/speed.md) · [Game replay coverage](docs/compatibility.md)
 
 ## Build and play

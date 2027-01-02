@@ -1,0 +1,821 @@
+namespace bloodnes
+
+test "each opcode retires like a bus step or leaves the span untouched" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let start=power(move b)
+    start.cpu.pc=0x8000
+    start.cpu.a=0x57
+    start.cpu.x=0x81
+    start.cpu.y=3
+    start.bus.latch=0xc3
+    // Indexed reads can cross a page, a RAM mirror, the I/O boundary,
+    // or the end of PRG. The indirect pointer wraps through zero.
+    for high in [0u8,7,31,32,128,255] {
+        let ran=0u16
+        for op in 0u16..256 {
+            let c=start.clone()
+            c.cpu.p=if high & 1==0 { 36 } else { 239 }
+            c.bus.board.prg[0]=op.to_u8()
+            c.bus.board.prg[1]=255
+            c.bus.board.prg[2]=high
+            c.bus.memory[255]=255
+            c.bus.memory[0]=high
+            c.bus.memory[128]=255
+            c.bus.memory[129]=high
+            c.bus.memory[2]=0xa7
+            let reference=c.clone()
+            // Six clocks admit any single supported instruction. Even a
+            // two-clock opcode leaves too little budget to enter a second.
+            c.bus.batch=true
+            plan_audio(mut c.bus)
+            c.bus.stable_until=c.bus.cycles+6
+            let end=c.bus.stable_until
+            let _=cpu_span(mut c,end)
+            if c.bus.cycles!=reference.bus.cycles {
+                advance(mut reference)
+                ran+=1
+            }
+            sync_video(mut c.bus)
+            sync_audio(mut c.bus)
+            assert c.bus.cycles==reference.bus.cycles
+            assert c.bus.latch==reference.bus.latch
+            assert freeze(c)==freeze(reference)
+        }
+        assert ran>80
+    }
+}
+
+test "a repeated read-only loop can skip laps but a store invalidates the match" {
+    for writing in [false,true] {
+        let raw=board_fixture(0)
+        // LDA $20, CMP $21, BEQ back to LDA.
+        raw[16]=0xa5; raw[17]=32; raw[18]=0xc5; raw[19]=33
+        raw[20]=0xf0; raw[21]=250
+        if writing {
+            // Each lap increments RAM but restores A and flags before BEQ.
+            raw[18]=0x18; raw[19]=0x69; raw[20]=1
+            raw[21]=0x85; raw[22]=32; raw[23]=0xa9; raw[24]=0
+            raw[25]=0xf0; raw[26]=245
+        }
+        for phase in 0u16..18 {
+            let b=cartridge(raw) ?? return assert false
+            let c=power(move b)
+            c.cpu.pc=0x8000
+            c.bus.video.line=238
+            c.bus.video.dot=1+phase
+            c.bus.video.mask=30
+            c.bus.synth.audible=true
+            c.bus.synth.left=1
+            c.bus.synth.request_at=c.bus.cycles+45+phase.to_u64()
+            check_wait_frame(mut c)
+        }
+    }
+}
+
+test "filtered MMC3 background edges preserve the first IRQ poll and last falling dot" {
+    let b=cartridge(board_fixture(4)) ?? return assert false
+    let start=power(move b)
+    start.bus.video.control=16
+    start.bus.video.mask=30
+    start.bus.video.ticks=1000
+    start.bus.board.armed=true
+    // Put the first qualified rise on each of the three CPU subcycles.
+    for d in 3u16..6 {
+        for count in 1u64..79 {
+            let fast=start.clone()
+            fast.bus.video.dot=d
+            let slow=fast.clone()
+            fast.bus.batch=true
+            plan_audio(mut fast.bus)
+            for step in 0u64..2 {
+                clock_bus(mut fast.bus)
+                clock_bus(mut slow.bus)
+                assert fast.bus.board.irq
+                assert fast.bus.sampled==(d==5 || step==1)
+                assert fast.bus.sampled==slow.bus.sampled
+            }
+            let end=fast.bus.cycles+count
+            while fast.bus.cycles<end {
+                if fast.bus.cycles<fast.bus.stable_until {
+                    let stop=if end<fast.bus.stable_until { end } else { fast.bus.stable_until }
+                    stable_clocks(mut fast.bus,stop-fast.bus.cycles)
+                } else { clock_bus(mut fast.bus) }
+            }
+            while slow.bus.cycles<end { clock_bus(mut slow.bus) }
+            assert fast.bus.board.high==slow.bus.board.high
+            assert fast.bus.board.low_since==slow.bus.board.low_since
+            sync_video(mut fast.bus)
+            sync_audio(mut fast.bus)
+            assert freeze(fast)==freeze(slow)
+        }
+    }
+}
+
+test "stack wrap, subroutine return, RAM updates and status polls respect the span budget" {
+    let raw=board_fixture(0)
+    // JSR $8008, BIT $2002, BVC back to BIT.
+    raw[16]=0x20; raw[17]=8; raw[18]=128
+    raw[19]=0x2c; raw[20]=2; raw[21]=32; raw[22]=0x50; raw[23]=251
+    // PHA, INC $07ff,X (RAM mirror), RLA ($ff),Y, PLA, RTS.
+    raw[24]=0x48; raw[25]=0xfe; raw[26]=255; raw[27]=7
+    raw[28]=0x33; raw[29]=255; raw[30]=0x68; raw[31]=0x60
+    let b=cartridge(raw) ?? return assert false
+    let start=power(move b)
+    start.cpu.pc=0x8000
+    start.cpu.s=0
+    start.cpu.a=0xa4
+    start.cpu.x=1
+    start.cpu.y=2
+    start.bus.memory[255]=254
+    start.bus.memory[512]=0x81
+    start.bus.video.second=true
+    start.bus.video.mask=30
+    for budget in 5u64..76 {
+        let fast=start.clone()
+        let slow=start.clone()
+        fast.bus.batch=true
+        plan_audio(mut fast.bus)
+        let end=fast.bus.cycles+budget
+        fast.bus.stable_until=end
+        let polled=cpu_span(mut fast,end)
+        assert fast.bus.cycles<=end
+        // The call and return take 34 clocks in total. BIT takes four.
+        let elapsed=fast.bus.cycles-start.bus.cycles
+        assert polled==(elapsed>=38)
+        if polled { assert (elapsed-38)%7==0 }
+        if budget>=39 { assert polled }
+        while slow.bus.cycles<fast.bus.cycles { advance(mut slow) }
+        sync_video(mut fast.bus)
+        sync_audio(mut fast.bus)
+        assert freeze(fast)==freeze(slow)
+    }
+}
+
+test "MMC3 sprite fetches stop for mixed 8x16 pattern tables and background prefetch" {
+    let b=cartridge(board_fixture(4)) ?? return assert false
+    let start=power(move b)
+    start.bus.video.mask=30
+    start.bus.video.ticks=2000
+    start.bus.video.count=8
+    start.bus.video.slots=[0,4,8,12,16,20,24,28]
+    start.bus.board.armed=true
+    start.bus.board.latch=2
+    for pattern in [0u8,1,0x55,0x80,0x8f,0xf0,0xff] {
+        for i in 0u64..8 { start.bus.video.oam[i*4+1]=(pattern>>i.to_u8()) & 1 }
+        for control in [0u8,8,16,24,32,48] {
+            for d in 258u16..261 {
+                let fast=start.clone()
+                fast.bus.video.control=control
+                fast.bus.video.dot=d
+                let slow=fast.clone()
+                fast.bus.batch=true
+                plan_audio(mut fast.bus)
+                while fast.bus.video.dot<=337 {
+                    clock_bus(mut fast.bus)
+                    clock_bus(mut slow.bus)
+                    assert fast.bus.sampled==slow.bus.sampled
+                    assert fast.bus.board.high==slow.bus.board.high
+                    assert fast.bus.board.low_since==slow.bus.board.low_since
+                    assert fast.bus.board.counter==slow.bus.board.counter
+                }
+                sync_video(mut fast.bus)
+                sync_audio(mut fast.bus)
+                assert freeze(fast)==freeze(slow)
+            }
+        }
+    }
+}
+
+test "CPU runs across scanlines stop on every side of a tile or line boundary" {
+    for id in [0u8,4] {
+        let b=cartridge(board_fixture(id)) ?? return assert false
+        let start=power(move b)
+        start.bus.video.line=70
+        start.bus.video.dot=1
+        start.bus.video.ticks=24000
+        start.bus.video.mask=30
+        start.bus.video.v=0x73bf
+        start.bus.board.latch=4
+        start.bus.board.reload=true
+        start.bus.synth.audible=true
+        for i in 0u64..64 {
+            start.bus.video.oam[i*4]=68
+            start.bus.video.oam[i*4+1]=(i/2).to_u8()
+        }
+        for control in [0u8,8,16,24,32,48] {
+            for prefix in 0u16..3 {
+                let c=start.clone()
+                c.bus.video.control=control
+                for _ in 0u16..prefix { dot(mut c.bus.video,mut c.bus.board) }
+                c.bus.batch=true
+                plan_audio(mut c.bus)
+                clock_bus(mut c.bus)
+                // Get past the first A12 rise when the upper table is active.
+                for _ in 0..3 { clock_bus(mut c.bus) }
+                assert c.bus.stable_until>c.bus.cycles
+                let end=cpu_deadline(c.bus)
+                assert end>=c.bus.cycles+300
+                for clocks in [80u64,81,82,83,101,102,107,108,109,110,111,112,193,194,195,221,222,300] {
+                    let fast=c.clone()
+                    let slow=c.clone()
+                    sync_video(mut slow.bus)
+                    sync_audio(mut slow.bus)
+                    slow.bus.audio_due=0
+                    slow.bus.audio_at=0
+                    slow.bus.batch=false
+                    run_clocks(mut fast.bus,clocks)
+                    for _ in 0u64..clocks { clock_bus(mut slow.bus) }
+                    sync_video(mut fast.bus)
+                    sync_audio(mut fast.bus)
+                    assert fast.bus.synth.pcm==slow.bus.synth.pcm
+                    assert freeze(fast)==freeze(slow)
+                }
+            }
+        }
+    }
+}
+
+test "armed MMC3 spans end before the IRQ and match every dot through the next rise" {
+    let b=cartridge(board_fixture(4)) ?? return assert false
+    let start=power(move b)
+    start.bus.video.line=70
+    start.bus.video.dot=1
+    start.bus.video.ticks=24000
+    start.bus.video.mask=30
+    start.bus.board.armed=true
+    for i in 0u64..64 {
+        start.bus.video.oam[i*4]=69
+        start.bus.video.oam[i*4+1]=(i & 1).to_u8()
+    }
+    for control in [0u8,8,16,24,32,48] {
+        for reload in [false,true] {
+            for offset in [0u64,78,86,103,108,111] {
+                let fast=start.clone()
+                fast.bus.video.control=control
+                fast.bus.board.counter=200
+                for _ in 0u64..offset { clock_bus(mut fast.bus) }
+                let count=if control<32 { 6u8 } else { 32u8 }
+                fast.bus.board.counter=if reload { 1 } else { count }
+                fast.bus.board.reload=reload
+                fast.bus.board.latch=count
+                let slow=fast.clone()
+                fast.bus.batch=true
+                plan_audio(mut fast.bus)
+                while fast.bus.stable_until<=fast.bus.cycles {
+                    clock_bus(mut fast.bus)
+                    clock_bus(mut slow.bus)
+                }
+                let end=cpu_deadline(fast.bus)
+                assert end>=fast.bus.cycles+226
+                run_clocks(mut fast.bus,end-fast.bus.cycles)
+                while slow.bus.cycles<end { clock_bus(mut slow.bus) }
+                assert !slow.bus.board.irq && !fast.bus.board.irq
+                for _ in 0..455 {
+                    clock_bus(mut fast.bus)
+                    clock_bus(mut slow.bus)
+                    assert fast.bus.sampled==slow.bus.sampled && fast.bus.board.irq==slow.bus.board.irq
+                }
+                sync_video(mut fast.bus)
+                sync_audio(mut fast.bus)
+                assert freeze(fast)==freeze(slow)
+            }
+        }
+    }
+}
+
+test "sprite polling preserves flags, open bus, carry and the clock before a possible hit" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let start=power(move b)
+    start.cpu.pc=0x8000
+    start.cpu.p=37
+    start.cpu.a=64
+    start.bus.video.line=41
+    start.bus.video.dot=1
+    start.bus.video.ticks=2999900
+    start.bus.video.io=31
+    start.bus.video.mask=30
+    start.bus.video.second=true
+    start.bus.board.prg[1]=2
+    start.bus.board.prg[2]=32
+    for mode in 0u8..4 {
+        for hit in [true,false] {
+            let rom=start.bus.board.prg.items.slice_mut(0,7)
+            rom[0]=if mode<2 { 0x2c } else { 0xad }
+            if mode==0 { rom[3]=if hit { 0x70 } else { 0x50 }; rom[4]=0xfb }
+            if mode==1 { rom[3]=if hit { 0xd0 } else { 0xf0 }; rom[4]=0xfb }
+            if mode==2 {
+                rom[3]=0x29; rom[4]=64
+                rom[5]=if hit { 0xd0 } else { 0xf0 }; rom[6]=0xf9
+            }
+            if mode==3 { rom[3]=0x0a; rom[4]=if hit { 0x30 } else { 0x10 }; rom[5]=0xfa }
+            for y in [0u8,41,45,100] {
+                for clocks in [24u64,25,66,113,115,580,1285] {
+                    let fast=start.clone()
+                    fast.bus.video.flags=if hit { 64 } else { 0 }
+                    fast.bus.video.oam[0]=y
+                    let slow=fast.clone()
+                    fast.bus.batch=true
+                    plan_audio(mut fast.bus)
+                    fast.bus.stable_until=fast.bus.cycles+80
+                    let end=fast.bus.cycles+clocks
+                    let before=fast.bus.cycles
+                    assert cpu_span(mut fast,end)
+                    assert fast.bus.cycles<=end
+                    if !hit && y==41 { assert fast.bus.cycles<=before+113 }
+                    if y==100 && clocks>=580 { assert fast.bus.cycles>end-10 }
+                    while slow.bus.cycles<fast.bus.cycles { advance(mut slow) }
+                    sync_video(mut fast.bus)
+                    sync_audio(mut fast.bus)
+                    assert freeze(fast)==freeze(slow)
+                }
+            }
+        }
+    }
+}
+
+test "absolute stores deliver their last clock to the device" {
+    let b=cartridge(board_fixture(4)) ?? return assert false
+    let start=power(move b)
+    start.cpu.pc=0x8000
+    start.cpu.a=0x85
+    start.cpu.x=31
+    start.cpu.y=3
+    start.bus.video.mask=30
+    for op in [0x8cu8,0x8d,0x8e,0x8f] {
+        for port in [0x2000u16,0x2001,0x2005,0x2007,0x4010,0x4014,0x4015,0x4016,0x4017,0x8000,0xc001,0xe001] {
+            let fast=start.clone()
+            fast.bus.board.prg[0]=op
+            fast.bus.board.prg[1]=port.to_u8()
+            fast.bus.board.prg[2]=(port>>8).to_u8()
+            let slow=fast.clone()
+            fast.bus.batch=true
+            plan_audio(mut fast.bus)
+            fast.bus.stable_until=fast.bus.cycles+50
+            // A pure PRG select stays in the span until the following
+            // BRK. Every other device write must return to the scheduler.
+            let resume=cpu_span(mut fast,fast.bus.stable_until)
+            assert resume==(port!=0x8000 || op==0x8d)  // A=$85 also swaps CHR.
+            assert fast.bus.cycles==slow.bus.cycles+4
+            advance(mut slow)
+            sync_video(mut fast.bus)
+            sync_audio(mut fast.bus)
+            assert freeze(fast)==freeze(slow)
+        }
+    }
+}
+
+test "crossing a page retires the wrong-page read and remaps the next opcode" {
+    let b=cartridge(board_fixture(2)) ?? return assert false
+    let start=power(move b)
+    start.cpu.pc=0xbffb
+    start.cpu.p=36
+    // BNE $c001 reads $bffd then $bf01, before entering fixed ROM.
+    let first=start.bus.board.code[3]
+    let second=start.bus.board.code[4]
+    start.bus.board.prg[first+4091]=0xd0
+    start.bus.board.prg[first+4092]=4
+    start.bus.board.prg[first+3841]=0x73
+    start.bus.board.prg[second+1]=0xa9
+    start.bus.board.prg[second+2]=0x92
+    // BNE $bffb, this time reading $c0fb.
+    start.bus.board.prg[second+3]=0xd0
+    start.bus.board.prg[second+4]=0xf6
+    start.bus.board.prg[second+251]=0x58
+    for budget in 5u64..71 {
+        let fast=start.clone()
+        let slow=start.clone()
+        fast.bus.batch=true
+        plan_audio(mut fast.bus)
+        let end=fast.bus.cycles+budget
+        fast.bus.stable_until=end
+        let _=cpu_span(mut fast,end)
+        if budget==5 { assert fast.bus.latch==0x73 }
+        if budget==9 { assert fast.cpu.a==0x92 }
+        if budget==11 { assert fast.bus.latch==0x58 }
+        assert fast.bus.cycles<=end && fast.bus.cycles>end-5
+        while slow.bus.cycles<fast.bus.cycles { advance(mut slow) }
+        sync_video(mut fast.bus)
+        sync_audio(mut fast.bus)
+        assert freeze(fast)==freeze(slow)
+    }
+}
+
+test "cartridge RAM spans respect indexed dummy reads and protection" {
+    for id in [1u8,4] {
+        let b=cartridge(board_fixture(id)) ?? return assert false
+        let start=power(move b)
+        start.cpu.pc=0x8000
+        start.cpu.a=0xe2
+        start.cpu.x=2
+        start.cpu.y=2
+        start.bus.memory[255]=254
+        start.bus.memory[0]=0x60
+        let base=start.bus.board.code[0]
+        for op in [0xadu8,0xbd,0xb1,0x8d,0x9d,0x91] {
+            for enabled in [true,false] {
+                for locked in [true,false] {
+                    let fast=start.clone()
+                    fast.bus.board.enabled=enabled
+                    fast.bus.board.protected=locked
+                    fast.bus.board.prg[base]=op
+                    fast.bus.board.prg[base+1]=255
+                    fast.bus.board.prg[base+2]=0x60
+                    let slow=fast.clone()
+                    fast.bus.batch=true
+                    plan_audio(mut fast.bus)
+                    let end=fast.bus.cycles+6
+                    fast.bus.stable_until=end
+                    let _=cpu_span(mut fast,end)
+                    advance(mut slow)
+                    sync_video(mut fast.bus)
+                    sync_audio(mut fast.bus)
+                    assert freeze(fast)==freeze(slow)
+                }
+            }
+        }
+    }
+}
+
+test "MMC5 direct execution excludes RAM banks and vector acknowledgements" {
+    let b=cartridge(board_fixture(5)) ?? return assert false
+    let start=power(move b)
+    start.cpu.pc=0x8000
+    let base=start.bus.board.code[0]
+    start.bus.board.prg[base]=0xad
+    start.bus.board.prg[base+1]=0xfa
+    start.bus.board.prg[base+2]=0xff
+    start.bus.board.m5.pending=true
+    let end=start.bus.cycles+6
+    start.bus.stable_until=end
+    let _=cpu_span(mut start,end)
+    assert start.bus.cycles==end-6 && start.bus.board.m5.pending
+    start.bus.board.prg[base]=0xea
+    for slot in 1u64..4 {
+        let fast=start.clone()
+        fast.bus.board.m5.pages[slot]=0
+        let _=cpu_span(mut fast,end)
+        assert fast.bus.cycles==end-6
+    }
+    let _=cpu_span(mut start,end)
+    assert start.bus.cycles==end-4
+}
+
+test "reused scanline runs keep the pipeline, A12 clock and sprite flags through changing boundaries" {
+    for id in [0u8,4] {
+        let board=cartridge(board_fixture(id)) ?? return assert false
+        let fast=power(move board)
+        fast.bus.video.mask=30
+        fast.bus.video.t=0x41f
+        fast.bus.board.latch=17
+        for i in 0u64..8192 { fast.bus.board.chr[i]=(i*23+i/9).to_u8() }
+        for i in 0u64..4096 { fast.bus.video.names[i]=(i*11).to_u8() }
+        for i in 0u64..64 {
+            fast.bus.video.oam[4*i]=if i<12 { 16 } else { (i*3).to_u8() }
+            fast.bus.video.oam[4*i+1]=(3*i).to_u8()
+            fast.bus.video.oam[4*i+3]=(5*i).to_u8()
+        }
+        for ctrl in [0u8,8,16,24,32,48] {
+            fast.bus.video.control=ctrl
+            for i in 0u64..5 {
+                fast.bus.video.frames+=1
+                fast.bus.video.line=10
+                fast.bus.video.dot=1
+                fast.bus.video.v=0x1234
+                fast.bus.video.flags=0
+                if i==2 || i==4 {
+                    fast.bus.video.pointer=60
+                    put_oam(mut fast.bus.video,if i==2 { 15 } else { 64 })
+                    put_oam(mut fast.bus.video,73)
+                    fast.bus.video.pointer=0
+                }
+                fast.bus.video.obj_low=i.to_u8()
+                fast.bus.video.slots[7]=i.to_u8()
+                let slow=fast.clone()
+                for n in [11u16+i.to_u16(),7,23-i.to_u16(),35] {
+                    stable_rows(mut fast.bus,n)
+                    for _ in 0u16..n { full_row(mut slow.bus) }
+                    assert freeze(fast)==freeze(slow)
+                }
+            }
+        }
+    }
+}
+
+test "resuming after I/O respects DMA and interrupt boundaries through the end of vblank" {
+    let raw=board_fixture(0)
+    // Poll both pads, save the low byte and repeat. The open bus carries $40.
+    let code:[u8;13]=[0xad,0x16,0x40,0x85,1,0xad,0x17,0x40,0x85,2,0x4c,0,0x80]
+    for i in 0u64..13 { raw[16+i]=code[i] }
+    let board=cartridge(raw) ?? return assert false
+    let start=power(move board)
+    start.cpu.pc=0x8000
+    start.bus.video.mask=30
+    start.bus.serial=[0x55,0x81]
+    for phase in 0u16..17 {
+        let c=start.clone()
+        c.bus.video.line=258
+        c.bus.video.dot=311+phase
+        c.bus.synth.audible=true
+        c.bus.synth.left=1
+        c.bus.synth.request_at=c.bus.cycles+85+phase.to_u64()
+        check_wait_frame(mut c)
+    }
+}
+
+test "pre-render fetches replace exactly two tiles while preserving partial shifts and vertical increment" {
+    let b=cartridge(board_fixture(4)) ?? return assert false
+    let base=power(move b)
+    for i in 0u64..8192 { base.bus.board.chr[i]=(i*37+i/13).to_u8() }
+    for i in 0u64..4096 { base.bus.video.names[i]=(i*9).to_u8() }
+    for control in [0u8,16] {
+        for start in 2u16..18 {
+            for length in [1u16,7,8,16,19,23,24,57,190,257-start] {
+                let a=base.clone()
+                a.bus.video.line=261
+                a.bus.video.dot=start
+                a.bus.video.ticks=1000
+                a.bus.video.control=control
+                a.bus.video.mask=24
+                a.bus.video.v=0x73bd
+                a.bus.video.pixels=0xffeebbaa00112233
+                a.bus.video.zero=true
+                a.bus.video.halted=true
+                a.bus.video.count=6
+                a.bus.video.scan=153
+                a.bus.board.armed=true
+                a.bus.board.counter=1
+                let slow=a.clone()
+                prefetch_clocks(mut a.bus,length)
+                for _ in 0u16..length { dot(mut slow.bus.video,mut slow.bus.board) }
+                assert freeze(a)==freeze(slow)
+            }
+        }
+    }
+}
+
+test "counted RAM loops preserve branch latches and carry at every stop" {
+    check_counted([0xb5u8,0,0xc9,220,0xb0,9,0x8a,0x18,0x69,5,0xaa,0xe0,255,0x90,241][0..])
+    check_counted([0xb5u8,0,0xc9,0,0x90,9,0x8a,0x18,0x69,136,0xaa,0xe0,255,0x90,241][0..])
+    check_counted([0x88u8,0xd0,253][0..])
+    check_counted([0xeau8,0xca,0xd0,252][0..])
+    check_counted([0x76u8,253,0xe8,0x88,0xd0,250][0..])
+    check_counted([0x36u8,254,0xe8,0x88,0xd0,250][0..])
+    check_counted([0x9du8,250,7,0xe8,0xe8,0xd0,249][0..])
+    check_counted([0xb5u8,250,0xc9,127,0xb0,5,0xe8,0xe8,0x88,0xd0,245][0..])
+}
+
+fn check_counted(code: [u8]) {
+    let raw=board_fixture(0)
+    for i in 0u64..code.len() { raw[16+i]=code[i] }
+    for i in code.len()..code.len()+16 { raw[16+i]=0x02 }
+    let b=cartridge(raw) ?? return assert false
+    let base=power(move b)
+    base.bus.video.line=245
+    base.bus.video.dot=0
+    base.cpu.x=244
+    base.cpu.y=6
+    base.cpu.a=0x39
+    base.cpu.p=37
+    for i in 0u64..256 { base.bus.memory[i]=(i*3+60).to_u8() }
+    for budget in 5u64..111 {
+        let a=base.clone()
+        if code.len()==15 { a.cpu.p=36 }
+        a.cpu.pc=if budget & 1==0 { 0x8000 } else { 0x8000+code.len().to_u16()-2 }
+        let slow=a.clone()
+        a.bus.batch=true
+        plan_audio(mut a.bus)
+        let end=a.bus.cycles+budget
+        a.bus.stable_until=end
+        let _=cpu_span(mut a,end)
+        assert a.bus.cycles<=end
+        while slow.bus.cycles<a.bus.cycles { advance(mut slow) }
+        sync_video(mut a.bus)
+        sync_audio(mut a.bus)
+        assert freeze(a)==freeze(slow)
+    }
+}
+
+test "indirect RAM jumps wrap on the same page and indexed reads consume one controller bit" {
+    let raw=board_fixture(0)
+    let code:[u8;13]=[0x6c,255,0x19,0x02,0xbd,0x15,0x40,0x85,2,0xad,2,0x20,0x02]
+    for i in 0u64..code.len() { raw[16+i]=code[i] }
+    let b=cartridge(raw) ?? return assert false
+    let base=power(move b)
+    base.cpu.pc=0x8000
+    base.bus.memory[511]=4
+    base.bus.memory[256]=128
+    base.bus.serial=[0xaa,0x55]
+    base.bus.video.line=250
+    base.bus.video.dot=0
+    base.bus.video.flags=224
+    base.bus.video.second=true
+    for x in [1u8,2] {
+        let fast=base.clone()
+        fast.cpu.x=x
+        let slow=fast.clone()
+        fast.bus.batch=true
+        plan_audio(mut fast.bus)
+        let end=fast.bus.cycles+24
+        fast.bus.stable_until=end
+        assert cpu_span(mut fast,end)
+        assert fast.cpu.pc==0x8007
+        assert cpu_span(mut fast,end)
+        assert fast.cpu.pc==0x800c && !fast.bus.video.second
+        for _ in 0..4 { advance(mut slow) }
+        sync_video(mut fast.bus)
+        sync_audio(mut fast.bus)
+        assert freeze(fast)==freeze(slow)
+    }
+}
+
+test "a polling call can repeat only if the return address leaves the stack unchanged" {
+    let raw=board_fixture(0)
+    let code:[u8;10]=[0x20,7,128,0xa5,1,0xf0,249,0xa5,2,0x60]
+    for i in 0u64..code.len() { raw[16+i]=code[i] }
+    let board=cartridge(raw) ?? return assert false
+    let base=power(move board)
+    base.cpu.pc=0x8000
+    base.bus.memory[1]=0
+    base.bus.memory[2]=0xc0
+    for s in [0u8,253] {
+        let fast=base.clone()
+        fast.cpu.s=s
+        check_wait_frame(mut fast)
+    }
+}
+
+test "attribute damage covers four tile rows and the coarse Y overflow rows" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let p=display()
+    for address in [0x201au16,0x24e5,0x23c0,0x23e7,0x2fff] {
+        let before=p.picture_revision
+        p.v=address
+        video_write(mut p,mut b,7,71)
+        let offset=address & 1023
+        for y in 0u16..32 {
+            let row=CachedRow { v:y<<5, picture_revision:before }
+            let changed=y==offset>>5 || (offset>=960 && (y>>2)==((offset & 63)>>3))
+            assert same_tiles(p,row)!=changed
+        }
+    }
+}
+
+test "MMC3 switches the executing window before the very next opcode" {
+    for slot in [0u8,1,2] {
+        let b=cartridge(board_fixture(4)) ?? return assert false
+        b.select=if slot==1 { 7 } else if slot==2 { 70 } else { 6 }
+        b.bank[6]=0
+        b.bank[7]=0
+        layout(mut b)
+        let code:[u8;5]=[0x8d,1,0x80,0xa9,3]
+        for j in 0u64..5 { b.prg[j]=code[j] }
+        b.prg[8195]=0xa9
+        b.prg[8196]=0x75
+        let fast=power(move b)
+        fast.cpu.pc=32768+8192*slot.to_u16()
+        fast.cpu.a=1
+        fast.bus.video.line=80
+        fast.bus.video.dot=19
+        fast.bus.video.mask=30
+        let slow=fast.clone()
+        fast.bus.batch=true
+        plan_audio(mut fast.bus)
+        let end=fast.bus.cycles+9
+        fast.bus.stable_until=end
+        let _=cpu_span(mut fast,end)
+        advance(mut slow)
+        advance(mut slow)
+        sync_video(mut fast.bus)
+        sync_audio(mut fast.bus)
+        assert fast.cpu.a==117 && freeze(fast)==freeze(slow)
+    }
+}
+
+test "direct MMC3 and MMC6 bank writes agree with a full layout" {
+    let fast=cartridge(board_fixture(4)) ?? return assert false
+    for sub in 0u8..5 {
+        fast.sub=sub
+        fast.ram_permissions=255
+        let slow=fast.clone()
+        for j in 0u16..256 {
+            for address in [0x9ffeu16,0x9fff] {
+                let value=if address & 1==0 { j.to_u8() } else { (j*37+7).to_u8() }
+                if !prg_only(mut fast,address,value) { switch_bank(mut fast,address,value,0) }
+                switch_bank(mut slow,address,value,0)
+                layout(mut slow)
+                assert fast.code==slow.code && fast.tiles==slow.tiles && fast.bank==slow.bank
+                assert fast.ram_permissions==slow.ram_permissions && fast.select==slow.select
+            }
+        }
+    }
+}
+
+test "pre-render spans preserve vertical reload, A12 and the short-frame decision" {
+    let b=cartridge(board_fixture(4)) ?? return assert false
+    let base=power(move b)
+    for i in 0u64..8192 { base.bus.board.chr[i]=(i*29+i/17).to_u8() }
+    for i in 0u64..4096 { base.bus.video.names[i]=(i*47).to_u8() }
+    for i in 0u64..8 {
+        base.bus.video.slots[i]=(4*i).to_u8()
+        base.bus.video.oam[i*4]=254
+        base.bus.video.oam[i*4+1]=(i*19).to_u8()
+        base.bus.video.oam[i*4+3]=(i*17).to_u8()
+    }
+    for ctrl in [0u8,8,16,24,32,48] {
+        for start in [2u16,227,257,258,263,280,300,304,318,321,329,336] {
+            for end in [start,258u16,264,280,281,305,320,336,337,339] {
+                if end<start { continue }
+                let a=base.clone()
+                a.bus.video.dot=start
+                a.bus.video.line=261
+                a.bus.video.v=0x7327
+                a.bus.video.t=0x49bf
+                a.bus.video.frames=3
+                a.bus.video.mask=if ctrl==0 { 0 } else { 30 }
+                a.bus.video.control=ctrl
+                a.bus.video.count=6
+                a.bus.video.ticks=2000
+                a.bus.board.latch=17
+                a.bus.board.reload=true
+                let slow=a.clone()
+                pre_render_span(mut a.bus,end-start)
+                for _ in start..end { dot(mut slow.bus.video,mut slow.bus.board) }
+                assert freeze(a)==freeze(slow)
+            }
+        }
+    }
+}
+
+test "page crossing and RAM guarded sprite polls end at the exact read clock" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let start=power(move b)
+    start.cpu.p=37
+    start.cpu.a=64
+    start.bus.video.mask=30
+    start.bus.video.line=40
+    start.bus.video.dot=1
+    start.bus.video.ticks=2999900
+    start.bus.video.io=31
+    start.bus.video.second=true
+    start.bus.video.oam[0]=44
+    let page:[u8;5]=[0x2c,2,32,0xf0,251]
+    let guarded:[u8;10]=[0xa5,91,0xd0,6,0xad,2,32,0x0a,0x10,246]
+    for i in 0u64..5 { start.bus.board.prg[253+i]=page[i] }
+    for i in 0u64..10 { start.bus.board.prg[512+i]=guarded[i] }
+    for pc in [0x80fdu16,0x8204] {
+        for stop in [0u8,1] {
+            for clocks in [25u64,32,49,109,110,111,112,113,114,275,576] {
+                let fast=start.clone()
+                fast.cpu.pc=pc
+                fast.bus.memory[91]=stop
+                let slow=fast.clone()
+                fast.bus.batch=true
+                plan_audio(mut fast.bus)
+                fast.bus.stable_until=fast.bus.cycles+80
+                let base=fast.bus.cycles
+                let end=base+clocks
+                assert cpu_span(mut fast,end)
+                let step=if pc==0x80fd { 8u64 } else { 14u64 }
+                if pc==0x8204 && stop!=0 { assert fast.bus.cycles==base+4 }
+                else {
+                    assert (fast.bus.cycles-base-4)%step==0
+                    // OAM 0 can first contribute at dot 1 of line 45.
+                    let limit=std.num.min(end,base+568)
+                    assert fast.bus.cycles<=limit && fast.bus.cycles+step>limit
+                }
+                while slow.bus.cycles<fast.bus.cycles { advance(mut slow) }
+                sync_video(mut fast.bus)
+                sync_audio(mut fast.bus)
+                assert freeze(fast)==freeze(slow)
+            }
+        }
+    }
+}
+
+test "zero-page accumulators keep carry and overflow even after 256 laps" {
+    let raw=board_fixture(0)
+    let code:[u8;10]=[0xa5,44,0x18,0x65,115,0x85,115,0x4c,0,128]
+    for i in 0u64..10 { raw[16+i]=code[i] }
+    let b=cartridge(raw) ?? return assert false
+    let start=power(move b)
+    start.bus.video.line=40
+    start.bus.video.dot=1
+    start.cpu.pc=0x8007
+    start.bus.memory[115]=123
+    for delta in [0u8,1,123,128,255] {
+        for clocks in [17u64,18,20,31,42,180,3587,3803] {
+            let fast=start.clone()
+            fast.bus.memory[44]=delta
+            let slow=fast.clone()
+            fast.bus.batch=true
+            plan_audio(mut fast.bus)
+            let end=fast.bus.cycles+clocks
+            let _=cpu_span(mut fast,end)
+            assert fast.bus.cycles<=end && fast.bus.cycles+5>end
+            while slow.bus.cycles<fast.bus.cycles { advance(mut slow) }
+            sync_video(mut fast.bus)
+            sync_audio(mut fast.bus)
+            assert freeze(fast)==freeze(slow)
+        }
+    }
+}

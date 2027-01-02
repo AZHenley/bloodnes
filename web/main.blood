@@ -4,11 +4,21 @@ namespace bloodnes
 // and scratch buffers. No browser objects or native pointers cross this ABI.
 @export("bn_open")
 pub fn web_open(data: [u8], timing: u32, ram: u32, model: u32) -> u64 {
+    open_console(data,timing,ram,model,false)
+}
+
+@export("bn_open_reset_ppu")
+pub fn web_open_reset_ppu(data: [u8], timing: u32, ram: u32, model: u32) -> u64 {
+    open_console(data,timing,ram,model,true)
+}
+
+fn open_console(data: [u8], timing: u32, ram: u32, model: u32, held: bool) -> u64 {
     if data.len()>8388608 || model>2 { return 0 }
     let image=unpack(data.to_vec()) ?? return 0
     let board=cartridge(image) ?? return 0
     if timing!=0 { board.pal=timing==2 }
     let c=power(move board)
+    if held { c.bus.video.flags=HELD }
     if ram!=0 {
         for i in 0u64..2048 {
             if ram==2 || i & 4 != 0 { c.bus.memory[i]=255 }
@@ -33,6 +43,8 @@ pub fn web_movie(handle: u64, input: [u8]) -> bool {
     let t:Timeline=std.hot.box_take(handle)
     t.live.bus.movie=input.to_vec()
     t.live.bus.movie_at=0
+    // Earlier frames ran without this movie, so a rewind can't return to them.
+    forget(mut t.past)
     std.hot.box_put(handle,move t)
     true
 }
@@ -77,6 +89,8 @@ fn web_step(mut c: Console, pads: u32, mut video: [u32], mut pcm: [i16]) -> i32 
 pub fn web_frame(handle: u64, pads: u32, mut video: [u32], mut pcm: [i16]) -> i32 {
     let t:Timeline=std.hot.box_take(handle)
     remember(mut t.past,t.live)
+    // The console keeps the pads of this frame.
+    t.held=.None
     let n=web_step(mut t.live,pads,mut video,mut pcm)
     std.hot.box_put(handle,move t)
     n
@@ -106,15 +120,9 @@ pub fn web_test(handle: u64, limit: u32) {
     let t:Timeline=std.hot.box_take(handle)
     let waiting=0u32
     for _ in 0u32..limit {
-        frame(mut t.live)
+        waiting=diagnostic_frame(mut t.live,waiting)
         let b=t.live.bus.board.work
-        if b[1]==222 && b[2]==176 && b[3]==97 {
-            if b[0]<128 { break }
-            if b[0]==129 {
-                waiting+=1
-                if waiting==9 { reset_button(mut t.live) }
-            } else { waiting=0 }
-        }
+        if b[0]<128 && b[1]==222 && b[2]==176 && b[3]==97 { break }
     }
     std.hot.box_put(handle,move t)
 }

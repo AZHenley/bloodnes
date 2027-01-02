@@ -13,3 +13,22 @@ fn latch_movie(mut b: Bus) {
     b.movie_at+=2
     b.movie_cycle=b.cycles
 }
+
+// $81 requests one reset after a short delay. After the press, watch
+// for acknowledgement between instructions. A new request can follow
+// $80 within a single frame, and a slow boot can leave $81 for seconds.
+fn diagnostic_frame(mut c: Console, previous: u32) -> u32 {
+    let waiting=previous
+    let start=c.bus.video.frames
+    if waiting==9 {
+        while c.bus.board.work[0]==129 && c.bus.video.frames==start { advance(mut c) }
+        if c.bus.board.work[0]==129 { return waiting }
+        waiting=0
+    }
+    if c.bus.video.frames==start { frame(mut c) }
+    let b=c.bus.board.work
+    if b[1]!=222 || b[2]!=176 || b[3]!=97 || b[0]!=129 { return 0 }
+    waiting+=1
+    if waiting==9 { reset_button(mut c) }
+    waiting
+}

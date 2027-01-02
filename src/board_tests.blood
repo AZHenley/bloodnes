@@ -61,9 +61,11 @@ test "MMC3 invert puts selected PRG at C000 and fixed page at 8000" {
 
 test "old copier signatures cannot turn UxROM into GxROM" {
     let raw=board_fixture(2)
-    for i in 0u64..9 { raw[7+i]="DiskDude!".byte(i) }
-    let old=cartridge(raw) ?? return assert false
-    assert old.id==2
+    for text in ["demiforce","MyDump1.0","P11Ni\0\0\0\0","DiskDude!"] {
+        for i in 0u64..9 { raw[7+i]=text.byte(i) }
+        let old=cartridge(raw) ?? return assert false
+        assert old.id==2
+    }
     raw[7]=64
     let modern=cartridge(raw) ?? return assert false
     assert modern.id==66
@@ -72,6 +74,59 @@ test "old copier signatures cannot turn UxROM into GxROM" {
     raw[9]=0
     let nes2=cartridge(raw) ?? return assert false
     assert nes2.id==66
+}
+
+// NES 2.0 image with header bytes 4, 5 and 9 and a payload of n bytes.
+fn sized_fixture(id: u8, prg: u8, tiles: u8, upper: u8, n: u64) -> Vec<u8> {
+    let raw=zeros(16+n)
+    raw[0]=78; raw[1]=69; raw[2]=83; raw[3]=26
+    raw[4]=prg; raw[5]=tiles; raw[6]=id<<4; raw[7]=(id & 240) | 8; raw[9]=upper
+    raw
+}
+
+test "NES 2.0 ROM sizes use the upper bits and the exponent form" {
+    let uxrom=cartridge(sized_fixture(2,0,0,1,4194304)) ?? return assert false
+    switch_bank(mut uxrom,0x8000,200,1)
+    assert uxrom.code[0]==200*16384 && uxrom.code[4]==255*16384
+    let cnrom=cartridge(sized_fixture(3,2,0,16,32768+2097152)) ?? return assert false
+    switch_bank(mut cnrom,0x8000,200,1)
+    assert pattern(cnrom,0x1fff)==200*8192+8191
+    // Galaxian has a single 8 KiB program chip, 2^13 * 1.
+    let raw=sized_fixture(0,52,1,15,16384)
+    for i in 0u64..8192 { raw[16+i]=(i>>5).to_u8() }
+    let small=cartridge(raw) ?? return assert false
+    for i in 0u16..1024 { assert program(small,0x8000+i*32)==(i & 255).to_u8() }
+    for n in 0u64..raw.len() { assert cartridge(raw[0..n]) is .None }
+    raw[4]=48
+    assert cartridge(raw) is .None
+    // The largest exponents must fail without an overflow.
+    for low in 0u64..256 {
+        raw[4]=low.to_u8(); raw[5]=255; raw[9]=255
+        assert cartridge(raw) is .None
+        raw[4]=255; raw[5]=low.to_u8()
+        assert cartridge(raw) is .None
+    }
+}
+
+test "MMC2 and MMC4 latches stay inside every pattern chip that loads" {
+    for id in [9u8,10] {
+        // All exponent sizes from 1 KiB to 56 KiB. Only whole 8 KiB steps load.
+        for low in 40u8..56 {
+            let n=((low & 3).to_u64()*2+1)<<(low>>2).to_u64()
+            let .Some(b)=cartridge(sized_fixture(id,2,low,0xf0,32768+n)) else {
+                assert n%8192 != 0
+                continue
+            }
+            assert b.chr.len()==n
+            for bank in 0u8..32 {
+                for i in 0u64..4 { b.bank[i]=bank }
+                for a in [0xfd8u16,0xfe8,0x1fd8,0x1fe8] {
+                    let _=fetch_pattern(mut b,a)
+                    for page in 0u64..8 { assert b.tiles[page]+1024<=n }
+                }
+            }
+        }
+    }
 }
 
 test "CPROM fixes the low pattern table and banks the high half" {
@@ -239,6 +294,28 @@ test "MMC6 RAM mirrors two independently protected halves and resets permissions
     assert work_read(b,0x7200,13)==13
 }
 
+test "MC-ACC clocks its counter on the first of every eight A12 falls" {
+    let raw=board_fixture(4)
+    raw[7]=8
+    raw[8]=48
+    let b=cartridge(raw) ?? return assert false
+    switch_bank(mut b,0xc000,1,1)
+    switch_bank(mut b,0xe001,0,2)
+    for lead in [0u64,3,8] {
+        for i in 0u64..lead { address_line(mut b,4096,8*i); address_line(mut b,0,8*i+4) }
+        // $C001 also restarts the group of eight.
+        switch_bank(mut b,0xe000,0,3)
+        switch_bank(mut b,0xe001,0,4)
+        switch_bank(mut b,0xc001,0,5)
+        for i in 1u64..10 {
+            address_line(mut b,4096,100+8*i)
+            assert !b.irq
+            address_line(mut b,0,104+8*i)
+            assert b.irq==(i==9)
+        }
+    }
+}
+
 test "MMC6 and NEC MMC3 disagree when the IRQ latch is zero" {
     for sub in [1u8,4u8] {
         let raw=board_fixture(4)
@@ -277,13 +354,183 @@ test "RAMBO-1 full CHR mode, RF and delayed cycle IRQ" {
     switch_bank(mut b,0x8000,0x6f,3)
     switch_bank(mut b,0x8001,5,4)
     assert program(b,0x8000)==5
-    switch_bank(mut b,0xc001,1,5)
-    switch_bank(mut b,0xe001,0,6)
-    for _ in 0..7 { board_tick(mut b); assert !b.irq }
+    switch_bank(mut b,0xc001,1,20)
+    switch_bank(mut b,0xe001,0,21)
+    for _ in 0..6 { board_tick(mut b); assert !b.irq }
     board_tick(mut b)
     assert b.irq
-    switch_bank(mut b,0xe000,0,7)
+    switch_bank(mut b,0xe000,0,27)
     assert !b.irq
+}
+
+// Start the counter after A12 has been low for a number of M2 edges. The
+// expected RAMBO-1 timing was measured on a chip and in a console:
+// https://github.com/teaguecl/nes_tengen_rambo1_research
+fn rambo_fixture(latch: u8, cycles: u8, edges: u64) -> Option<Board> {
+    let b=cartridge(board_fixture(64)) ?? return .None
+    switch_bank(mut b,0xc000,latch,edges)
+    switch_bank(mut b,0xc001,cycles,edges)
+    switch_bank(mut b,0xe001,0,edges)
+    .Some(b)
+}
+
+// Pulse A12 after a number of CPU cycles low. Report and clear the IRQ.
+fn rambo_pulse(mut b: Board, low: u64) -> bool {
+    let tick=b.low_since+low*3
+    address_line(mut b,4096,tick)
+    for _ in 0..3 { board_tick(mut b) }
+    address_line(mut b,0,tick+6)
+    let raised=b.irq
+    switch_bank(mut b,0xe000,0,tick/3+2)
+    switch_bank(mut b,0xe001,0,tick/3+2)
+    raised
+}
+
+test "RAMBO-1 cycle IRQs follow the latch and a zero latch fires once" {
+    for latch in [0u8,1,2,3,16,255] {
+        for edges in [15u64,16] {
+            let b=rambo_fixture(latch,1,edges) ?? return assert false
+            // Leaving scanline mode before A12 settles saves four cycles.
+            let first=4*latch.to_u64()+if edges==16 { 7 } else { 3 }
+            let period=4*latch.to_u64()+4
+            for n in 1..first+3*period {
+                // A settled A12 rise does nothing in this mode.
+                if n==2 { address_line(mut b,4096,3*edges+3) }
+                board_tick(mut b)
+                assert b.irq==(n==first || (latch!=0 && n>first && (n-first)%period==0))
+                switch_bank(mut b,0xe000,0,edges+n)
+                switch_bank(mut b,0xe001,0,edges+n)
+            }
+        }
+    }
+}
+
+test "RAMBO-1 counts an A12 rise after 16 low cycles and skips one on restart" {
+    for latch in [0u8,1,2,3,8,9] {
+        for edges in [15u64,16] {
+            let b=rambo_fixture(latch,0,edges) ?? return assert false
+            let period=latch.to_u64()+1
+            let first=if edges==16 { period+1 } else { period }
+            for n in 1..first+3*period {
+                let due=n==first || (latch!=0 && n>first && (n-first)%period==0)
+                assert rambo_pulse(mut b,16)==due
+                assert !rambo_pulse(mut b,15)
+            }
+        }
+    }
+}
+
+test "RAMBO-1 pulls IRQ low on the second M2 edge after an A12 rise" {
+    for pal in [false,true] {
+        for cycle in 40u64..60 {
+            let start=if pal { cycle*16/5 } else { cycle*3 }
+            let stop=if pal { (cycle+1)*16/5 } else { cycle*3+3 }
+            for tick in start..stop {
+                let b=rambo_fixture(0,0,15) ?? return assert false
+                b.pal=pal
+                address_line(mut b,4096,tick)
+                board_tick(mut b)
+                assert !b.irq
+                // Only the first tick precedes this cycle's M2 edge.
+                board_tick(mut b)
+                assert b.irq==(tick==start)
+                board_tick(mut b)
+                assert b.irq
+            }
+        }
+    }
+}
+
+test "RAMBO-1 reads the latch on the edge that clocks the counter" {
+    for tick in 120u64..123 {
+        let b=rambo_fixture(5,0,15) ?? return assert false
+        address_line(mut b,4096,tick)
+        board_tick(mut b)
+        // Write in cycle 40. The edge for a rise on its first tick has passed.
+        switch_bank(mut b,0xc000,0,41)
+        for _ in 0..2 { board_tick(mut b) }
+        assert b.irq==(tick!=120)
+    }
+}
+
+test "RAMBO-1 register writes count until the IRQ line falls" {
+    for a in [0xc001u16,0xe000,0xe001] {
+        let b=rambo_fixture(0,1,16) ?? return assert false
+        if a==0xe001 { switch_bank(mut b,0xe000,0,16) }
+        for _ in 0..6 { board_tick(mut b) }
+        switch_bank(mut b,a,0,22)
+        for _ in 0..4 { board_tick(mut b) }
+        assert b.irq==(a==0xe001)
+    }
+}
+
+test "RAMBO-1 leaves scanline mode with the A12 level of the last M2 edge" {
+    for ignored in [false,true] {
+        for tick in 150u64..153 {
+            let b=rambo_fixture(1,0,if ignored { 16 } else { 15 }) ?? return assert false
+            address_line(mut b,4096,tick)
+            board_tick(mut b)
+            switch_bank(mut b,0xc001,1,51)
+            // Only a rise on the first tick of cycle 50 precedes its edge.
+            // Then A12 is no longer settled and the interrupt is early.
+            let first:u64=if tick==150 { 7 } else { 11 }
+            for n in 1..first+1 { board_tick(mut b); assert b.irq==(n==first) }
+            // Restarting cycle mode is never early, even with A12 high.
+            switch_bank(mut b,0xe000,0,70)
+            switch_bank(mut b,0xe001,0,70)
+            switch_bank(mut b,0xc001,1,70)
+            for n in 1u64..12 { board_tick(mut b); assert b.irq==(n==11) }
+        }
+    }
+}
+
+test "RAMBO-1 counts CPU cycles from every startup dot" {
+    for dot in ["0","20","21","340"] {
+        for low in [15u64,16] {
+            let board=cartridge(board_fixture(64)) ?? return assert false
+            let c=power(move board)
+            assert configure_raster(mut c,dot,"0")
+            c.bus.board.high=true
+            address_line(mut c.bus.board,0,c.bus.video.ticks)
+            for _ in 0u64..low { clock_bus(mut c.bus) }
+            switch_bank(mut c.bus.board,0xc001,1,c.bus.cycles)
+            switch_bank(mut c.bus.board,0xe001,0,c.bus.cycles)
+            let first:u64=if low==16 { 7 } else { 3 }
+            for n in 1..first+1 { clock_bus(mut c.bus); assert c.bus.board.irq==(n==first) }
+        }
+    }
+}
+
+// The fixture can't see the picture. Run the PPU from vertical blank with
+// background tiles at $0000 and sprites at $1000.
+test "RAMBO-1 scanline IRQs reach the latched line two cycles after MMC3" {
+    for latch in 0u8..12 {
+        let at:[u64;3]=[0,0,0]
+        for i in 0u64..3 {
+            let board=cartridge(board_fixture(if i==0 { 4 } else { 64 })) ?? return assert false
+            let c=power(move board)
+            c.bus.video.line=250
+            c.bus.video.mask=24
+            c.bus.video.control=8
+            if i==2 {
+                // Tall sprites on lines 2-17 pull A12 up twice per line.
+                c.bus.video.control=32
+                for n in 0u64..64 {
+                    c.bus.video.oam[4*n]=if n<8 { 1 } else { 255 }
+                    c.bus.video.oam[4*n+1]=if n & 3 == 0 { 1 } else { 0 }
+                }
+            }
+            for _ in 0..16 { clock_bus(mut c.bus) }
+            // MMC3 counts the rise that RAMBO-1 ignores after $C001.
+            wr(mut c.bus,0xc000,if i==0 { latch+1 } else { latch })
+            wr(mut c.bus,0xc001,0)
+            wr(mut c.bus,0xe001,0)
+            while !c.bus.sampled { clock_bus(mut c.bus) }
+            assert c.bus.video.line==latch.to_u16()
+            at[i]=c.bus.cycles
+        }
+        assert at[1]==at[0]+2 && at[2]==at[1]
+    }
 }
 
 test "recover CNROM only for copier tags with a missing mapper and excess CHR" {
@@ -355,8 +602,7 @@ test "low bank registers drive each PRG and CHR line without aliasing RAM" {
             for i in 0u64..8 {
                 if id==140 { assert b.code[i]==((v/16%4)*8+i)*4096 }
                 let page=if id==87 { reverse[v%4]*8+i }
-                    else if id==101 { v%4*8+i }
-                    else if id==140 { v%16*8+i }
+                    else if id==101 || id==140 { v%16*8+i }
                     else if i<4 { v%8*4+i }
                     else { (4+v/16%4)*4+i-4 }
                 assert b.tiles[i]==page*1024
@@ -444,6 +690,24 @@ test "inverted UNROM fixes the low half and honors bus conflicts" {
     assert work_read(b,0x6000,33)==33
 }
 
+test "Color Dreams and BNROM honor bus conflicts on submapper 2 only" {
+    for id in [11u8,34] {
+        let raw=board_fixture(id)
+        raw[7]|=8
+        raw[18]=255
+        for sub in [0u8,1,2] {
+            // Mapper 34 submapper 1 is NINA-001, without a register here.
+            if id==34 && sub==1 { continue }
+            raw[8]=sub<<4
+            let b=cartridge(raw) ?? return assert false
+            switch_bank(mut b,0x8001,1,1)
+            assert program(b,0x8000)==(if sub==2 { 0 } else { 4 })
+            switch_bank(mut b,0x8002,1,2)
+            assert program(b,0x8000)==4
+        }
+    }
+}
+
 test "NES 2.0 missing RAM floats and small RAM mirrors within the window" {
     let raw=board_fixture(0)
     raw[7]=8
@@ -454,6 +718,38 @@ test "NES 2.0 missing RAM floats and small RAM mirrors within the window" {
     let small=cartridge(raw) ?? return assert false
     work_write(mut small,0x7fff,42)
     assert work_read(small,0x67ff,0)==42
+}
+
+// Write the last byte of the PRG RAM window, then read one address.
+// The open bus value is 93.
+fn stored_ram(raw: [u8], a: u16) -> u8 {
+    let b=cartridge(raw) ?? return 0
+    work_write(mut b,0x7fff,42)
+    work_read(b,a,93)
+}
+
+test "boards without stock PRG RAM map the size that a header declares" {
+    for id in [28u8,67,75,78,180,206] {
+        let raw=board_fixture(id)
+        assert stored_ram(raw,0x7fff)==93
+        raw[6]|=2
+        assert stored_ram(raw,0x7fff)==42
+        raw[6]&=253
+        raw[7]|=8
+        assert stored_ram(raw,0x7fff)==93
+        raw[10]=7
+        assert stored_ram(raw,0x7fff)==42 && stored_ram(raw,0x67ff)==0
+        // 2 KiB of battery RAM repeats four times.
+        raw[10]=0x50
+        assert stored_ram(raw,0x67ff)==42
+    }
+    // A bank register answers in the same window on these boards.
+    for id in [86u8,87,101,140,184] {
+        let raw=board_fixture(id)
+        raw[7]|=8
+        raw[10]=7
+        assert stored_ram(raw,0x7fff)==93
+    }
 }
 
 test "SNROM gates RAM independently of the PRG register" {
@@ -543,6 +839,49 @@ fn large_fixture(id: u8, tiles: u8) -> Vec<u8> {
     raw[5]=tiles
     for i in 0u64..32 { raw[16+i*8192]=i.to_u8() }
     raw
+}
+
+test "oversize discrete boards reach every bank of a 512 KiB and 128 KiB image" {
+    let raw=zeros(16+524288+131072)
+    raw[0]=78; raw[1]=69; raw[2]=83; raw[3]=26; raw[4]=32; raw[5]=16
+    // $8001 holds $FF in every bank, so a bus conflict keeps all bits.
+    for i in 0u64..64 { raw[16+i*8192]=i.to_u8(); raw[17+i*8192]=255 }
+    for id in [7u8,66,180] {
+        raw[6]=id<<4; raw[7]=id & 240; raw[8]=0
+        let b=cartridge(raw) ?? return assert false
+        for v in 0u8..=255 {
+            switch_bank(mut b,0x8001,v,1)
+            let low=match id { 7 => v%16*4, 66 => v/16*4, _ => 0 }
+            assert program(b,0x8000)==low
+            assert program(b,0xc000)==(if id==180 { v%32*2 } else { low+2 })
+            assert pattern(b,0x1fff)==(if id==66 { (v%16).to_u64() } else { 0 })*8192+8191
+        }
+    }
+    // NINA-001 is mapper 34 submapper 1 in an NES 2.0 header.
+    raw[6]=32; raw[7]=40; raw[8]=16
+    let n=cartridge(raw) ?? return assert false
+    for v in 0u8..=255 {
+        switch_bank(mut n,0x7ffd,v,1)
+        switch_bank(mut n,0x7ffe,v,2)
+        switch_bank(mut n,0x7fff,255-v,3)
+        assert program(n,0x8000)==v%16*4 && program(n,0xc000)==v%16*4+2
+        assert pattern(n,0)==(v%32).to_u64()*4096 && pattern(n,0x1000)==(31-v%32).to_u64()*4096
+    }
+}
+
+test "discrete boards at their standard size ignore the oversize bank bits" {
+    let raw=large_fixture(7,4)
+    for id in [7u8,66] {
+        // 256 KiB is the largest AOROM. GNROM has 128 KiB and 32 KiB chips.
+        raw[4]=if id==7 { 16 } else { 8 }
+        raw[6]=id<<4; raw[7]=id & 240
+        let b=cartridge(raw) ?? return assert false
+        for v in 0u8..=255 {
+            switch_bank(mut b,0x8000,v,1)
+            assert program(b,0x8000)==(if id==7 { v%8 } else { v/16%4 })*4
+            assert pattern(b,0)==(if id==66 { (v%4).to_u64() } else { 0 })*8192
+        }
+    }
 }
 
 test "PAL-ZZ gates fixed and switched windows together and resets to menu" {
@@ -680,6 +1019,31 @@ test "MMC1 fixed program boards retain CHR switching without changing CPU A14" {
     assert legacy_mmc1(0xc49fcab4,2,4)==0
 }
 
+test "MMC1 submapper 7 keeps the header's nametable arrangement" {
+    let raw=board_fixture(1)
+    raw[7]|=8
+    for vertical in [0u8,1] {
+        raw[6]=16 | vertical
+        raw[8]=0
+        let standard=cartridge(raw) ?? return assert false
+        assert standard.fingerprint==std.hash.crc32(raw)
+        raw[8]=112
+        let fixed=cartridge(raw) ?? return assert false
+        let controlled:[u8;4]=[2,3,1,0]
+        for mode in 0u8..4 {
+            event_write(mut standard,0x8000,12 | mode)
+            event_write(mut fixed,0x8000,12 | mode)
+            assert standard.mirror==controlled[mode.to_u64()]
+            assert fixed.mirror==vertical
+        }
+        // The other registers still work.
+        event_write(mut fixed,0xe000,1)
+        assert program(fixed,0x8000)==2 && fixed.mirror==vertical
+        // Snapshots saved with the old wiring no longer match.
+        assert fixed.fingerprint!=std.hash.crc32(raw)
+    }
+}
+
 test "SOROM battery saves retain only the nonvolatile chip" {
     let raw=board_fixture(1)
     raw[6]=18; raw[7]=8; raw[10]=0x77
@@ -689,14 +1053,16 @@ test "SOROM battery saves retain only the nonvolatile chip" {
     b.bank[1]=8; layout(mut b)
     work_write(mut b,0x6000,77)
     let bytes=battery_bytes(b)
-    assert bytes.len()==8192 && bytes[0]==13
-    let fresh=cartridge(raw) ?? return assert false
-    assert load_battery(mut fresh,bytes)
-    assert work_read(fresh,0x6000,0)==13
-    fresh.bank[1]=8; layout(mut fresh)
-    assert work_read(fresh,0x6000,9)==0
-    assert load_battery(mut fresh,b.work)
-    assert work_read(fresh,0x6000,9)==0
+    assert bytes.len()==8192 && bytes[0]==77
+    // The old combined file holds both chips. Load its second half.
+    for stored in [bytes,b.work.clone()] {
+        let fresh=cartridge(raw) ?? return assert false
+        assert !load_battery(mut fresh,stored[0..8191])
+        assert load_battery(mut fresh,stored)
+        assert work_read(fresh,0x6000,9)==0
+        fresh.bank[1]=8; layout(mut fresh)
+        assert work_read(fresh,0x6000,9)==77
+    }
 }
 
 test "desktop rejects opposite directions on either axis without changing buttons" {
@@ -782,5 +1148,64 @@ test "desktop deadlines follow rendered and blank NTSC frames and PAL without cu
         ps+=period_ns(mut pal,true,short).to_u64()
         assert ns==dots*176000/945
         assert ps==(i+1)*106392*10000000000/53203425
+    }
+}
+
+// Lay out stored members the way a streaming writer does. The checksum and
+// sizes follow the data, with zeros in the local header. Only the last
+// member holds the cartridge.
+fn streamed_zip(names: [str], cart: [u8]) -> Vec<u8> {
+    let out=std.bytes.Bytes.new()
+    let list=std.bytes.Bytes.new()
+    for i in 0u64..names.len() {
+        let name=names[i].len().to_u16()
+        let data=if i+1==names.len() { cart } else { cart[0..0] }
+        let n=data.len().to_u32()
+        let at=out.len().to_u32()
+        out.push_u32_le(0x04034b50)
+        for v in [20u16,8,0,0,0,0,0,0,0,0,0,name,0] { out.push_u16_le(v) }
+        out.push_str(names[i])
+        out.push_bytes(data)
+        for v in [0x08074b50u32,std.hash.crc32(data),n,n] { out.push_u32_le(v) }
+        list.push_u32_le(0x02014b50)
+        for v in [20u16,20,8,0,0,0] { list.push_u16_le(v) }
+        for v in [std.hash.crc32(data),n,n] { list.push_u32_le(v) }
+        for v in [name,0,0,0,0,0,0] { list.push_u16_le(v) }
+        list.push_u32_le(at)
+        list.push_str(names[i])
+    }
+    let start=out.len().to_u32()
+    out.push_bytes(list.view_of())
+    for v in [0x06054b50u32,0] { out.push_u32_le(v) }
+    for _ in 0..2 { out.push_u16_le(names.len().to_u16()) }
+    for v in [list.len().to_u32(),start] { out.push_u32_le(v) }
+    out.push_u16_le(0)
+    out.into_vec()
+}
+
+test "streamed ZIPs load the first game after folders and notes" {
+    let cart=board_fixture(0)[0..64].to_vec()
+    let finder=streamed_zip(["Mario/","Mario/note.txt","__MACOSX/Mario/._Mario.nes","._Mario.nes","Mario/Mario.NES"],cart)
+    let nested=unpack(move finder) ?? return assert false
+    assert nested==cart
+    let disk=unpack(streamed_zip(["Zelda/","Zelda/note.txt","Zelda/Zelda.FDS"],cart)) ?? return assert false
+    assert disk==cart
+    // A lone member loads under any name.
+    let zip=streamed_zip(["game"],cart)
+    let plain=unpack(zip.clone()) ?? return assert false
+    assert plain==cart
+    for n in 30u64..zip.len() { assert unpack(zip[0..n].to_vec()) is .None }
+    // Encryption, a checksum mismatch and a size over 8 MiB are refused.
+    let record=le32(zip,zip.len()-6)
+    for at in [record+8,record+16,record+27] {
+        let bad=zip.clone()
+        bad[at]^=1
+        assert unpack(move bad) is .None
+    }
+    // No single damaged byte may trap the loader.
+    for i in 0u64..zip.len() {
+        let bad=zip.clone()
+        bad[i]^=255
+        let _=unpack(move bad)
     }
 }

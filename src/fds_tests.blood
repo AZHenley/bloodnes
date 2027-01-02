@@ -68,6 +68,30 @@ test "FDS write leaves the other side intact and carries its CRC and phase throu
     assert fresh.disk.track[FDS_TRACK+2]==29
 }
 
+test "the reset button of a Famicom leaves the picture running" {
+    let b=test_disk() ?? return assert false
+    let c=power(move b)
+    // Compare the seven reset cycles with the same clocks on a running
+    // PPU. Include a pending mask change and the first half of a scroll.
+    for line in [100u16,241] {
+        c.bus.video.line=line
+        c.bus.video.dot=21
+        c.bus.video.control=0x80
+        c.bus.video.mask=0
+        c.bus.video.pending_mask=256+0x1e
+        c.bus.video.second=true
+        c.bus.video.nmi=line==241
+        let expected=c.clone()
+        for _ in 0..7 { clock_bus(mut expected.bus) }
+        reset_button(mut c)
+        assert c.bus.video.line==line && c.bus.video.dot==42
+        assert c.bus.video.control==expected.bus.video.control
+        assert c.bus.video.mask==expected.bus.video.mask
+        assert c.bus.video.nmi==expected.bus.video.nmi && c.bus.video.second
+        assert c.bus.video.v==expected.bus.video.v && c.bus.video.frame==expected.bus.video.frame
+    }
+}
+
 test "FDS audio gates wave RAM and preserves modulation and envelope phases" {
     let b=test_disk() ?? return assert false
     let d=b.disk
@@ -93,4 +117,25 @@ test "FDS audio gates wave RAM and preserves modulation and envelope phases" {
     assert d.bias==0
     disk_sound_clocks(mut d,16)
     assert d.bias==1
+}
+
+// The timing fuzz has no BIOS image, so it never runs a disk.
+test "a frame takes a disk timer interrupt on the same instruction as single steps" {
+    for phase in 0u8..5 {
+        let raw=zeros(FDS_SIDE)
+        raw[0]=1; raw[56]=2
+        let bios=zeros(8192)
+        // Disable the frame IRQ, start the one-shot timer, then INX and BNE.
+        let code=[0xa9u8,0x40,0x8d,0x17,0x40,0xa9,1,0x8d,0x23,0x40,0xa9,40+phase,0x8d,0x20,0x40,
+            0xa9,2,0x8d,0x22,0x40,0x58,0xe8,0xd0,0xfd,0x4c,0x15,0xe0]
+        for i in 0u64..27 { bios[i]=code[i] }
+        // STX $02, LDA $4030 to acknowledge, RTI.
+        let handler=[0x86u8,2,0xad,0x30,0x40,0x40]
+        for i in 0u64..6 { bios[0x100+i]=handler[i] }
+        bios[0x1ffd]=0xe0; bios[0x1fff]=0xe1
+        let b=disk_board(raw,bios) ?? return assert false
+        let c=power(move b)
+        check_wait_frame(mut c)
+        assert c.bus.memory[2]!=0
+    }
 }

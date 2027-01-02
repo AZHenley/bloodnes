@@ -1,0 +1,30 @@
+namespace bloodnes
+
+// $81 raises the period by half on every half frame.
+test "a sweep holds its period while the length counter is empty" {
+    for i in 0u64..2 {
+        let a=Synth { pcm:[], enable:3 }
+        let base=0x4000u16 + i.to_u16()*4
+        sound_write(mut a,base+1,0x81,1)
+        sound_write(mut a,base+2,0,2)
+        sound_write(mut a,base+3,1,3)
+        // $4015 empties the counter before the first sweep.
+        sound_write(mut a,0x4015,0,4)
+        for _ in 0u8..3 {
+            envelope(mut a,true,10)
+            assert a.voices[i].period==256
+        }
+        // Length index 3 lasts two half frames. The second empties the
+        // counter and still sweeps.
+        sound_write(mut a,0x4015,3,20)
+        sound_write(mut a,base+3,0x19,21)
+        for period in [384u16,576,576,576] {
+            envelope(mut a,true,30)
+            assert a.voices[i].period==period
+        }
+        // A new note that leaves the period alone carries on from there.
+        sound_write(mut a,base+3,0x1a,40)
+        envelope(mut a,true,50)
+        assert a.voices[i].period==864
+    }
+}

@@ -155,7 +155,10 @@ static void gamepad_event(SDL_Event ev) {
 uint32_t bn_poll(void) {
     uint32_t keys=0;
     SDL_Event ev;
-    while (SDL_PollEvent(&ev)) {
+    // Return one shortcut per frame and leave later events queued. The mask has
+    // no order, so F5 could follow a slot change or vanish before Escape.
+    SDL_PumpEvents();
+    while (!keys && SDL_PeepEvents(&ev,1,SDL_GETEVENT,SDL_EVENT_FIRST,SDL_EVENT_LAST)>0) {
         if (ev.type==SDL_EVENT_QUIT) return 1u<<31;
         gamepad_event(ev);
         if (ev.type!=SDL_EVENT_KEY_DOWN || ev.key.repeat) continue;
@@ -226,8 +229,11 @@ uint32_t bn_accessory(void) {
     float x,y,px,py;
     SDL_MouseButtonFlags held=SDL_GetMouseState(&x,&y);
     if (paddle) {
-        if (SDL_GetMouseFocus()!=window || !SDL_RenderCoordinatesFromWindow(renderer,x,y,&px,&py))
-            return (1u<<20) | 72;
+        // SDL keeps the pointer at the edge where it left the window. Hold the
+        // middle only until the pointer first enters.
+        static bool entered;
+        entered|=SDL_GetMouseFocus()==window;
+        if (!entered || !SDL_RenderCoordinatesFromWindow(renderer,x,y,&px,&py)) return (1u<<20) | 72;
         unsigned position=px<=0 ? 0 : px>=255 ? 144 : (unsigned)(px*144/255+0.5f);
         return (1u<<20) | ((held & SDL_BUTTON_LMASK) ? 256u : 0) | position;
     }
@@ -257,13 +263,29 @@ static void queue_audio(const int16_t *pcm,size_t samples,uint64_t now) {
     if (queued<100*ms) SDL_PutAudioStreamData(speaker,pcm,bytes);
 }
 
-static void raster(void *raw,int pitch,const uint8_t *pixels,const uint8_t *tint,size_t n,const uint32_t *rgb) {
+// All three native consumers use the same persistent output buffer.
+// Compare the indexed colors and emphasis, including changes mid-row.
+static uint32_t raster_pixels[240][256];
+static void raster(const uint8_t *pixels,const uint8_t *tint,size_t n,const uint32_t *rgb) {
+    static uint8_t previous[240][256], banks[240][256];
+    static uint32_t palette[512];
+    static bool ready, emphasized;
+    bool has_banks=n==256*240;
+    bool reuse=ready && emphasized==has_banks && !memcmp(rgb,palette,sizeof palette);
+    if (!reuse) memcpy(palette,rgb,sizeof palette);
+    ready=true;
+    emphasized=has_banks;
     for (int y=0;y<240;y++) {
-        uint32_t *row=(uint32_t*)((uint8_t*)raw+pitch*y);
-        if (n==256*240) {
-            for (int x=0;x<256;x++) row[x]=rgb[(*tint++ & 7)*64+(*pixels++ & 63)];
+        const uint8_t *row=pixels+256*y;
+        const uint8_t *bank=has_banks ? tint+256*y : NULL;
+        if (reuse && !memcmp(row,previous[y],256) &&
+            (!bank || !memcmp(bank,banks[y],256))) continue;
+        memcpy(previous[y],row,256);
+        if (bank) {
+            memcpy(banks[y],bank,256);
+            for (int x=0;x<256;x++) raster_pixels[y][x]=rgb[(bank[x]&7)*64+(row[x]&63)];
         } else {
-            for (int x=0;x<256;x++) row[x]=rgb[*pixels++ & 63];
+            for (int x=0;x<256;x++) raster_pixels[y][x]=rgb[row[x]&63];
         }
     }
 }
@@ -272,18 +294,16 @@ static void raster(void *raw,int pitch,const uint8_t *pixels,const uint8_t *tint
 // count varies with the APU clock, so retain it alongside each picture.
 int bn_packet(const uint8_t *pixels,const uint8_t *tint,size_t n,const uint32_t *rgb,
               const int16_t *pcm,size_t samples) {
-    static uint32_t picture[240][256];
     const uint32_t count=(uint32_t)samples;
-    raster(picture,256*sizeof(uint32_t),pixels,tint,n,rgb);
+    raster(pixels,tint,n,rgb);
     return fwrite(&count,sizeof count,1,stdout)==1 &&
-           fwrite(picture,sizeof picture,1,stdout)==1 && fwrite(pcm,2,samples,stdout)==samples;
+           fwrite(raster_pixels,sizeof raster_pixels,1,stdout)==1 && fwrite(pcm,2,samples,stdout)==samples;
 }
 
 uint32_t bn_measure(const uint8_t *pixels,const uint8_t *tint,size_t n,const uint32_t *rgb,uint32_t hash) {
-    static uint32_t picture[240][256];
-    raster(picture,256*sizeof(uint32_t),pixels,tint,n,rgb);
+    raster(pixels,tint,n,rgb);
     for (int y=0;y<240;y+=16) for (int x=0;x<256;x+=16)
-        hash=hash*33u+picture[y][x];
+        hash=hash*33u+raster_pixels[y][x];
     return hash;
 }
 
@@ -424,12 +444,8 @@ static void draw_info(int mode,uint32_t period,uint32_t pads,uint64_t frame,uint
 
 void bn_show(const uint8_t *pixels,const uint8_t *tint,size_t n,const uint32_t *rgb,const int16_t *pcm,size_t samples,int mode,uint32_t period,uint32_t pads,uint64_t frame,uint32_t history) {
     int fast=mode==FAST || (mode==PLAY && !speeds[rate]);
-    void *raw;
-    int pitch;
-    if (SDL_LockTexture(texture,NULL,&raw,&pitch)) {
-        raster(raw,pitch,pixels,tint,n,rgb);
-        SDL_UnlockTexture(texture);
-    }
+    raster(pixels,tint,n,rgb);
+    SDL_UpdateTexture(texture,NULL,raster_pixels,sizeof raster_pixels[0]);
     SDL_RenderClear(renderer);
     SDL_FRect picture={0,0,256,240};
     SDL_RenderTexture(renderer,texture,NULL,&picture);

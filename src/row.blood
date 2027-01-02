@@ -4,6 +4,8 @@ namespace bloodnes
 // A partial render or a restored snapshot breaks the chain. The bus
 // still handles every CPU-visible event and every mapper interrupt.
 struct CachedRow {
+    run: u16 = 0
+    sprite_low: u8 = 0
     next: u64 = 0
     picture_revision: u64 = 0
     oam_revision: u64 = 0
@@ -29,9 +31,15 @@ struct CachedRow {
     slots: [u8;8] = [0,0,0,0,0,0,0,0]
 }
 
+@inline(always)
+fn same_tiles(p: Video,r: CachedRow) -> bool {
+    r.picture_revision==p.picture_revision ||
+        (r.picture_revision>=p.pattern_revision && r.picture_revision>=p.name_changes[((r.v>>5)&31).to_u64()])
+}
+
 fn matches_line(p: Video, b: Board, r: CachedRow) -> bool {
     let base=p.line.to_u64()*256
-    r.next==p.frames && r.picture_revision==p.picture_revision && r.v==p.v &&
+    r.next==p.frames && same_tiles(p,r) && r.v==p.v &&
     r.pixels==p.pixels && r.control==p.control && r.mask==p.mask &&
     r.fine==p.fine && r.mirror==b.mirror && r.tiles==b.tiles &&
     p.row_objects[base..base+256]==p.objects[0..256]
@@ -67,8 +75,11 @@ fn cached_line(mut p: Video, mut b: Board) {
             for i in 0u64..p.count.to_u64() { p.slots[i]=p.rows[k].slots[i] }
             p.dot=257
         } else {
-            p.dot=65
-            for _ in 0..24 { evaluate_tile(mut p) }
+            if band_slots(mut p) { p.dot=257 }
+            else {
+                p.dot=65
+                for _ in 0..24 { evaluate_tile(mut p) }
+            }
         }
     } else {
         p.rows[k].picture_revision=p.picture_revision
@@ -80,7 +91,8 @@ fn cached_line(mut p: Video, mut b: Board) {
         p.rows[k].mirror=b.mirror
         p.rows[k].tiles=b.tiles
         p.row_objects.copy_from_slice(k*256,p.objects,0,256)
-        for _ in 0..32 { draw_tile(mut p,mut b) }
+        if band_slots(mut p) { paint_row(mut p,mut b) }
+        else { draw_tiles(mut p,mut b,32) }
         down(mut p)
         p.rows[k].after_pixels=p.pixels
         p.rows[k].after_v=p.v
@@ -99,6 +111,108 @@ fn cached_line(mut p: Video, mut b: Board) {
         p.rows[k].zero=p.zero
         p.rows[k].slots=p.slots
     }
+    p.rows[k].run=0
     p.rows[k].next=p.frames+1
     p.flags |= flags
+}
+
+struct SpriteBand {
+    count: u8 = 0
+    slots: [u8;8] = [0,0,0,0,0,0,0,0]
+}
+
+// Retain candidate offsets over the vertical range of each sprite.
+// Eight or more need the hardware overflow scan, including its diagonal bug.
+fn band_slots(mut p: Video) -> bool {
+    if p.pointer!=0 { return false }
+    let height=if p.control & 32 == 0 { 8u8 } else { 16u8 }
+    if p.bands.len()==0 || p.band_revision!=p.oam_revision || p.band_height!=height {
+        if p.bands.len()==0 { p.bands=Vec.filled(240,SpriteBand {}) }
+        for i in 0u64..240 { p.bands[i].count=0 }
+        for i in 0u64..64 {
+            let y=p.oam[i*4].to_u64()
+            let end=y+height.to_u64()
+            if y>=240 { continue }
+            if end>240 { end=240 }
+            for j in y..end {
+                let n=p.bands[j].count
+                if n<8 {
+                    p.bands[j].slots[n.to_u64()]=(i*4).to_u8()
+                    p.bands[j].count=n+1
+                }
+            }
+        }
+        p.band_revision=p.oam_revision
+        p.band_height=height
+    }
+    let band=p.bands[p.line.to_u64()]
+    if band.count==8 { return false }
+    p.count=band.count
+    p.zero=band.count!=0 && band.slots[0]==0
+    for i in 0u64..band.count.to_u64() { p.slots[i]=band.slots[i] }
+    p.kept.clear()
+    p.skip=0
+    // 96 reads, one per candidate and three extra per match. Terminal
+    // reads after the primary OAM wrap still advance the cursor by four.
+    p.scan=256+(32-3*band.count.to_u64())*4
+    true
+}
+
+// Two tiles supply 16 pixels. Fetch both successors to retain the
+// hardware shifter and the final tile latches even when clipped.
+@inline(never)
+@overflow(wrap)
+fn paint_row(mut p: Video, mut b: Board) { paint_common(mut p,mut b,false) }
+
+@inline(never)
+fn paint_latched(mut p: Video, mut b: Board) { paint_common(mut p,mut b,true) }
+
+@inline(always)
+@overflow(wrap)
+fn paint_common(mut p: Video,mut b: Board,latched: bool) {
+    let v=p.v
+    let page=nametable(b,v) & ~1023u64
+    let fine=(v>>12) & 7
+    let bank=(p.control.to_u16() & 16)<<8
+    let shift=((v>>4) & 4).to_u8()
+    let attr=(attribute_address(v) & 0x3f8).to_u64()
+    let base=p.line.to_u64()*256
+    let bg=std.simd.u8x16.load(p.colors,0)
+    let fg=std.simd.u8x16.load(p.colors,16)
+    let zero=std.simd.u8x16.splat(0)
+    let clip=std.simd.u8x16.from_array([0,0,0,0,0,0,0,0,255,255,255,255,255,255,255,255])
+    let mask=std.simd.u8x16.splat(if p.mask & 1==0 { 63 } else { 48 })
+    let offset=32-p.fine*4
+    for i in 0u64..16 {
+        let lo=(p.pixels>>offset).to_u32()
+        fetch_next(mut p,mut b,mut page,mut v,attr,shift,bank | fine,latched)
+        let hi=(p.pixels>>offset).to_u32()
+        fetch_next(mut p,mut b,mut page,mut v,attr,shift,bank | fine,latched)
+        let indexes=std.simd.u8x16.from_array([
+            (lo>>28).to_u8(),(lo>>24).to_u8(),(lo>>20).to_u8(),(lo>>16).to_u8(),
+            (lo>>12).to_u8(),(lo>>8).to_u8(),(lo>>4).to_u8(),lo.to_u8(),
+            (hi>>28).to_u8(),(hi>>24).to_u8(),(hi>>20).to_u8(),(hi>>16).to_u8(),
+            (hi>>12).to_u8(),(hi>>8).to_u8(),(hi>>4).to_u8(),hi.to_u8()])
+        let back=indexes & std.simd.u8x16.splat(15)
+        if p.mask & 8==0 { back=zero }
+        else if i==0 && p.mask & 2==0 { back=back & clip }
+        let color=std.simd.u8x16.swizzle(bg,back)
+        if p.mask & 16!=0 {
+            let obj=std.simd.u8x16.load(p.objects,16*i)
+            if i==0 && p.mask & 4==0 { obj=obj & clip }
+            let opaque=back!=zero
+            let hit=(obj>=std.simd.u8x16.splat(128)) & opaque
+            let hits=std.simd.boolx16.bitmask(hit)
+            if hits!=0 && (i!=15 || hits & 32767!=0) { p.flags |= 64 }
+            let index=obj & std.simd.u8x16.splat(15)
+            let palette=(obj & std.simd.u8x16.splat(16))!=zero
+            let front=std.simd.u8x16.select(palette,std.simd.u8x16.swizzle(fg,index),std.simd.u8x16.swizzle(bg,index))
+            let visible=(obj!=zero) & ((back==zero) | ((obj & std.simd.u8x16.splat(32))==zero))
+            color=std.simd.u8x16.select(visible,front,color)
+        }
+        let out=p.frame.items.slice_mut(base,base+256)
+        std.simd.u8x16.store(color & mask,mut out,16*i)
+    }
+    p.v=v
+    p.dot=257
 }

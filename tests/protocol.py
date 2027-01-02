@@ -1,8 +1,11 @@
 """A minimal input diagnostic assembled directly from 6502 instructions."""
+import base64
 from pathlib import Path
+import io
 import os
 import sys
 import tempfile
+import zipfile
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 from agent import Bloodnes
@@ -26,6 +29,21 @@ def probe(mapper=0):
     return b'NES\x1a'+bytes([2,int(mapper in (77,119)),(mapper&15)<<4,mapper&240])+bytes(8)+page*4+bytes(8192 if mapper in (77,119) else 0)
 
 
+def streamed_zip(cart,comment=b''):
+    # zipfile leaves the local sizes at zero when its output cannot seek.
+    parts=[]
+    class Pipe(io.RawIOBase):
+        def write(self,data):
+            parts.append(bytes(data))
+            return len(data)
+    with zipfile.ZipFile(Pipe(),'w',zipfile.ZIP_DEFLATED) as archive:
+        for name,data in [('Game/',b''),('Game/readme.txt',b'Press Start'),
+                          ('__MACOSX/Game/._Game.nes',bytes(120)),('Game/Game.NES',cart)]:
+            archive.writestr(name,data)
+        archive.comment=comment
+    return b''.join(parts)
+
+
 def four_score(rom):
     # Sample 32 bits on each port, one byte at a time, then spin.
     image=bytearray(probe())
@@ -44,13 +62,56 @@ def four_score(rom):
         assert nes.ram()[:8]==bytes([1,66,8,255,8,132,4,255])
 
 
+def preview(rom):
+    # Play 440 Hz on pulse 1 while the last poll read a button on pad one or
+    # the Zapper trigger. The input loop is the one above.
+    image=bytearray(probe())
+    loop=image[16:16+34]
+    code=bytes.fromhex('a9 01 8d 15 40 a9 fd 8d 02 40 a9 00 8d 03 40')
+    code+=loop+bytes.fromhex('ad 17 40 29 10 05 01 f0 02 a9 0f 09 b0 8d 00 40 4c 0f 80')
+    image[16:16+len(code)]=code
+    rom.write_bytes(image)
+    with Bloodnes(rom) as nes:
+        def tone():
+            # The output filter settles during the first two frames.
+            before=nes.export_state()
+            samples=nes.pcm(5)[1600:]
+            assert nes.export_state()==before
+            return max(samples)-min(samples)>1000
+
+        call=nes.request
+        idle,held=dict(frames=3),dict(frames=3,p1='A')
+        nes.run([idle])
+        assert not tone()
+        call('save',slot=0)
+        state=base64.b64encode(nes.export_state()).decode()
+        for step in (held,dict(frames=3,zapper=dict(x=0,y=240,trigger=True))):
+            nes.run([idle,step])
+            assert tone(),('the preview released',step)
+            nes.run([step,idle])
+            assert not tone(),('the preview still held',step)
+        # Only a played step counts, and other commands leave it alone.
+        end,_=nes.sample([held,idle],[1],until=[1,1])
+        assert end['stopped'] and tone()
+        nes.predict([[idle]])
+        call('cpu',steps=1,moves=[[1,0,0]])
+        assert tone()
+        # A different machine state starts with nothing pressed.
+        call('history',frames=1)
+        for op,arguments in [('reset',{}),('restore',dict(slot=0)),('rewind',dict(frames=1)),('import',dict(state=state))]:
+            nes.run([held])
+            assert tone()
+            call(op,**arguments)
+            assert not tone(),op
+
+
 def expect_error(nes,op,**arguments):
     before=nes.request('status')
     try:
         nes.request(op,**arguments)
-    except ValueError:
+    except ValueError as error:
         assert before==nes.request('status')
-        return
+        return str(error)
     raise AssertionError((op,arguments))
 
 
@@ -114,6 +175,11 @@ def checks(rom):
         expect_error(nes,'run',moves=[[9,1,2],[0,0,0]])
         expect_error(nes,'predict',paths=[[[3,1,0]],[[1,256,1]]])
         expect_error(nes,'run',moves=[[3601,0,0]])
+        # One-frame steps reach the step limit long before the frame budget.
+        assert call('predict',paths=[[[1,0,0]]*256])[0]['frame']==call('status')['frame']+256
+        for op,arguments in [('run',dict(moves=[[1,0,0]]*257)),('predict',dict(paths=[[[1,0,0]]*257]))]:
+            message=expect_error(nes,op,**arguments)
+            assert '256 steps' in message,message
         for invalid in ([1,0,1,0],[1,0,0,4096],[1,0,1,0,0,1],[1,0,0,256,0,1],[1,0,0,0,241,1],
                         [1,0,0,0,0,2],[1,0,0,0,0,0,0],
                         [1,0,'paddle',161,0],[1,0,'paddle',80,2],[1,0,'paddle',0]):
@@ -146,12 +212,32 @@ def checks(rom):
         assert released['stopped'] and released['watched']==[0,0]
 
 
+def exited(rom):
+    # The emulator can be gone before a request is written. Its end of file
+    # shows that without collecting the process.
+    for asks in (True,False):
+        nes=Bloodnes(rom)
+        try:
+            with nes:
+                nes.proc.kill()
+                assert nes.proc.stdout.read()==''
+                if asks:
+                    nes.request('status')
+        except RuntimeError as error:
+            assert str(error)==('No reply from Bloodnes' if asks else 'Bloodnes exited with code -9')
+        else:
+            raise AssertionError('missed the exit')
+        assert nes.proc.returncode==-9 and nes.proc.stdout.closed
+
+
 if __name__=='__main__':
     with tempfile.TemporaryDirectory() as td:
         rom=Path(td)/'probe.nes'
         four_score(rom)
+        preview(rom)
         rom.write_bytes(probe())
         checks(rom)
+        exited(rom)
         # Power-on RAM is recorded in the snapshot and survives a soft reset.
         for mode,pattern in [('zero',bytes(8)),('ones',bytes([255])*8),('striped',bytes(4)+bytes([255])*4)]:
             with Bloodnes(rom,env=dict(os.environ,BLOODNES_POWER_RAM=mode)) as nes:
@@ -162,6 +248,15 @@ if __name__=='__main__':
             with Bloodnes(rom,env=dict(os.environ,BLOODNES_POWER_RAM='zero')) as nes:
                 nes.import_state(state)
                 assert nes.ram()==pattern*256
+        # An early PPUADDR pair reaches $2108 only if the PPU is already running.
+        data=bytearray(probe())
+        code=bytes.fromhex('a9 21 8d 06 20 a9 08 8d 06 20 a9 5a 8d 07 20 4c 0f 80')
+        data[16:16+len(code)]=code
+        rom.write_bytes(data)
+        for mode in ('ready','reset'):
+            with Bloodnes(rom,env=dict(os.environ,BLOODNES_POWER_PPU=mode)) as nes:
+                nes.request('cpu',steps=20)
+                assert (nes.request('nametables')[0x108]==0x5a)==(mode=='ready')
         # Write two distinct DAC values, then halt. A trace cannot affect the live CPU.
         data=bytearray(probe())
         code=bytes.fromhex('a9 25 8d 11 40 a9 42 8d 11 40 02')
@@ -175,6 +270,18 @@ if __name__=='__main__':
             short=nes.request('dmc_trace',steps=10,limit=2)
             assert short['truncated'] and not short['jammed'] and short['events']==trace['events'][:2]
             assert before==nes.export_state()
+        # A ZIP with other files around the cartridge starts the same machine.
+        rom.write_bytes(probe())
+        with Bloodnes(rom) as nes:
+            loose=nes.export_state()
+        rom.write_bytes(streamed_zip(probe()))
+        with Bloodnes(rom) as nes:
+            assert loose==nes.export_state()
+        # The signature in a valid comment is not the archive footer.
+        for comment in (b'PK\x05\x06'+bytes(18),b'PK\x05\x06'+bytes(32)):
+            rom.write_bytes(streamed_zip(probe(),comment))
+            with Bloodnes(rom) as nes:
+                assert loose==nes.export_state()
         for mapper in BOARDS:
             rom.write_bytes(probe(mapper))
             with Bloodnes(rom) as nes:

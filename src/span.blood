@@ -1,0 +1,1175 @@
+namespace bloodnes
+
+// Fetch from the current 4 KiB page. Remap on a transfer to another
+// page and leave straddling instructions to the bus. Direct accesses
+// stay in ROM or passive RAM until a final status read or absolute store.
+// Use the real port and resume dispatch after I/O.
+// plan_clocks bounds the run before any device or interrupt can change.
+// Check the entire instruction cost before changing state.
+@inline(never)
+@overflow(wrap)
+fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
+    // MMC5 can replace any of the first three ROM banks with RAM.
+    // Reading either NMI vector byte also acknowledges a mapper IRQ.
+    let ex=c.bus.board.id==5
+    if ex && (c.bus.board.m5.pages[1] & c.bus.board.m5.pages[2] & c.bus.board.m5.pages[3] & 128)==0 {
+        return false
+    }
+    let r=c.cpu
+    // Keep the hot fetch cursor independent of ALU helper borrows.
+    let pc=r.pc
+    let page=pc & 0xf000
+    let base=c.bus.board.code[((pc>>12) & 7).to_u64()]
+    if base+4096>c.bus.board.prg.len() { return false }
+    let code=c.bus.board.prg[base..base+4096]
+    let ram=c.bus.memory.items.slice_mut(0,2048)
+    let left=end_cycle-c.bus.cycles
+    let limit=left
+    let output=0u16
+    let poll=0u8
+    let pad=0u16
+    let latch=c.bus.latch
+    let previous=0u16
+    let saved=r
+    let when=left
+    while left>=5 {
+        if ex && pc>=0xfff8 { break }
+        let i=(pc-page).to_u64()
+        if i>4093 {
+            if pc<32768 || pc & 4095>4093 { break }
+            page=pc & 0xf000
+            base=c.bus.board.code[((pc>>12) & 7).to_u64()]
+            if base+4096>c.bus.board.prg.len() { break }
+            code=c.bus.board.prg[base..base+4096]
+            i=(pc-page).to_u64()
+        }
+        let op=code[i]
+        let arg=code[i+1]
+        // Constants let the compiler combine addressing and ALU work into
+        // one dispatch. Slow addresses fall through with no state change.
+        // Begin generated cases (tools/dispatch.py)
+        match op {
+            0x04 => { latch=ram[arg.to_u64()]; read_op(mut r,0x04,latch); pc+=2; left-=3; continue }
+            0x05 => { latch=ram[arg.to_u64()]; read_op(mut r,0x05,latch); pc+=2; left-=3; continue }
+            0x06 => { latch=shift_value(mut r,0,ram[arg.to_u64()]); ram[arg.to_u64()]=latch; previous=0; pc+=2; left-=5; continue }
+            0x07 => { latch=shift_value(mut r,0,ram[arg.to_u64()]); ram[arg.to_u64()]=latch; previous=0; read_op(mut r,0x07,latch); pc+=2; left-=5; continue }
+            0x09 => { latch=arg; read_op(mut r,0x09,arg); pc+=2; left-=2; continue }
+            0x0a => { register_op(mut r,0x0a); latch=arg; pc+=1; left-=2; continue }
+            0x0b => { latch=arg; read_op(mut r,0x0b,arg); pc+=2; left-=2; continue }
+            0x0d => {
+                let base=word(arg,code[i+2]); let addr=base
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    read_op(mut r,0x0d,latch); left-=4; pc+=3; continue
+                }
+            }
+            0x14 => { latch=ram[(arg+r.x).to_u64()]; read_op(mut r,0x14,latch); pc+=2; left-=4; continue }
+            0x15 => { latch=ram[(arg+r.x).to_u64()]; read_op(mut r,0x15,latch); pc+=2; left-=4; continue }
+            0x16 => { if left<6 { break }; latch=shift_value(mut r,0,ram[(arg+r.x).to_u64()]); ram[(arg+r.x).to_u64()]=latch; previous=0; pc+=2; left-=6; continue }
+            0x17 => { if left<6 { break }; latch=shift_value(mut r,0,ram[(arg+r.x).to_u64()]); ram[(arg+r.x).to_u64()]=latch; previous=0; read_op(mut r,0x17,latch); pc+=2; left-=6; continue }
+            0x18 => { register_op(mut r,0x18); latch=arg; pc+=1; left-=2; continue }
+            0x19 => {
+                let base=word(arg,code[i+2]); let addr=base+r.y.to_u16()
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    if (base^addr) & 0xff00 != 0 { left-=1 }
+                    read_op(mut r,0x19,latch); left-=4; pc+=3; continue
+                }
+            }
+            0x1d => {
+                let base=word(arg,code[i+2]); let addr=base+r.x.to_u16()
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    if (base^addr) & 0xff00 != 0 { left-=1 }
+                    read_op(mut r,0x1d,latch); left-=4; pc+=3; continue
+                }
+            }
+            0x24 => { latch=ram[arg.to_u64()]; read_op(mut r,0x24,latch); pc+=2; left-=3; continue }
+            0x25 => { latch=ram[arg.to_u64()]; read_op(mut r,0x25,latch); pc+=2; left-=3; continue }
+            0x26 => { latch=shift_value(mut r,1,ram[arg.to_u64()]); ram[arg.to_u64()]=latch; previous=0; pc+=2; left-=5; continue }
+            0x27 => { latch=shift_value(mut r,1,ram[arg.to_u64()]); ram[arg.to_u64()]=latch; previous=0; read_op(mut r,0x27,latch); pc+=2; left-=5; continue }
+            0x29 => { latch=arg; read_op(mut r,0x29,arg); pc+=2; left-=2; continue }
+            0x2a => { register_op(mut r,0x2a); latch=arg; pc+=1; left-=2; continue }
+            0x2b => { latch=arg; read_op(mut r,0x2b,arg); pc+=2; left-=2; continue }
+            0x2c => {
+                let base=word(arg,code[i+2]); let addr=base
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    read_op(mut r,0x2c,latch); left-=4; pc+=3; continue
+                }
+            }
+            0x2d => {
+                let base=word(arg,code[i+2]); let addr=base
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    read_op(mut r,0x2d,latch); left-=4; pc+=3; continue
+                }
+            }
+            0x34 => { latch=ram[(arg+r.x).to_u64()]; read_op(mut r,0x34,latch); pc+=2; left-=4; continue }
+            0x35 => { latch=ram[(arg+r.x).to_u64()]; read_op(mut r,0x35,latch); pc+=2; left-=4; continue }
+            0x36 => { if left<6 { break }; latch=shift_value(mut r,1,ram[(arg+r.x).to_u64()]); ram[(arg+r.x).to_u64()]=latch; previous=0; pc+=2; left-=6; continue }
+            0x37 => { if left<6 { break }; latch=shift_value(mut r,1,ram[(arg+r.x).to_u64()]); ram[(arg+r.x).to_u64()]=latch; previous=0; read_op(mut r,0x37,latch); pc+=2; left-=6; continue }
+            0x38 => { register_op(mut r,0x38); latch=arg; pc+=1; left-=2; continue }
+            0x39 => {
+                let base=word(arg,code[i+2]); let addr=base+r.y.to_u16()
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    if (base^addr) & 0xff00 != 0 { left-=1 }
+                    read_op(mut r,0x39,latch); left-=4; pc+=3; continue
+                }
+            }
+            0x3d => {
+                let base=word(arg,code[i+2]); let addr=base+r.x.to_u16()
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    if (base^addr) & 0xff00 != 0 { left-=1 }
+                    read_op(mut r,0x3d,latch); left-=4; pc+=3; continue
+                }
+            }
+            0x44 => { latch=ram[arg.to_u64()]; read_op(mut r,0x44,latch); pc+=2; left-=3; continue }
+            0x45 => { latch=ram[arg.to_u64()]; read_op(mut r,0x45,latch); pc+=2; left-=3; continue }
+            0x46 => { latch=shift_value(mut r,2,ram[arg.to_u64()]); ram[arg.to_u64()]=latch; previous=0; pc+=2; left-=5; continue }
+            0x47 => { latch=shift_value(mut r,2,ram[arg.to_u64()]); ram[arg.to_u64()]=latch; previous=0; read_op(mut r,0x47,latch); pc+=2; left-=5; continue }
+            0x49 => { latch=arg; read_op(mut r,0x49,arg); pc+=2; left-=2; continue }
+            0x4a => { register_op(mut r,0x4a); latch=arg; pc+=1; left-=2; continue }
+            0x4b => { latch=arg; read_op(mut r,0x4b,arg); pc+=2; left-=2; continue }
+            0x4d => {
+                let base=word(arg,code[i+2]); let addr=base
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    read_op(mut r,0x4d,latch); left-=4; pc+=3; continue
+                }
+            }
+            0x54 => { latch=ram[(arg+r.x).to_u64()]; read_op(mut r,0x54,latch); pc+=2; left-=4; continue }
+            0x55 => { latch=ram[(arg+r.x).to_u64()]; read_op(mut r,0x55,latch); pc+=2; left-=4; continue }
+            0x56 => { if left<6 { break }; latch=shift_value(mut r,2,ram[(arg+r.x).to_u64()]); ram[(arg+r.x).to_u64()]=latch; previous=0; pc+=2; left-=6; continue }
+            0x57 => { if left<6 { break }; latch=shift_value(mut r,2,ram[(arg+r.x).to_u64()]); ram[(arg+r.x).to_u64()]=latch; previous=0; read_op(mut r,0x57,latch); pc+=2; left-=6; continue }
+            0x59 => {
+                let base=word(arg,code[i+2]); let addr=base+r.y.to_u16()
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    if (base^addr) & 0xff00 != 0 { left-=1 }
+                    read_op(mut r,0x59,latch); left-=4; pc+=3; continue
+                }
+            }
+            0x5d => {
+                let base=word(arg,code[i+2]); let addr=base+r.x.to_u16()
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    if (base^addr) & 0xff00 != 0 { left-=1 }
+                    read_op(mut r,0x5d,latch); left-=4; pc+=3; continue
+                }
+            }
+            0x64 => { latch=ram[arg.to_u64()]; read_op(mut r,0x64,latch); pc+=2; left-=3; continue }
+            0x65 => { latch=ram[arg.to_u64()]; read_op(mut r,0x65,latch); pc+=2; left-=3; continue }
+            0x66 => { latch=shift_value(mut r,3,ram[arg.to_u64()]); ram[arg.to_u64()]=latch; previous=0; pc+=2; left-=5; continue }
+            0x67 => { latch=shift_value(mut r,3,ram[arg.to_u64()]); ram[arg.to_u64()]=latch; previous=0; read_op(mut r,0x67,latch); pc+=2; left-=5; continue }
+            0x69 => { latch=arg; read_op(mut r,0x69,arg); pc+=2; left-=2; continue }
+            0x6a => { register_op(mut r,0x6a); latch=arg; pc+=1; left-=2; continue }
+            0x6b => { latch=arg; read_op(mut r,0x6b,arg); pc+=2; left-=2; continue }
+            0x6d => {
+                let base=word(arg,code[i+2]); let addr=base
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    read_op(mut r,0x6d,latch); left-=4; pc+=3; continue
+                }
+            }
+            0x74 => { latch=ram[(arg+r.x).to_u64()]; read_op(mut r,0x74,latch); pc+=2; left-=4; continue }
+            0x75 => { latch=ram[(arg+r.x).to_u64()]; read_op(mut r,0x75,latch); pc+=2; left-=4; continue }
+            0x76 => { if left<6 { break }; latch=shift_value(mut r,3,ram[(arg+r.x).to_u64()]); ram[(arg+r.x).to_u64()]=latch; previous=0; pc+=2; left-=6; continue }
+            0x77 => { if left<6 { break }; latch=shift_value(mut r,3,ram[(arg+r.x).to_u64()]); ram[(arg+r.x).to_u64()]=latch; previous=0; read_op(mut r,0x77,latch); pc+=2; left-=6; continue }
+            0x79 => {
+                let base=word(arg,code[i+2]); let addr=base+r.y.to_u16()
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    if (base^addr) & 0xff00 != 0 { left-=1 }
+                    read_op(mut r,0x79,latch); left-=4; pc+=3; continue
+                }
+            }
+            0x7d => {
+                let base=word(arg,code[i+2]); let addr=base+r.x.to_u16()
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    if (base^addr) & 0xff00 != 0 { left-=1 }
+                    read_op(mut r,0x7d,latch); left-=4; pc+=3; continue
+                }
+            }
+            0x80 => { latch=arg; read_op(mut r,0x80,arg); pc+=2; left-=2; continue }
+            0x82 => { latch=arg; read_op(mut r,0x82,arg); pc+=2; left-=2; continue }
+            0x84 => { latch=r.y; ram[arg.to_u64()]=latch; previous=0; pc+=2; left-=3; continue }
+            0x85 => { latch=r.a; ram[arg.to_u64()]=latch; previous=0; pc+=2; left-=3; continue }
+            0x86 => { latch=r.x; ram[arg.to_u64()]=latch; previous=0; pc+=2; left-=3; continue }
+            0x87 => { latch=r.a & r.x; ram[arg.to_u64()]=latch; previous=0; pc+=2; left-=3; continue }
+            0x88 => { register_op(mut r,0x88); latch=arg; pc+=1; left-=2; continue }
+            0x89 => { latch=arg; read_op(mut r,0x89,arg); pc+=2; left-=2; continue }
+            0x8a => { register_op(mut r,0x8a); latch=arg; pc+=1; left-=2; continue }
+            0x8b => { latch=arg; read_op(mut r,0x8b,arg); pc+=2; left-=2; continue }
+            0x8c => {
+                let base=word(arg,code[i+2]); let addr=base
+                if base<8192 && addr<8192 {
+                    latch=r.y; ram[(addr & 2047).to_u64()]=latch; previous=0
+                    left-=4; pc+=3; continue
+                }
+            }
+            0x8d => {
+                let base=word(arg,code[i+2]); let addr=base
+                if base<8192 && addr<8192 {
+                    latch=r.a; ram[(addr & 2047).to_u64()]=latch; previous=0
+                    left-=4; pc+=3; continue
+                }
+            }
+            0x8e => {
+                let base=word(arg,code[i+2]); let addr=base
+                if base<8192 && addr<8192 {
+                    latch=r.x; ram[(addr & 2047).to_u64()]=latch; previous=0
+                    left-=4; pc+=3; continue
+                }
+            }
+            0x94 => { latch=r.y; ram[(arg+r.x).to_u64()]=latch; previous=0; pc+=2; left-=4; continue }
+            0x95 => { latch=r.a; ram[(arg+r.x).to_u64()]=latch; previous=0; pc+=2; left-=4; continue }
+            0x96 => { latch=r.x; ram[(arg+r.y).to_u64()]=latch; previous=0; pc+=2; left-=4; continue }
+            0x97 => { latch=r.a & r.x; ram[(arg+r.y).to_u64()]=latch; previous=0; pc+=2; left-=4; continue }
+            0x98 => { register_op(mut r,0x98); latch=arg; pc+=1; left-=2; continue }
+            0x99 => {
+                let base=word(arg,code[i+2]); let addr=base+r.y.to_u16()
+                if base<8192 && addr<8192 {
+                    latch=r.a; ram[(addr & 2047).to_u64()]=latch; previous=0
+                    left-=5; pc+=3; continue
+                }
+            }
+            0x9a => { register_op(mut r,0x9a); latch=arg; pc+=1; left-=2; continue }
+            0x9d => {
+                let base=word(arg,code[i+2]); let addr=base+r.x.to_u16()
+                if base<8192 && addr<8192 {
+                    latch=r.a; ram[(addr & 2047).to_u64()]=latch; previous=0
+                    left-=5; pc+=3; continue
+                }
+            }
+            0xa0 => { latch=arg; read_op(mut r,0xa0,arg); pc+=2; left-=2; continue }
+            0xa2 => { latch=arg; read_op(mut r,0xa2,arg); pc+=2; left-=2; continue }
+            0xa4 => { latch=ram[arg.to_u64()]; read_op(mut r,0xa4,latch); pc+=2; left-=3; continue }
+            0xa5 => { latch=ram[arg.to_u64()]; read_op(mut r,0xa5,latch); pc+=2; left-=3; continue }
+            0xa6 => { latch=ram[arg.to_u64()]; read_op(mut r,0xa6,latch); pc+=2; left-=3; continue }
+            0xa7 => { latch=ram[arg.to_u64()]; read_op(mut r,0xa7,latch); pc+=2; left-=3; continue }
+            0xa8 => { register_op(mut r,0xa8); latch=arg; pc+=1; left-=2; continue }
+            0xa9 => { latch=arg; read_op(mut r,0xa9,arg); pc+=2; left-=2; continue }
+            0xaa => { register_op(mut r,0xaa); latch=arg; pc+=1; left-=2; continue }
+            0xab => { latch=arg; read_op(mut r,0xab,arg); pc+=2; left-=2; continue }
+            0xac => {
+                let base=word(arg,code[i+2]); let addr=base
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    read_op(mut r,0xac,latch); left-=4; pc+=3; continue
+                }
+            }
+            0xad => {
+                let base=word(arg,code[i+2]); let addr=base
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    read_op(mut r,0xad,latch); left-=4; pc+=3; continue
+                }
+            }
+            0xae => {
+                let base=word(arg,code[i+2]); let addr=base
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    read_op(mut r,0xae,latch); left-=4; pc+=3; continue
+                }
+            }
+            0xb4 => { latch=ram[(arg+r.x).to_u64()]; read_op(mut r,0xb4,latch); pc+=2; left-=4; continue }
+            0xb5 => { latch=ram[(arg+r.x).to_u64()]; read_op(mut r,0xb5,latch); pc+=2; left-=4; continue }
+            0xb6 => { latch=ram[(arg+r.y).to_u64()]; read_op(mut r,0xb6,latch); pc+=2; left-=4; continue }
+            0xb7 => { latch=ram[(arg+r.y).to_u64()]; read_op(mut r,0xb7,latch); pc+=2; left-=4; continue }
+            0xb8 => { register_op(mut r,0xb8); latch=arg; pc+=1; left-=2; continue }
+            0xb9 => {
+                let base=word(arg,code[i+2]); let addr=base+r.y.to_u16()
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    if (base^addr) & 0xff00 != 0 { left-=1 }
+                    read_op(mut r,0xb9,latch); left-=4; pc+=3; continue
+                }
+            }
+            0xba => { register_op(mut r,0xba); latch=arg; pc+=1; left-=2; continue }
+            0xbc => {
+                let base=word(arg,code[i+2]); let addr=base+r.x.to_u16()
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    if (base^addr) & 0xff00 != 0 { left-=1 }
+                    read_op(mut r,0xbc,latch); left-=4; pc+=3; continue
+                }
+            }
+            0xbd => {
+                let base=word(arg,code[i+2]); let addr=base+r.x.to_u16()
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    if (base^addr) & 0xff00 != 0 { left-=1 }
+                    read_op(mut r,0xbd,latch); left-=4; pc+=3; continue
+                }
+            }
+            0xbe => {
+                let base=word(arg,code[i+2]); let addr=base+r.y.to_u16()
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    if (base^addr) & 0xff00 != 0 { left-=1 }
+                    read_op(mut r,0xbe,latch); left-=4; pc+=3; continue
+                }
+            }
+            0xc0 => { latch=arg; read_op(mut r,0xc0,arg); pc+=2; left-=2; continue }
+            0xc2 => { latch=arg; read_op(mut r,0xc2,arg); pc+=2; left-=2; continue }
+            0xc4 => { latch=ram[arg.to_u64()]; read_op(mut r,0xc4,latch); pc+=2; left-=3; continue }
+            0xc5 => { latch=ram[arg.to_u64()]; read_op(mut r,0xc5,latch); pc+=2; left-=3; continue }
+            0xc6 => { latch=shift_value(mut r,6,ram[arg.to_u64()]); ram[arg.to_u64()]=latch; previous=0; pc+=2; left-=5; continue }
+            0xc7 => { latch=shift_value(mut r,6,ram[arg.to_u64()]); ram[arg.to_u64()]=latch; previous=0; read_op(mut r,0xc7,latch); pc+=2; left-=5; continue }
+            0xc8 => { register_op(mut r,0xc8); latch=arg; pc+=1; left-=2; continue }
+            0xc9 => { latch=arg; read_op(mut r,0xc9,arg); pc+=2; left-=2; continue }
+            0xca => { register_op(mut r,0xca); latch=arg; pc+=1; left-=2; continue }
+            0xcb => { latch=arg; read_op(mut r,0xcb,arg); pc+=2; left-=2; continue }
+            0xcc => {
+                let base=word(arg,code[i+2]); let addr=base
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    read_op(mut r,0xcc,latch); left-=4; pc+=3; continue
+                }
+            }
+            0xcd => {
+                let base=word(arg,code[i+2]); let addr=base
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    read_op(mut r,0xcd,latch); left-=4; pc+=3; continue
+                }
+            }
+            0xd4 => { latch=ram[(arg+r.x).to_u64()]; read_op(mut r,0xd4,latch); pc+=2; left-=4; continue }
+            0xd5 => { latch=ram[(arg+r.x).to_u64()]; read_op(mut r,0xd5,latch); pc+=2; left-=4; continue }
+            0xd6 => { if left<6 { break }; latch=shift_value(mut r,6,ram[(arg+r.x).to_u64()]); ram[(arg+r.x).to_u64()]=latch; previous=0; pc+=2; left-=6; continue }
+            0xd7 => { if left<6 { break }; latch=shift_value(mut r,6,ram[(arg+r.x).to_u64()]); ram[(arg+r.x).to_u64()]=latch; previous=0; read_op(mut r,0xd7,latch); pc+=2; left-=6; continue }
+            0xd8 => { register_op(mut r,0xd8); latch=arg; pc+=1; left-=2; continue }
+            0xd9 => {
+                let base=word(arg,code[i+2]); let addr=base+r.y.to_u16()
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    if (base^addr) & 0xff00 != 0 { left-=1 }
+                    read_op(mut r,0xd9,latch); left-=4; pc+=3; continue
+                }
+            }
+            0xdd => {
+                let base=word(arg,code[i+2]); let addr=base+r.x.to_u16()
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    if (base^addr) & 0xff00 != 0 { left-=1 }
+                    read_op(mut r,0xdd,latch); left-=4; pc+=3; continue
+                }
+            }
+            0xe0 => { latch=arg; read_op(mut r,0xe0,arg); pc+=2; left-=2; continue }
+            0xe2 => { latch=arg; read_op(mut r,0xe2,arg); pc+=2; left-=2; continue }
+            0xe4 => { latch=ram[arg.to_u64()]; read_op(mut r,0xe4,latch); pc+=2; left-=3; continue }
+            0xe5 => { latch=ram[arg.to_u64()]; read_op(mut r,0xe5,latch); pc+=2; left-=3; continue }
+            0xe6 => { latch=shift_value(mut r,7,ram[arg.to_u64()]); ram[arg.to_u64()]=latch; previous=0; pc+=2; left-=5; continue }
+            0xe7 => { latch=shift_value(mut r,7,ram[arg.to_u64()]); ram[arg.to_u64()]=latch; previous=0; read_op(mut r,0xe7,latch); pc+=2; left-=5; continue }
+            0xe8 => { register_op(mut r,0xe8); latch=arg; pc+=1; left-=2; continue }
+            0xe9 => { latch=arg; read_op(mut r,0xe9,arg); pc+=2; left-=2; continue }
+            0xea => { register_op(mut r,0xea); latch=arg; pc+=1; left-=2; continue }
+            0xeb => { latch=arg; read_op(mut r,0xeb,arg); pc+=2; left-=2; continue }
+            0xec => {
+                let base=word(arg,code[i+2]); let addr=base
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    read_op(mut r,0xec,latch); left-=4; pc+=3; continue
+                }
+            }
+            0xed => {
+                let base=word(arg,code[i+2]); let addr=base
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    read_op(mut r,0xed,latch); left-=4; pc+=3; continue
+                }
+            }
+            0xf4 => { latch=ram[(arg+r.x).to_u64()]; read_op(mut r,0xf4,latch); pc+=2; left-=4; continue }
+            0xf5 => { latch=ram[(arg+r.x).to_u64()]; read_op(mut r,0xf5,latch); pc+=2; left-=4; continue }
+            0xf6 => { if left<6 { break }; latch=shift_value(mut r,7,ram[(arg+r.x).to_u64()]); ram[(arg+r.x).to_u64()]=latch; previous=0; pc+=2; left-=6; continue }
+            0xf7 => { if left<6 { break }; latch=shift_value(mut r,7,ram[(arg+r.x).to_u64()]); ram[(arg+r.x).to_u64()]=latch; previous=0; read_op(mut r,0xf7,latch); pc+=2; left-=6; continue }
+            0xf8 => { register_op(mut r,0xf8); latch=arg; pc+=1; left-=2; continue }
+            0xf9 => {
+                let base=word(arg,code[i+2]); let addr=base+r.y.to_u16()
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    if (base^addr) & 0xff00 != 0 { left-=1 }
+                    read_op(mut r,0xf9,latch); left-=4; pc+=3; continue
+                }
+            }
+            0xfd => {
+                let base=word(arg,code[i+2]); let addr=base+r.x.to_u16()
+                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
+                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }
+                    if (base^addr) & 0xff00 != 0 { left-=1 }
+                    read_op(mut r,0xfd,latch); left-=4; pc+=3; continue
+                }
+            }
+            _ => ()
+        }
+        // End generated cases
+        if op & 31 == 16 {
+            let next=pc+2
+            if !branch_taken(r.p,op) {
+                pc=next
+                left-=2
+                latch=arg
+            } else {
+                let dest=next+arg.to_i8().to_i16().to_u16()
+                if (dest ^ next) & 0xff00 != 0 {
+                    // On a page crossing the high byte is fixed only
+                    // after a dummy read with the old high byte.
+                    let dummy=(next & 0xff00) | (dest & 255)
+                    if ex && dummy>=0xfffa { break }
+                    latch=program(c.bus.board,dummy)
+                    left-=4
+                } else {
+                    latch=code[i+2]
+                    left-=3
+                }
+                pc=dest
+                // A bounded table search can stop before the first
+                // matching element. The index advances via TXA, CLC,
+                // ADC, TAX, CPX. Preserve the final ADC overflow flag.
+                if op==0x90 && arg==241 && left>=21 && (dest ^ next) & 0xff00==0 {
+                    let j=(dest-page).to_u64()
+                    if code[j]==0xb5 && code[j+2]==0xc9 && (code[j+4]==0x90 || code[j+4]==0xb0) &&
+                        code[j+6]==0x8a && code[j+7]==0x18 && code[j+8]==0x69 &&
+                        code[j+10]==0xaa && code[j+11]==0xe0 {
+                        let stride=code[j+9]
+                        let bound=code[j+12]
+                        let x=r.x
+                        let initial=left
+                        while left>=21 {
+                            let value=ram[(code[j+1]+x).to_u64()]
+                            if (value>=code[j+3])==(code[j+4]==0xb0) || x+stride>=bound { break }
+                            x+=stride
+                            left-=21
+                        }
+                        if left!=initial {
+                            r.a=x-stride
+                            r.p &= 254
+                            add(mut r,stride)
+                            r.x=x
+                            compare(mut r,x,bound)
+                        }
+                        previous=0
+                        continue
+                    }
+                }
+                // We have already taken the branch once. Execute only
+                // complete, taken laps within the budget. Leave the exit
+                // to normal dispatch, including its different bus latch.
+                if op==0xd0 && arg>=240 && left>=10 && (dest ^ next) & 0xff00==0 {
+                    let j=(dest-page).to_u64()
+                    let head=code[j]
+                    let initial=left
+                    if arg==253 || (arg==252 && head==0xea) {
+                        let dec=code[i-1]
+                        if dec==0x88 || dec==0xca {
+                            let cost=if arg==253 { 5u64 } else { 7u64 }
+                            let value=if dec==0x88 { r.y } else { r.x }
+                            let n=std.num.min((value-1).to_u64(),left/cost)
+                            if n==0 { continue }
+                            let v=value-n.to_u8()
+                            if dec==0x88 { r.y=v } else { r.x=v }
+                            nz(mut r,v)
+                            left-=cost*n
+                            previous=0
+                            continue
+                        }
+                    }
+                    if arg==250 && (head==0x76 || head==0x36) && code[j+2]==0xe8 && code[j+3]==0x88 {
+                        // Rotate a zero-page byte through carry, INX, DEY.
+                        let n=std.num.min((r.y-1).to_u64(),left/13)
+                        if n==0 { continue }
+                        let carry=r.p & 1
+                        let index=code[j+1]+r.x
+                        for _ in 0u64..n {
+                            let data=ram[index.to_u64()]
+                            if head==0x76 {
+                                ram[index.to_u64()]=(data>>1) | (carry<<7)
+                                carry=data & 1
+                            } else {
+                                ram[index.to_u64()]=(data<<1) | carry
+                                carry=data>>7
+                            }
+                            index+=1
+                        }
+                        r.p=(r.p & 254) | carry
+                        r.x+=n.to_u8()
+                        r.y-=n.to_u8()
+                        nz(mut r,r.y)
+                        left-=n*13
+                        previous=0
+                        continue
+                    }
+                    if head==0x9d && arg<=250 && arg>=247 && code[j+2]<31 {
+                        // STA abs,X followed by one to four increments.
+                        let stride=251u8-arg
+                        let ok=true
+                        for k in 0u64..stride.to_u64() { if code[j+3+k]!=0xe8 { ok=false } }
+                        if ok {
+                            let base=word(code[j+1],code[j+2])
+                            let cost=8+stride.to_u64()*2
+                            while left>=cost && r.x+stride!=0 {
+                                ram[((base+r.x.to_u16()) & 2047).to_u64()]=r.a
+                                r.x+=stride
+                                left-=cost
+                            }
+                            if initial!=left { nz(mut r,r.x) }
+                            previous=0
+                            continue
+                        }
+                    }
+                    if head==0xb5 && arg<=246 && arg>=243 && code[j+2]==0xc9 &&
+                        (code[j+4]==0xb0 || code[j+4]==0x90) && code[i-1]==0x88 {
+                        // Scan a strided zero-page table, stopping before
+                        // the first value that takes the inner branch.
+                        let stride=247u8-arg
+                        let ok=true
+                        for k in 0u64..stride.to_u64() { if code[j+6+k]!=0xe8 { ok=false } }
+                        if ok {
+                            let cost=13+stride.to_u64()*2
+                            while left>=cost && r.y!=1 {
+                                let data=ram[(code[j+1]+r.x).to_u64()]
+                                let carry=data>=code[j+3]
+                                if carry==(code[j+4]==0xb0) { break }
+                                flag(mut r,1,carry)
+                                r.a=data
+                                r.x+=stride
+                                r.y-=1
+                                left-=cost
+                            }
+                            if initial!=left { nz(mut r,r.y) }
+                            previous=0
+                            continue
+                        }
+                    }
+                }
+                if arg>=128 {
+                    // Returning to identical state with no intervening write
+                    // proves the whole lap repeats. Retire only complete laps.
+                    if dest==previous && r.a==saved.a && r.x==saved.x && r.y==saved.y &&
+                        r.p==saved.p && r.s==saved.s {
+                        left%=when-left
+                    }
+                    saved=r
+                    previous=dest
+                    when=left
+                }
+            }
+            continue
+        }
+        let mode=mode_for(op)
+        if mode=='I' || mode=='A' {
+            // Stack accesses stay in the internal RAM page at $0100.
+            match op {
+                0x20 => {
+                    if left<6 { break }
+                    let ret=pc+2
+                    let hi=256+r.s.to_u64()
+                    let lo=256+(r.s-1).to_u64()
+                    // A polling loop may call a read-only subroutine.
+                    // If the return address is already there, neither
+                    // stack write changes the next lap's inputs.
+                    if previous!=0 && word(ram[lo],ram[hi])!=ret { previous=0 }
+                    ram[hi]=(ret>>8).to_u8()
+                    ram[lo]=ret.to_u8()
+                    r.s-=2
+                    latch=code[i+2]
+                    pc=word(arg,latch)
+                    left-=6
+                    continue
+                }
+                0x60 => {
+                    if left<6 { break }
+                    let ret=word(ram[256+(r.s+1).to_u64()],ram[256+(r.s+2).to_u64()])
+                    if ret<32768 || (ex && ret>=0xfffa) { break }
+                    latch=program(c.bus.board,ret)
+                    pc=ret+1
+                    r.s+=2
+                    left-=6
+                    continue
+                }
+                0x08|0x48 => {
+                    latch=if op==8 { r.p | 48 } else { r.a }
+                    ram[256+r.s.to_u64()]=latch
+                    previous=0
+                    r.s-=1
+                    pc+=1
+                    left-=3
+                    continue
+                }
+                0x68 => {
+                    r.s+=1
+                    latch=ram[256+r.s.to_u64()]
+                    r.a=latch
+                    nz(mut r,latch)
+                    pc+=1
+                    left-=4
+                    continue
+                }
+                _ => break
+            }
+        }
+        // Keep the unstable stores on the bus path.
+        let kind=op>>5
+        let store=kind==4
+        let modify=op & 2 != 0 && kind!=5 && !store
+        if store && (op==0x93 || (op>=0x9b && op!=0x9d)) { break }
+        if op==0x6c {
+            // The 6502 wraps only the low byte of an indirect pointer.
+            let ptr=word(arg,code[i+2])
+            if ptr>=8192 { break }
+            latch=ram[((ptr & 0x700) | ((ptr+1) & 255)).to_u64()]
+            pc=word(ram[(ptr & 2047).to_u64()],latch)
+            left-=5
+            continue
+        }
+        if op==0x4c {
+            let dst=word(arg,code[i+2])
+            // A jump to itself only repeats the same three ROM reads.
+            if dst==pc { left%=3; latch=code[i+2]; break }
+            // A zero-page accumulator with an independent addend
+            // advances by a fixed amount each lap. Run the last ADC
+            // explicitly to preserve signed overflow and carry.
+            if i>=7 && dst==pc-7 && !ex && left>=17 &&
+                code[i-7]==0xa5 && code[i-5]==0x18 && code[i-4]==0x65 && code[i-2]==0x85 &&
+                code[i-3]==code[i-1] && code[i-6]!=code[i-1] {
+                let n=(left-3)/14
+                let k=code[i-1].to_u64()
+                let delta=ram[code[i-6].to_u64()]
+                r.a=ram[k]+(n-1).to_u8()*delta
+                r.p &= 254
+                add(mut r,delta)
+                ram[k]=r.a
+                previous=0
+                left-=14*n
+            }
+            pc=dst
+            latch=code[i+2]
+            left-=3
+            continue
+        }
+        let indirect=mode=='i' || mode=='j'
+        let start=word(arg,code[i+2])
+        let cost=4u64
+        if indirect {
+            if left<6 { break }
+            let z=if mode=='i' { arg+r.x } else { arg }
+            start=word(ram[z.to_u64()],ram[(z+1).to_u64()])
+            cost=if mode=='i' { 6 } else { 5 }
+        }
+        let addr=start
+        if mode=='b' || mode=='c' || mode=='j' {
+            addr+=if mode=='b' { r.x.to_u16() } else { r.y.to_u16() }
+            if store || modify || (start ^ addr) & 0xff00 != 0 { cost+=1 }
+        }
+        if ex && (start>=0xfffa || addr>=0xfffa) { break }
+        // On these boards $6000-$7fff cannot select a bank. Keep
+        // RAM protection and the bus value of an indexed dummy read
+        // even when the final read is from an unmapped address.
+        if start>=0x6000 && start<0x8000 && addr<0x8000 && !modify && c.bus.board.id<=4 {
+            if store {
+                latch=match op & 3 { 0=>r.y, 1=>r.a, 2=>r.x, _=>r.a & r.x }
+                work_write(mut c.bus.board,addr,latch)
+                previous=0
+            } else {
+                latch=(start>>8).to_u8()
+                if (start ^ addr) & 0xff00 != 0 {
+                    latch=work_read(c.bus.board,(start & 0xff00) | (addr & 255),latch)
+                }
+                latch=work_read(c.bus.board,addr,latch)
+                read_op(mut r,op,latch)
+            }
+            left-=cost
+            pc+=if indirect { 2 } else { 3 }
+            continue
+        }
+        if store && start>=8192 && mode=='a' {
+            latch=match op & 3 { 0=>r.y, 1=>r.a, 2=>r.x, _=>r.a & r.x }
+            if start>=0x8000 && start<0xa000 && c.bus.board.id==4 &&
+                prg_only(mut c.bus.board,start,latch) {
+                previous=0
+                left-=4
+                pc+=3
+                base=c.bus.board.code[((page>>12) & 7).to_u64()]
+                code=c.bus.board.prg[base..base+4096]
+                continue
+            }
+            output=start
+            left-=3
+            pc+=3
+            break
+        }
+        if (addr==0x4016 || addr==0x4017) && start>=0x4000 && !indirect &&
+            !store && !modify && c.bus.accessory==0 {
+            poll=op
+            pad=addr
+            pc+=3
+            left-=4
+            break
+        }
+        if start==0x2002 && mode=='a' && !store && !modify &&
+            (c.bus.video.line<240 || (c.bus.video.line>=242 && c.bus.video.line<=260)) {
+            poll=op
+            left-=4
+            pc+=3
+            break
+        }
+        // Check both pages. The indexed dummy read uses the original high byte.
+        if start>=8192 && (store || modify || start<32768) { break }
+        if addr>=8192 && addr<32768 { break }
+        if modify {
+            cost+=2
+            if left<cost { break }
+        }
+        left-=cost
+        pc+=if indirect { 2 } else { 3 }
+        if addr>=32768 {
+            latch=program(c.bus.board,addr)
+            read_op(mut r,op,latch)
+            continue
+        }
+        addr &= 2047
+        if modify {
+            // In internal RAM the first write repeats the old byte. Both
+            // write clocks count, but only the second changes memory.
+            latch=shift_value(mut r,kind,ram[addr.to_u64()])
+            ram[addr.to_u64()]=latch
+            previous=0
+            if op & 1 != 0 { read_op(mut r,op,latch) }
+        } else if store {
+            latch=match op & 3 { 0=>r.y, 1=>r.a, 2=>r.x, _=>r.a & r.x }
+            ram[addr.to_u64()]=latch
+            previous=0
+        } else {
+            latch=ram[addr.to_u64()]
+            read_op(mut r,op,latch)
+        }
+    }
+    r.pc=pc
+    run_clocks(mut c.bus,limit-left)
+    if output!=0 {
+        // The operand fetch left the high byte on the bus. The store
+        // itself can reschedule audio, change banks or initiate DMA.
+        c.bus.latch=(output>>8).to_u8()
+        wr(mut c.bus,output,latch)
+        c.bus.irq=r.p & 4==0 && c.bus.sampled
+        c.cpu=r
+        return true
+    }
+    if pad!=0 {
+        // The high address byte still drives the floating pad bits.
+        c.bus.latch=0x40
+        let stable=c.bus.stable_until
+        c.bus.latch=read_port(mut c.bus,pad)
+        c.bus.stable_until=stable
+        read_op(mut r,poll,c.bus.latch)
+        c.cpu=r
+        return true
+    }
+    if poll!=0 {
+        // Flush through the actual read clock. On a visible line $2002
+        // observes sprite flags and clears the write toggle, but cannot
+        // suppress vblank or change the deadline. Repeated reads can share a deadline.
+        let end=c.bus.stable_until
+        latch=read_port(mut c.bus,0x2002)
+        c.bus.stable_until=end
+        read_op(mut r,poll,latch)
+        if c.bus.video.line<240 && !ex && left>=21 && r.pc & 0xf000==page && (r.pc & 255)<=251 {
+            let i=(r.pc-page).to_u64()
+            let step=status_loop(code[i..i+4],poll,r)
+            if step!=0 {
+                // The branch target is the preceding three-byte read.
+                // A page fixup costs one passive ROM read per lap.
+                if r.pc & 255<3 { step+=1 }
+            } else if poll==0xad && i>=7 && r.pc & 255>=7 &&
+                code[i]==0x0a && code[i+1]==0x10 && code[i+2]==246 && r.a & 192==0 &&
+                code[i-7]==0xa5 && code[i-5]==0xd0 && c.bus.memory[code[i-6].to_u64()]==0 {
+                // LDA zp / BNE exit guards the next LDA $2002.
+                // Nothing in this span writes RAM. Include both guard
+                // instructions and stop at the same read boundary.
+                step=14
+            }
+            if step!=0 {
+                let clocks=status_clocks(c.bus.video,left)
+                if clocks>=step {
+                    // ASL shifted out the previous status bit 7 (clear).
+                    if poll==0xad && code[i]==0x0a { r.p &= 254 }
+                    run_clocks(mut c.bus,(clocks/step)*step)
+                    let deadline=c.bus.stable_until
+                    latch=read_port(mut c.bus,0x2002)
+                    c.bus.stable_until=deadline
+                    read_op(mut r,poll,latch)
+                }
+            }
+        }
+    }
+    c.bus.latch=latch
+    c.cpu=r
+    poll!=0
+}
+
+// For boards with passive rendering or predictable MMC3 edges, a
+// current interrupt sample lets the CPU continue across whole rows.
+@inline(always)
+fn cpu_deadline(b: Bus) -> u64 {
+    if b.board.pal { return b.stable_until }
+    if b.video.line>=239 {
+        if b.video.line<242 || (b.board.id>4 && b.board.id!=7 && b.board.id!=9 && b.board.id!=10) {
+            return b.stable_until
+        }
+        if b.video.line==261 {
+            let d=b.video.dot
+            if d<2 || d>=339 || b.video.last_line!=261 || b.board.id>=9 { return b.stable_until }
+            let stop=339u16
+            if b.board.mmc3 && b.video.mask & 24 != 0 {
+                if mc_acc(b.board) { return b.stable_until }
+                if b.board.armed && !b.board.irq {
+                    if d>=257 || (b.video.control & 16 != 0 && !b.board.high &&
+                        b.video.ticks-b.board.low_since>4) { return b.stable_until }
+                    stop=257
+                }
+            }
+            let limit=b.cycles+((stop-d)/3).to_u64()
+            return std.num.min(limit,std.num.min(b.audio_due-1,b.synth.request_at))
+        }
+        if b.video.line>260 { return b.stable_until }
+        // Stop before pre-render clears the status flags at dot 1.
+        let blank=b.cycles+((261-b.video.line).to_u64()*341-b.video.dot.to_u64()-1)/3
+        return std.num.min(blank,std.num.min(b.audio_due-1,b.synth.request_at))
+    }
+    let end=b.audio_due-1
+    // MMC2 and MMC4 can change CHR on a fetch, but these reads
+    // never move the CPU's PRG banks or assert an interrupt.
+    if b.board.id>3 && b.board.id!=7 && b.board.id!=9 && b.board.id!=10 {
+        if b.board.id!=4 || mc_acc(b.board) { return b.stable_until }
+        if b.board.armed && !b.board.irq && b.video.mask & 24 != 0 {
+            // A prior register access can qualify the first rise. Each
+            // 341 dots then contributes at most one clock with fixed
+            // tables (the low across dot zero is only nine dots). With
+            // tall sprites budget all eight slots and both background
+            // runs. Reserve one count so no skipped clock can raise IRQ.
+            let count=if b.board.reload || b.board.counter==0 { b.board.latch } else { b.board.counter }
+            if count<3 { return b.stable_until }
+            let lines=(count-2).to_u64()
+            if b.video.control & 32 != 0 { lines/=10 }
+            if lines==0 { return b.stable_until }
+            let edge=b.cycles+(341*lines)/3
+            if edge<end { end=edge }
+        }
+    }
+    if b.synth.request_at<end { end=b.synth.request_at }
+    let visible=b.cycles+((240-b.video.line).to_u64()*341-b.video.dot.to_u64())/3
+    if visible<end { visible } else { end }
+}
+
+@inline(always)
+fn run_clocks(mut b: Bus, clocks: u64) {
+    if b.cycles+clocks<=b.stable_until { stable_clocks(mut b,clocks) }
+    else { cross_lines(mut b,clocks) }
+}
+
+// Leave each partial row queued for the existing register-access handlers.
+// Dot 257 reloads scrolling. Dot 340 advances the line, followed by dot 0.
+@inline(never)
+fn cross_lines(mut b: Bus, clocks: u64) {
+    let dots=clocks.to_u16()*3
+    b.cycles+=clocks
+    if b.video.line==261 { pre_render_span(mut b,dots); return }
+    if b.video.line>=242 {
+        sync_video(mut b)
+        b.video.ticks+=dots.to_u64()
+        let position=b.video.dot+dots
+        b.video.line+=position/341
+        b.video.dot=position%341
+        return
+    }
+    while dots>0 {
+        let d=b.video.dot
+        if d==1 && dots>=341 {
+            let count=dots/341
+            if count>=3 && b.video.mask & 24 != 0 && b.video.mask<32 && b.video.tint.len()==0 &&
+                !b.video.frozen && b.video.oam_row==0 && b.video.pointer==0 &&
+                (b.board.id<=4 || b.board.id==7) {
+                stable_rows(mut b,count)
+                dots-=341*count
+            } else {
+                full_row(mut b)
+                dots-=341
+            }
+        } else if d==257 || d==340 || d==0 {
+            sync_video(mut b)
+            dot(mut b.video,mut b.board)
+            dots-=1
+        } else {
+            let limit=if d<257 { 257u16 } else { 340u16 }
+            let count=if dots>limit-d { limit-d } else { dots }
+            if b.board.mmc3 && b.video.mask & 24 != 0 {
+                run_edges(mut b,d,d+count)
+            }
+            b.queued+=count
+            b.video.dot+=count
+            dots-=count
+        }
+    }
+}
+
+// During a run of upper-table background tiles only the first rise
+// can follow a long low. Remaining low pulses last just four dots.
+@overflow(wrap)
+fn run_edges(mut b: Bus, d: u16, end: u16) {
+    let at=d+((1u16-d) & 3)
+    let start=b.video.ticks+b.queued.to_u64()
+    if d>257 {
+        while at<end {
+            fetch_edge(mut b,at,at<=317,at-d)
+            at+=4
+        }
+        return
+    }
+    if at>=end { return }
+    if at & 4 == 0 || b.video.control & 16 == 0 {
+        address_line(mut b.board,0,start+(at-d).to_u64())
+        at+=4
+    }
+    if at>=end || b.video.control & 16 == 0 { return }
+    address_line(mut b.board,4096,start+(at-d).to_u64())
+    if end>at+4 {
+        let age=(end-2) & 7
+        b.board.high=age>=4
+        b.board.low_since=start+(end-1-age-d).to_u64()
+    }
+}
+
+// Complete visible scanline, starting at dot 1. The deadline excludes
+// line 240 and any interrupt. Dots 340 and 0 only advance the clock.
+fn full_row(mut b: Bus) {
+    b.stable_until=0
+    b.video.dot=257
+    draw_span(mut b.video,mut b.board,256)
+    if b.video.mask & 24 != 0 {
+        b.video.v=(b.video.v & ~0x41f) | (b.video.t & 0x41f)
+        b.video.pointer=0
+        if b.board.mmc3 { row_edges(mut b,b.video.ticks-256) }
+    }
+    b.video.dot=340
+    draw_hblank(mut b.video,mut b.board,82)
+    b.video.ticks+=3
+    b.video.line+=1
+    b.video.dot=1
+}
+
+// Standard MMC3 needs twelve low dots before a rising edge clocks the
+// counter. A run of high-table tiles has only four low dots between
+// patterns. Keep the first rise and the final fall of each run.
+fn row_edges(mut b: Bus, t: u64) {
+    let ctrl=b.video.control
+    if b.board.high { b.board.low_since=t; b.board.high=false }
+    if ctrl & 16 != 0 { row_rise(mut b.board,t+4,t+256) }
+    if ctrl & 32 != 0 {
+        if b.video.kept.len()!=0 || b.video.frozen || b.video.oam_row!=0 {
+            for slot in 0u64..8 {
+                if fetch_byte(b.video,slot*4+1) & 1 != 0 {
+                    row_rise(mut b.board,t+260+slot*8,t+264+slot*8)
+                }
+            }
+        } else {
+            let n=b.video.count.to_u64()
+            for slot in 0u64..n {
+                if b.video.oam[(b.video.slots[slot].to_u64()+1) & 255] & 1 != 0 {
+                    row_rise(mut b.board,t+260+slot*8,t+264+slot*8)
+                }
+            }
+            // Empty sprite slots use tile $FF. Only the first rise
+            // in that run can clock the counter.
+            if n<8 { row_rise(mut b.board,t+260+n*8,t+320) }
+        }
+    } else if ctrl & 8 != 0 { row_rise(mut b.board,t+260,t+320) }
+    if ctrl & 16 != 0 { row_rise(mut b.board,t+324,t+336) }
+}
+
+@inline(always)
+fn row_rise(mut board: Board, rise: u64, fall: u64) {
+    if rise-board.low_since>=12 { clock_counter(mut board) }
+    board.low_since=fall
+}
+
+// A same-page loop that observes only the sprite-zero hit. End each
+// lap at the next status read. BIT replaces N/V/Z, LDA replaces A/N/Z,
+// and ASL additionally writes carry. No other registers change.
+fn status_loop(code: [u8], op: u8, r: Registers) -> u64 {
+    if op==0x2c && code[1]==0xfb && branch_taken(r.p,code[0]) {
+        if code[0]==0x50 || code[0]==0x70 { return 7 }
+        if r.a==64 && (code[0]==0xf0 || code[0]==0xd0) { return 7 }
+    }
+    if op==0xad && code[0]==0x0a && code[2]==0xfa && r.a & 128==0 &&
+        ((code[1]==0x10 && r.a & 64==0) || (code[1]==0x30 && r.a & 64!=0)) { return 9 }
+    if op==0xad && code[0]==0x29 && code[1]==64 && code[3]==0xf9 &&
+        ((code[2]==0xf0 && r.a & 64==0) || (code[2]==0xd0 && r.a & 64!=0)) { return 9 }
+    0
+}
+
+fn status_clocks(p: Video, budget: u64) -> u64 {
+    if p.flags & 64!=0 || p.mask & 24!=24 { return budget }
+    if p.dot==0 || p.dot>257 { return 0 }
+    let objects=p.objects[0..256]
+    let bits=std.simd.u8x16.splat(0)
+    for i in 0u64..16 { bits=bits | std.simd.u8x16.load(objects,i*16) }
+    if std.simd.boolx16.any(bits>=std.simd.u8x16.splat(128)) { return 0 }
+    // Initial evaluation can use an unaligned OAM address, or sprites
+    // already latched before rendering was interrupted. After the next
+    // fetch the primary pointer is reset and the first candidate is OAM 0.
+    let next=p.line+1
+    if p.pointer==0 && !p.zero && !p.frozen && p.kept.len()==0 && p.oam_row==0 {
+        let y=p.oam[0].to_u16()
+        if p.line>=y+(if p.control & 32==0 { 8u16 } else { 16u16 }) { return budget }
+        if p.line<y { next=y+1 }
+    }
+    let safe=((next-p.line).to_u64()*341+1-p.dot.to_u64())/3
+    if budget<safe { budget } else { safe }
+}
+
+// The first scanline consumes the sprites and shifter left by earlier
+// accesses. All following fetches depend on the same mapping, scroll,
+// OAM and picture data until the CPU can next reach the PPU.
+fn stable_rows(mut b: Bus, count: u16) {
+    let start=b.video.line
+    let end=start+count
+    full_row(mut b)
+    let run=start+1
+    while b.video.line<end {
+        let k=b.video.line.to_u64()
+        let prior=b.video.rows[k].run
+        if prior!=0 && reusable(b.video,b.board,b.video.rows[k]) {
+            repeat_rows(mut b,prior,run,end)
+        } else {
+            full_row(mut b)
+            b.video.rows[k].run=run
+            b.video.rows[k].sprite_low=b.video.obj_low
+        }
+    }
+}
+
+// The two prefetches advance horizontal scroll by two, so matching v
+// after a full row also identifies the horizontal reload from t.
+fn reusable(p: Video, b: Board, r: CachedRow) -> bool {
+    r.next==p.frames && same_tiles(p,r) &&
+    sprites_unchanged(p,r,p.line.to_u64()) && r.v==p.v && r.control==p.control &&
+    r.mask==p.mask && r.fine==p.fine && r.mirror==b.mirror && r.tiles==b.tiles
+}
+
+@inline(never)
+@overflow(wrap)
+fn repeat_rows(mut b: Bus, prior: u16, run: u16, end: u16) {
+    let k=b.video.line.to_u64()
+    let last=k
+    let t=b.video.ticks
+    // A nonzero run identifies adjacent rows produced without an
+    // intervening register access in the preceding frame. The two
+    // runs may start and end at different lines.
+    while k<end.to_u64() && b.video.rows[k].run==prior && b.video.rows[k].next==b.video.frames &&
+        same_tiles(b.video,b.video.rows[k]) && sprites_unchanged(b.video,b.video.rows[k],k) {
+        b.video.rows[k].next=b.video.frames+1
+        b.video.rows[k].run=run
+        b.video.flags |= b.video.rows[k].overflow | b.video.rows[k].hit
+        let count=b.video.rows[k].count
+        if count!=0 {
+            b.video.obj_low=b.video.rows[k].sprite_low
+            for i in 0u64..count.to_u64() { b.video.slots[i]=b.video.rows[k].slots[i] }
+        }
+        if b.board.mmc3 {
+            b.video.count=count
+            row_edges(mut b,t)
+        }
+        t+=341
+        last=k
+        k+=1
+    }
+    // Rebuild the outgoing shifters and object pixels only once.
+    // At dot 257 the two prefetched tiles will replace all 64 bits.
+    b.video.line=last.to_u16()
+    b.video.count=b.video.rows[last].count
+    b.video.skip=b.video.rows[last].skip
+    b.video.scan=b.video.rows[last].scan
+    b.video.zero=b.video.rows[last].zero
+    b.video.v=(b.video.rows[last].after_v & ~0x41f) | (b.video.t & 0x41f)
+    b.video.ticks=t-85  // 341 dots minus the 256 visible dots
+    b.video.dot=340
+    draw_hblank(mut b.video,mut b.board,82)
+    b.video.ticks=t
+    b.video.line=k.to_u16()
+    b.video.dot=1
+}
+
+// Between the flag clear and horizontal reload the pre-render line
+// shifts background patterns but never paints or evaluates sprites.
+// Two complete fetches replace the shifter. Keep the partial tile at
+// either boundary, and account for every skipped coarse-X increment.
+@inline(never)
+@overflow(wrap)
+fn prefetch_clocks(mut b: Bus, dots: u16) {
+    // An unsupported first opcode can return to the bus with no elapsed dots.
+    if dots==0 { return }
+    let d=b.video.dot
+    let end=d+dots
+    if b.video.mask & 24 != 0 {
+        if b.board.mmc3 { run_edges(mut b,d,end) }
+        if d<=66 && end>66 { b.video.zero=false }
+        if d<=64 && b.video.halted {
+            b.video.count=0
+            b.video.scan=0
+            b.video.skip=0
+            b.video.kept.clear()
+        }
+        let first=((d+6) & ~7u16)+1
+        let last=((end-1) & ~7u16)+1
+        if last>=first+16 {
+            let skip=((last-16-d+7)>>3)
+            let x=(b.video.v & 31)+skip
+            b.video.v=((b.video.v & ~31u16) | (x & 31)) ^ ((x & 32)<<5)
+            b.video.dot=last-16
+            load_tile(mut b.video,mut b.board)
+            b.video.dot+=8
+            load_tile(mut b.video,mut b.board)
+            b.video.dot+=8
+        }
+        while b.video.dot<end {
+            shift_background(mut b.video,mut b.board,false,NO_LATCH)
+            b.video.dot+=1
+        }
+        if end==257 { down(mut b.video) }
+    }
+    b.video.dot=end
+    b.video.ticks+=dots.to_u64()
+}
+
+@inline(always)
+fn sprites_unchanged(p: Video,r: CachedRow,k: u64) -> bool {
+    // After eight matches the overflow bug can inspect any OAM byte.
+    // In that case only a completely unchanged OAM is safe.
+    r.oam_revision==p.oam_revision || (r.count<8 && p.sprite_changes[k>>4]<=r.oam_revision)
+}
+
+// Stop before dot 339 so the short-frame decision and the first
+// sprite shift still land on the original clock. With stable t, all
+// vertical copies between dots 280 and 304 are identical.
+fn pre_render_span(mut b: Bus, dots: u16) {
+    let end=b.video.dot+dots
+    if end<=257 { prefetch_clocks(mut b,dots); return }
+    if b.video.dot<257 { prefetch_clocks(mut b,257-b.video.dot) }
+    if b.video.dot==257 { dot(mut b.video,mut b.board) }
+    let start=b.video.dot
+    if start==end { return }
+    let on=b.video.mask & 24!=0
+    if on {
+        if b.board.mmc3 { run_edges(mut b,start,end) }
+        if start<=304 && end>280 { b.video.v=(b.video.v & 0x41f) | (b.video.t & ~0x41f) }
+    }
+    if start<=336 && end>336 {
+        b.video.odd_skip=on && ((b.video.frames & 1==1)!=b.video.odd_origin)
+    }
+    b.video.dot=end
+    draw_hblank(mut b.video,mut b.board,end-start)
+}

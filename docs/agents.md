@@ -33,8 +33,10 @@ Use `nes.image()` for PNG bytes, `nes.ram()` for internal RAM and
 `nes.sprites()` for visible OAM entries. The wire format uses
 `{"op":"run","moves":[[60,8,0]],"until":[10,256]}` to hold Start on
 port one for up to 60 frames or until byte 10 changes. Use 0–255 in
-place of 256 for equality. Predictions share a 3,600-frame budget across
-up to 64 paths. Checkpoint slots 0–15 last for the session.
+place of 256 for equality. A run takes up to 256 steps and 3,600 frames.
+Send a longer movie in several calls. Predictions share one 3,600-frame
+budget across up to 64 paths of 256 steps each. Checkpoint slots 0–15
+last for the session.
 
 Use `end, data = nes.sample(steps, watch=[1, 2])` to collect these
 addresses at **every** frame boundary. The returned bytes are in frame
@@ -145,10 +147,12 @@ limit, even across frame boundaries. The previous inputs are restored on
 return. Repeat the segment on the next call to keep holding it.
 
 The native JSON request `{"op":"pcm","frames":5}` and Python
-`nes.pcm(5)` preview 1–30 frames with inputs held. The result contains
-signed 16-bit mono samples at 48 kHz. The preview leaves the live
-machine and rewind history untouched. Headless play skips the output
-filter, so allow a short settling interval when measuring levels.
+`nes.pcm(5)` preview 1–30 frames with inputs held. The last step played
+by `run` or `sample` stays pressed, including its accessory. Reset,
+rewind, restore and import release it. The result contains signed
+16-bit mono samples at 48 kHz. The preview leaves the live machine and
+rewind history untouched. Headless play skips the output filter, so
+allow a short settling interval when measuring levels.
 
 To debug sample playback, call `dmc_trace` with `{"steps":50000,"limit":256}`.
 The native JSON protocol takes the same fields with `"op":"dmc_trace"`.

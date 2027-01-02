@@ -1,8 +1,8 @@
 """Build the NTSC emphasis lookup from measured terminated levels and Bloodnes RGB."""
+import argparse
 from math import cos, sin, pi
 from pathlib import Path
 import re
-import sys
 
 SRC=Path(__file__).resolve().parents[1]/'src'
 # Millivolts, 75 ohm termination. Columns are ordinary and attenuated.
@@ -53,8 +53,10 @@ def render():
 
 
 if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--check',action='store_true')
     path=SRC/'display.blood'
-    if '--check' in sys.argv:
+    if parser.parse_args().check:
         if path.read_text()!=render():
             raise SystemExit('Regenerate src/display.blood with python3 tools/emphasis.py')
     else:

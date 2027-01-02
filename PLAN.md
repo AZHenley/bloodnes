@@ -41,8 +41,22 @@ as the CLI. The first versions below have [desktop tests](docs/testing.md#deskto
   beyond the current replay windows. Track [missing configurations](docs/cartridge-search.md) separately.
 - Compare [timing](docs/speedrunning.md) and [peripheral behavior](docs/playing.md#port-two-accessories)
   against physical consoles, including [PAL hardware](docs/hardware.md#regional-timing).
-- Profile [hot loops](docs/performance.md) and verify the same inputs produce
-  the same picture, audio and machine state after optimization.
+
+## Performance backlog
+
+1. Reproduce the [Lemurs comparison in PR #97](https://github.com/alkemdotdev/lemurs/pull/97)
+   on one machine. Match cartridge revisions, recordings, frame counts and
+   RGB and audio output. Measure one game per core and concurrent games
+   separately. Check how much time each benchmark adapter spends copying
+   output or checking RAM.
+2. Profile [Bloodnes](docs/performance.md) against Lemurs, QuickNES and
+   FCEUmm. With [CPU and tile batching](docs/performance.md#running-to-the-next-device-event)
+   in place, measure how much time remains in sprite evaluation, background
+   drawing and RGB conversion after [longer runs and RGB row reuse](docs/performance.md#extending-cpu-runs-across-scanlines).
+   Try caching painted tiles and measuring the cost of audio mixing independently.
+3. Check frame output, audio, interrupt timing and machine state against
+   the unoptimized path. Rerun the 50-game suite, diagnostics and timing
+   fuzz tests before keeping a speedup.
 
 ## Checking a change
 

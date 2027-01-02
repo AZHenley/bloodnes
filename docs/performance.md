@@ -5,6 +5,99 @@ timings [before and after optimization](speed.md#before-and-after). The
 standard builds use the same Blood source for both targets. We kept
 profile-guided optimization off for these runs.
 
+## Running to the next device event
+
+The [Lemurs comparison](https://github.com/alkemdotdev/lemurs/pull/97)
+prompted a look at how FCEUmm handles
+[instruction deadlines](https://github.com/libretro/libretro-fceumm/blob/dac51b8e48afffb0532190972b94e4a5aea7d6f1/src/x6502.c#L785-L837),
+[repeated loops](https://github.com/libretro/libretro-fceumm/blob/dac51b8e48afffb0532190972b94e4a5aea7d6f1/src/x6502.c#L352-L375)
+and [background tiles](https://github.com/libretro/libretro-fceumm/blob/dac51b8e48afffb0532190972b94e4a5aea7d6f1/src/ppu.c#L650-L697).
+Bloodnes applies these ideas to the CPU and video scheduler.
+
+- The [CPU](../src/span.blood) keeps registers local while direct accesses,
+  including discarded reads, stay in ROM or passive RAM. It looks up the
+  mapped 4 KiB page again when a jump or branch leaves the current page.
+  A branch crossing a 256-byte boundary still spends the extra cycle
+  reading from the old page. Instructions whose bytes straddle a 4 KiB
+  boundary use the regular bus. The scheduler has already checked
+  for interrupts, DMA and other device events up to a deadline. A backward
+  branch returning to the same PC and register values with no intervening
+  writes can retire whole repetitions before that deadline. Single stepping
+  still runs the bus one cycle at a time.
+- Like [FCEUmm’s handling of RAM updates](https://github.com/libretro/libretro-fceumm/blob/dac51b8e48afffb0532190972b94e4a5aea7d6f1/src/x6502.c#L622-L630),
+  the CPU can update a RAM byte directly. An increment writes the original
+  byte and then the new value. Both clocks count. Only the second write
+  changes internal RAM. Device registers still see both physical writes.
+  Calls and returns use the same fast path when their stack and return
+  address accesses are safe.
+- A read of the PPU status register can finish a run during a visible
+  scanline. Bloodnes advances to the read clock and reads the actual port,
+  then reuses the device deadline. In *Gradius*, the CPU repeatedly checks
+  whether sprite zero has overlapped the background. When only that bit
+  decides the branch, Bloodnes can run whole iterations up to the earliest
+  possible hit. A final read restores the actual flags and bus value.
+- The [renderer](../src/video.blood) computes the pattern row and attribute
+  row once for adjacent tiles. It updates the nametable page at a horizontal
+  wrap. MMC2, MMC4 and MMC5 keep individual tile fetches.
+- On MMC3, fetching background patterns from the upper table can toggle
+  the cartridge's A12 line twice per tile. After the first rise, four dots
+  low between fetches are too few to clock the interrupt counter again.
+  The [scheduler](../src/bus.blood) computes the latest falling edge and
+  final level directly. A rise just after the CPU's interrupt poll still
+  needs a fresh poll before batching can resume. During sprite fetches,
+  the scheduler looks ahead through the eight sprite slots. For 8×16
+  sprites, a tile number can switch the pattern table. The run stops
+  before the first fetch that would change the address sequence.
+
+Two details matter when running across memory regions. Like
+[FCEUmm](https://github.com/libretro/libretro-fceumm/blob/dac51b8e48afffb0532190972b94e4a5aea7d6f1/src/x6502.c#L84-L121)
+and [Lemurs](https://github.com/alkemdotdev/lemurs/blob/67eac2b623e78584ebd124d7573349315bdfecd1/Lemurs/NES/crates/accelerator/src/cpu/calm.rs),
+Bloodnes distinguishes ordinary memory from addresses that can affect a
+device. On mappers 0–4, direct cartridge RAM accesses still honor memory
+protection and the value left on the data bus. On MMC5 the CPU enters
+the fast loop only if all four program banks map ROM. It exits before
+reading either NMI vector byte because the mapper sees those reads.
+
+The [regression tests](../src/span_tests.blood) compare all 256 opcodes
+with single stepping, exercise polling loops with and without writes, and
+place an MMC3 interrupt at each of the three dots within a CPU clock.
+
+## Extending CPU runs across scanlines
+
+The biggest single change in [Lemurs PR 97](https://github.com/alkemdotdev/lemurs/pull/97)
+was letting devices wait until the CPU could observe them. Bloodnes already
+ran instructions between events, but reaching the end of a row still sent
+the CPU back to individual clocks. The [longer runs](../src/span.blood) now
+cross visible scanlines on NTSC mappers 0–3 and 7, and on standard MMC3
+when no new mapper interrupt can fire. The PPU catches up at scroll reloads
+and line boundaries. MMC3 still receives the pattern address transitions
+that determine the next counter value.
+
+The [interrupt calculation in Lemurs](https://github.com/alkemdotdev/lemurs/blob/67eac2b623e78584ebd124d7573349315bdfecd1/Lemurs/NES/crates/accelerator/src/ppu/horizon.rs)
+inspired a conservative bound for the standard MMC3 counter. With fixed
+pattern tables, Bloodnes allows for a first edge left over from an earlier
+access and one qualifying edge per scanline. With 8×16 sprites, it budgets
+all eight sprite slots and both background runs. Within that interval, it
+can process a full line at once and still record the final falling edge.
+
+Three other ideas from the [Lemurs accelerator](https://github.com/alkemdotdev/lemurs/blob/67eac2b623e78584ebd124d7573349315bdfecd1/Lemurs/NES/crates/accelerator/README.md)
+and [color conversion](https://github.com/alkemdotdev/lemurs/pull/86) help
+at different points in a frame.
+
+- During NTSC blanking, [sprite DMA](../src/bus.blood) moves pairs of
+  reads and writes from internal RAM together. A pending audio fetch,
+  a register conflict or a scanline boundary can split the transfer.
+- [Sprite evaluation](../src/row.blood) records the sprites covering each
+  row until sprite memory or sprite height changes. A nonzero OAM address
+  or eight candidates sends the row through hardware-style evaluation so
+  the overflow bug still occurs. Save states omit the derived lists.
+- The [native display and capture code](../host/desktop.c) compares the
+  indexed pixels and emphasis values with the last converted image. It
+  converts only changed rows, and refreshes the entire image if the
+  palette changes. The SDL display, video packets and native speed test
+  all use the same conversion. External frontends that accept indexed
+  pixels and do their own conversion bypass this optimization.
+
 ## How the 50-game build saves work
 
 - **Keep the cartridge signals on time.** The [video scheduler](../src/bus.blood)
@@ -30,15 +123,24 @@ profile-guided optimization off for these runs.
 - **Separate audio output from CPU events.** The [mixer](../src/audio_span.blood)
   emits each internal sample at its original clock inside a longer run of
   cycles. Interrupts, sample DMA and expansion audio retain their deadlines.
+  When the sample channel is empty and silent, the timer and shift register
+  can advance through several ticks at once. Following the idea behind
+  [Lemurs's audio scheduler](https://github.com/alkemdotdev/lemurs/blob/67eac2b623e78584ebd124d7573349315bdfecd1/Lemurs/NES/crates/accelerator/src/apu/audio/stretch.rs),
+  Bloodnes computes the mix once while channel levels hold steady and
+  applies the filter to each sample.
+- **Convert the palette once.**
   The [browser](../web/main.blood) converts 64 palette entries to RGBA once
   per ordinary NTSC frame. PAL cropping and color emphasis have a separate path.
 
-The [verification run](testing.md#verify-an-optimization) checked 75,000
-frames and 59,898,106 audio samples. All 50 native runs matched the old
-sampled RGB and full PCM checksums. The two Wasm versions matched every
+The [verification run](testing.md#verify-an-optimization) compared
+`1bbb0a9` with both its parent `5d3fe75` and the pre-optimization build
+`e05c276` over 75,000 frames and 59,898,106
+audio samples. All 50 native runs matched the old
+sampled RGB and full PCM checksums. All three Wasm versions matched every
 RGBA and PCM byte and all 250 intermediate states. The native build also
-matched all 735 cartridge state migrations, 33 reviewed ending recordings
-and 147 AccuracyCoin checks. These are regression tests against selected
+passed all 147 AccuracyCoin checks and 25,088 generated timing programs.
+All 738 cartridge reports from 240-frame startup runs matched the
+`e05c276` baseline. These are regression tests against selected
 workloads. They do not establish full-game accuracy.
 
 ## Earlier 12-game study

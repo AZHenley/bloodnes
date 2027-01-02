@@ -5,7 +5,13 @@ namespace bloodnes
 struct Video {
     // Derived scanline cache. Cleared on restore, never serialized.
     picture_revision: u64 = 1
+    pattern_revision: u64 = 1
+    name_changes: [u64;32] = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
     oam_revision: u64 = 1
+    sprite_changes: [u64;16] = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+    bands: Vec<SpriteBand> = []
+    band_revision: u64 = 0
+    band_height: u8 = 0
     rows: Vec<CachedRow> = []
     row_objects: Vec<u8> = []
     last_line: u16 = 261
@@ -55,6 +61,10 @@ struct Video {
     halted: bool = false
     pending_mask: u16 = 0
     port: u8 = 0
+    // Secondary OAM bytes, kept once a write changes the sprites behind
+    // them, then the number of slots they cover. Empty while the selected
+    // offsets still describe the copies.
+    kept: Vec<u8> = []
 }
 
 // CPU-cycle events. The video address reload follows the second
@@ -63,7 +73,14 @@ struct Video {
 const RELOAD_V:u8=1
 const BEGIN_READ:u8=2
 const COMPLETE_READ:u8=4
+const BEGIN_WRITE:u8=8
+const COMPLETE_WRITE:u8=16
 const NO_LATCH:u16=256
+// PPUCTRL bits 3 to 5 pass a second latch that opens when the CPU
+// releases the register. The top port bits hold their pending changes.
+const HOLD_CONTROL:u8=224
+
+fn release_control(mut p: Video, pending: u8) { p.control ^= (pending & HOLD_CONTROL)>>2 }
 
 fn rendering(p: Video) -> bool {
     (p.line<240 || p.line==p.last_line) && p.mask & 24 != 0
@@ -84,6 +101,10 @@ fn palette_values(p: Video) -> Vec<u8> {
     for i in 0u64..4 { values[16+4*i]=values[4*i] }
     values
 }
+
+// Bit 0 of the status byte is the PPU's own reset signal. It ends with
+// the status flags on the first pre-render line.
+const HELD:u8=1
 
 fn display() -> Video {
     Video { names:zeros(4096), colors:POWER_COLORS[0..].to_vec(), frame:zeros(61440), oam:zeros(256), objects:zeros(256) }
@@ -188,9 +209,21 @@ fn address_line(mut b: Board, address: u16, stamp: u64) {
     let high = address & 4096 != 0
     if b.high == high { return }
     b.high = high
-    if !high { b.low_since = stamp; return }
-    if stamp - b.low_since < 12 { return }
-    if b.id==64 { if !b.running { rambo_clock(mut b) }; return }
+    if !high {
+        if !mc_acc(b) { b.low_since = stamp; return }
+        // Acclaim's clone has no filter. The first of every eight falls
+        // clocks the counter, starting over at each $C001 write.
+        b.divider=(b.divider & 7)+1
+        if b.divider!=1 { return }
+    } else {
+        if b.id==64 { rambo_rise(mut b,stamp); return }
+        if stamp - b.low_since < 12 || mc_acc(b) { return }
+    }
+    clock_counter(mut b)
+}
+
+@inline(always)
+fn clock_counter(mut b: Board) {
     let prior = b.counter
     if prior == 0 || b.reload { b.counter = b.latch } else { b.counter -= 1 }
     if b.counter == 0 && b.armed && (b.id!=4 || b.sub!=4 || prior!=0 || b.reload) {
@@ -215,12 +248,26 @@ fn down(mut p: Video) {
     }
 }
 
+// A PPUDATA access during rendering loads the next value of every scroll
+// field at once. An increment due on the same dot is that same load. A copy
+// from t on that dot leaves the AND of both addresses in v and t:
+// https://www.nesdev.org/wiki/PPU_glitches#PPU-internal_bus_conflicts
+@overflow(wrap)
+fn step_scroll(mut p: Video, before: u16) {
+    let d=p.dot-1
+    p.v=before
+    across(mut p)
+    down(mut p)
+    let copied:u16=if d==257 { 0x041f }
+        else if p.line==p.last_line && d>=280 && d<=304 { 0x7be0 } else { 0 }
+    p.t &= p.v | ~copied
+    p.v=(p.v & ~copied) | (p.t & copied)
+}
+
 @overflow(wrap)
 fn after_data(mut p: Video, mut b: Board) {
-    if (p.line < 240 || p.line == p.last_line) && p.mask & 24 != 0 {
-        across(mut p)
-        down(mut p)
-    } else {
+    if rendering(p) { p.port |= BEGIN_WRITE }
+    else {
         p.v = (p.v + if p.control & 4 == 0 { 1 } else { 32 }) & 32767
         address_line(mut b,p.v,p.ticks)
     }
@@ -228,10 +275,43 @@ fn after_data(mut p: Video, mut b: Board) {
 
 // Secondary OAM is a list of selected source offsets. If fewer than
 // eight sprites matched, a rejected Y remains in the next free byte.
+// A match on the last sprite ends evaluation and leaves that byte clear.
 fn secondary(p: Video, slot: u64, index: u64) -> u8 {
-    if slot<p.count.to_u64() { return p.oam[(p.slots[slot].to_u64()+index) & 255] }
-    if slot==p.count.to_u64() && index==0 && p.scan>=256 { return p.oam[252] }
+    if p.kept.len()!=0 && slot<p.kept[32].to_u64() { return p.kept[slot*4+index] }
+    let n=p.count.to_u64()
+    if slot<n { return p.oam[(p.slots[slot].to_u64()+index) & 255] }
+    if slot==n && index==0 && p.scan>=256 && (n==0 || p.slots[n-1]<252) { return p.oam[252] }
     255
+}
+
+// Secondary OAM holds its own bytes. Copy them before a write to OAM in
+// blanking, because the next fetch still uses the old sprites.
+fn keep_objects(mut p: Video) {
+    // Evaluation can resume and append slots between two blanking intervals.
+    // Retain the earlier copies and capture any newly selected sprites too.
+    let covered=if p.scan>=256 { 8u8 } else { p.count }
+    if p.kept.len()!=0 && p.kept[32]>=covered { return }
+    let bytes=zeros(33)
+    for i in 0u64..32 { bytes[i]=secondary(p,i>>2,i & 3) }
+    bytes[32]=covered
+    p.kept=move bytes
+}
+
+// Fetch compares the low eight line bits again with the current size.
+@overflow(wrap)
+fn in_range(p: Video, y: u8) -> bool {
+    (p.line & 255)-y.to_u16()<if p.control & 32 == 0 { 8 } else { 16 }
+}
+
+// Count the slots whose fetches can draw or switch a CHR bank. Right after
+// evaluation these are the matches. A new sprite size or a later scanline
+// can also bring the last rejected Y into range.
+fn object_slots(p: Video, b: Board) -> u8 {
+    if p.frozen || p.oam_row!=0 || p.kept.len()!=0 || p.line==p.last_line { return 8 }
+    // An empty 8x16 slot reads tiles $FE and $FF, and $FE sets a latch.
+    if p.control & 32 != 0 && (b.id==9 || b.id==10) { return 8 }
+    if p.count<8 && p.scan>=256 && in_range(p,p.oam[252]) { return p.count+1 }
+    p.count
 }
 
 // During sprite fetch the secondary pointer takes four steps per
@@ -252,8 +332,10 @@ fn rendering_edge(mut p: Video, enabled: bool) {
             p.oam_row=((d>>1) & 31).to_u8()
             p.frozen=d>=64
         } else if d<256 {
-            p.frozen=p.count==8 && (p.skip==0 || p.scan>=256)
-            p.oam_row=if p.frozen || p.count==0 { 0 } else { (p.count*4-p.skip) & 31 }
+            // Without evaluation the pre-render line stays on byte zero.
+            let n=if p.line==p.last_line { 0 } else { p.count }
+            p.frozen=n==8 && (p.skip==0 || p.scan>=256)
+            p.oam_row=if p.frozen || n==0 { 0 } else { (n*4-p.skip) & 31 }
         } else {
             p.oam_row=(p.oam_row+sprite_steps(d)) & 31
             p.frozen=d>=320 && d<340
@@ -274,7 +356,11 @@ fn start_oam(mut p: Video) {
     // RP2C07 refresh may leave OAMADDR above seven. PAL hardware
     // does not exhibit the 2C02 row copy at rendering start.
     if p.last_line==261 && source!=target {
+        // Each row holds eight bytes of OAM and one of secondary OAM.
+        keep_objects(mut p)
+        p.kept[target>>3]=p.kept[source>>3]
         p.oam_revision+=1
+        for i in 0u64..16 { p.sprite_changes[i]=p.oam_revision }
         for i in 0u64..8 { p.oam[target+i]=p.oam[source+i] }
     }
     p.oam_row=0
@@ -288,10 +374,11 @@ fn fetch_byte(p: Video, pos: u64) -> u8 {
 }
 
 fn oam_data(p: Video) -> u8 {
-    if p.mask & 24 != 0 && p.line<240 {
+    if rendering(p) {
         if p.dot==0 || p.dot>320 { return fetch_byte(p,0) }
         if p.dot<=64 { return 255 }
         if p.dot<=256 {
+            if p.line==p.last_line { return secondary(p,0,0) }
             if p.dot<=66 { return p.oam[p.pointer.to_u64()] }
             if p.dot & 1 == 0 {
                 if p.count==8 && (p.skip==0 || p.scan>=256) { return secondary(p,0,0) }
@@ -313,6 +400,7 @@ fn refill(mut p: Video, mut b: Board) {
     else if b.id==5 && b.m5.last_bg && p.control & 32 != 0 {
         p.buffer=b.chr[b.m5.backgrounds[(a>>10).to_u64()]+(a & 1023).to_u64()]
     } else { p.buffer=mapped_pattern(p,mut b,a) }
+    if p.flags & HELD != 0 { p.buffer=0 }
     after_data(mut p,mut b)
 }
 
@@ -336,7 +424,8 @@ fn video_read(mut p: Video, reg: u16) -> u8 {
         7 => {
             let a=p.v & 0x3fff
             let result=p.buffer
-            if a>=0x3f00 {
+            // The pixel pipeline addresses palette RAM during rendering.
+            if a>=0x3f00 && !rendering(p) {
                 result = (p.io & 192) | (p.colors[color_slot(a)] & if p.mask & 1 == 0 { 63 } else { 48 })
             }
             p.io=result
@@ -349,15 +438,42 @@ fn video_read(mut p: Video, reg: u16) -> u8 {
     p.io
 }
 
+// A write while the PPU is not using OAM. The attribute byte has
+// only five physical bits. Preserve any selected sprites before mutation.
+@inline(always)
+@overflow(wrap)
+fn put_oam(mut p: Video, v: u8) {
+    let data=if p.pointer & 3 == 2 { v & 227 } else { v }
+    if p.oam[p.pointer.to_u64()]!=data {
+        keep_objects(mut p)
+        p.oam_revision+=1
+        // A sprite can affect the 16-line band containing Y and the
+        // following band. Include the new position if Y itself changes.
+        let row=(p.oam[(p.pointer & 252).to_u64()]>>4).to_u64()
+        p.sprite_changes[row]=p.oam_revision
+        if row<15 { p.sprite_changes[row+1]=p.oam_revision }
+        if p.pointer & 3==0 {
+            let next=(data>>4).to_u64()
+            p.sprite_changes[next]=p.oam_revision
+            if next<15 { p.sprite_changes[next+1]=p.oam_revision }
+        }
+    }
+    p.oam[p.pointer.to_u64()]=data
+    p.pointer+=1
+}
+
 @overflow(wrap)
 fn video_write(mut p: Video, mut b: Board, reg: u16, v: u8) {
     p.io=v
     p.refreshed=p.ticks
+    if p.flags & HELD != 0 && (reg<2 || reg==5 || reg==6) { return }
     let x=v.to_u16()
     match reg {
         0 => {
             if p.control & 128 == 0 && v & 128 != 0 && p.flags & 128 != 0 { p.nmi=true }
-            p.control=v
+            let held=(p.control ^ v) & 56
+            p.port |= held<<2
+            p.control=v ^ held
             p.t=(p.t & ~3072) | ((x & 3)<<10)
         }
         1 => {
@@ -370,10 +486,7 @@ fn video_write(mut p: Video, mut b: Board, reg: u16, v: u8) {
             if (p.line<240 || p.line==p.last_line) && p.mask & 24 != 0 {
                 p.pointer=(p.pointer+4) & 252
             } else {
-                let data=if p.pointer & 3 == 2 { v & 227 } else { v }
-                if p.oam[p.pointer.to_u64()]!=data { p.oam_revision+=1 }
-                p.oam[p.pointer.to_u64()]=data
-                p.pointer+=1
+                put_oam(mut p,v)
             }
         }
         5 => {
@@ -395,16 +508,32 @@ fn video_write(mut p: Video, mut b: Board, reg: u16, v: u8) {
         7 => {
             let a=p.v & 0x3fff
             if a >= 0x3f00 {
-                let k=color_slot(a)
-                if p.colors[k]!=v & 63 { p.picture_revision+=1 }
-                p.colors[k]=v & 63
+                // During rendering the byte is lost. It does not fall
+                // through to the nametable behind the palette either.
+                if !rendering(p) {
+                    let k=color_slot(a)
+                    if p.colors[k]!=v & 63 { p.picture_revision+=1; p.pattern_revision=p.picture_revision }
+                    p.colors[k]=v & 63
+                }
             }
             else if a>=8192 {
                 let index=nametable(b,a)
                 if index>=4096 {
                     if index-4096>=b.rom_size { b.chr[index-4096]=v }
                 } else if b.id!=5 || index<2048 || (index<3072 && b.m5.ex_mode<2) {
-                    if p.names[index]!=v { p.picture_revision+=1 }
+                    if p.names[index]!=v {
+                        p.picture_revision+=1
+                        // Horizontal scrolling can visit either page. Keep
+                        // the same conservative dirty row on all four.
+                        let tile=index & 1023
+                        p.name_changes[tile>>5]=p.picture_revision
+                        if tile>=960 {
+                            // Attribute bytes also double as tile data at
+                            // coarse Y 30 and 31.
+                            let start=((tile-960)>>3)*4
+                            for y in start..start+4 { p.name_changes[y]=p.picture_revision }
+                        }
+                    }
                     p.names[index]=v
                 }
             }
@@ -412,7 +541,7 @@ fn video_write(mut p: Video, mut b: Board, reg: u16, v: u8) {
                 let at=pattern(b,a)
                 if at>=b.chr.len() { p.names[at-b.chr.len()]=v }
                 else if at>=b.rom_size && (b.id!=93 || b.enabled) {
-                    if b.chr[at]!=v { p.picture_revision+=1 }
+                    if b.chr[at]!=v { p.picture_revision+=1; p.pattern_revision=p.picture_revision }
                     b.chr[at]=v
                 }
             }
@@ -516,7 +645,7 @@ fn shift_background(mut p: Video, mut b: Board, signal: bool, latch: u16) {
 // Evaluate one OAM byte on each even dot. A match consumes three extra
 // pairs of dots. After eight matches the hardware increments both counters.
 fn evaluate(mut p: Video) {
-    if p.dot==66 { p.scan=p.pointer.to_u64(); p.count=0; p.skip=0; p.zero=false }
+    if p.dot==66 { p.scan=p.pointer.to_u64(); p.count=0; p.skip=0; p.zero=false; p.kept.clear() }
     if p.skip>0 {
         p.skip-=1
         if p.skip==0 && p.scan & 3 != 0 {
@@ -566,10 +695,9 @@ fn object_cycle(mut p: Video, mut b: Board, latch: u16) {
     if phase==1 { address_line(mut b,0x2000,p.ticks); return }
     if phase!=5 && phase!=6 && phase!=0 { return }
     let slot=((p.dot-257)>>3).to_u8()
-    let shifted=p.frozen || p.oam_row!=0
-    let valid=if shifted { p.count!=0 } else { slot<p.count }
+    let shifted=slot>=p.count || p.frozen || p.oam_row!=0 || p.kept.len()!=0
     let k=p.slots[slot.to_u64()].to_u64()
-    let index: u16=if valid { p.oam[(k+1) & 255].to_u16() } else { 255 }
+    let index=p.oam[(k+1) & 255].to_u16()
     let style=p.oam[(k+2) & 255]
     let y=p.oam[k]
     if shifted {
@@ -581,15 +709,18 @@ fn object_cycle(mut p: Video, mut b: Board, latch: u16) {
     let address=sprite_address(p,y,index,style)
     if phase==5 { address_line(mut b,address,p.ticks); return }
     // Empty slots still drive A12 during the pattern address phase.
-    if !valid { return }
-    if shifted || p.line==p.last_line {
-        let line=p.line & 255
-        if y>line || line-y.to_u16()>=if p.control & 32 == 0 { 8 } else { 16 } { return }
-    }
+    if slot>=p.count && slot>=object_slots(p,b) { return }
     let a=fetch_address(address | (if phase==0 { 8 } else { 0 }),latch)
     if phase==6 { p.obj_low=mapped_pattern(p,mut b,a); return }
     let high=mapped_pattern(p,mut b,a)
+    // The board sees the read of a row outside the sprite. No pixel loads.
+    if !in_range(p,y) { return }
     let start=if shifted { fetch_byte(p,slot.to_u64()*4+3).to_u64() } else { p.oam[(k+3) & 255].to_u64() }
+    load_object(mut p,slot,style,start,high)
+}
+
+@inline(always)
+fn load_object(mut p: Video, slot: u8, style: u8, start: u64, high: u8) {
     let tag:u8=16 | (style & 32) | ((style & 3)<<2) | if slot==0 && p.zero { 128 } else { 0 }
     let meta=tag | (style & 64)
     p.patterns[slot.to_u64()]=p.obj_low.to_u32() | (high.to_u32()<<8) | (start.to_u32()<<16) | (meta.to_u32()<<24)
@@ -598,7 +729,7 @@ fn object_cycle(mut p: Video, mut b: Board, latch: u16) {
 
 fn sprite_pixels(mut p: Video, low: u8, high: u8, start: u64, meta: u8, short: bool) {
     for j in 0u64..8 {
-        let dest=if !short { start+j } else if j==0 { 0 } else { start+j-1 }
+        let dest=if short && j==0 { 0 } else { start+j }
         if dest>=256 { break }
         if p.objects[dest]!=0 { continue }
         let bit=if meta & 64 != 0 { j } else { 7-j }
@@ -611,6 +742,14 @@ fn sprite_pixels(mut p: Video, low: u8, high: u8, start: u64, meta: u8, short: b
 // registers pause. Keep only the unconsumed bits when output stops.
 fn pause_objects(mut p: Video) {
     if p.line>=240 || p.dot==0 || p.dot>264 { return }
+    // On the 2C02, disabling rendering during evaluation (dots 65–256)
+    // leaves OAMADDR one byte past the live primary address. Here dot
+    // names the next cycle. Before the first comparison, scan still
+    // belongs to the previous row. During a copy it runs ahead by skip.
+    if p.last_line==261 && p.dot>=66 && p.dot<=257 {
+        let address=if p.dot==66 { p.pointer.to_u64() } else { p.scan-p.skip.to_u64() }
+        p.pointer=((address+1) & 255).to_u8()
+    }
     let x=if p.dot>=257 { 256u32 } else { p.dot.to_u32()-1 }
     if x==256 { p.halted=true }
     for i in 0u64..8 {
@@ -722,11 +861,16 @@ fn dot_latched(mut p: Video, mut b: Board, latch: u16) {
             p.flags=0; p.nmi=false
             if on { start_oam(mut p) }
         }
-        // Forced blanking can suppress the pre-render clear. Retained
-        // secondary OAM is then fetched with the low eight line bits.
-        if pre && on && d>=1 && d<=64 { p.count=0 }
+        // This line fetches the sprites selected on scanline 239 again. It
+        // neither clears nor evaluates. Only the sprite zero latch resets.
+        if pre && on && d==66 { p.zero=false }
+        // Secondary OAM fades when nothing uses it for longer than a vertical
+        // blank. If scanline 239 ended with the picture off, rendering that
+        // starts by dot 64 finds empty slots.
+        // https://www.nesdev.org/wiki/PPU_OAM#Dynamic_RAM_decay
+        if pre && on && p.halted && d>=1 && d<=64 { p.count=0; p.scan=0; p.skip=0; p.kept.clear() }
         if d==339 {
-            if pre && p.odd_skip && on && p.count!=0 {
+            if pre && p.odd_skip && on {
                 // Without the last dot the first shift precedes the X delay.
                 redraw_objects(mut p,0,true)
             }
@@ -760,6 +904,9 @@ fn dot_latched(mut p: Video, mut b: Board, latch: u16) {
             let mask=if p.pending_mask==0 { p.mask } else { (p.pending_mask & 255).to_u8() }
             p.odd_skip=p.last_line==261 && mask & 24 != 0 && ((p.frames & 1 == 1) != p.odd_origin)
         }
+    } else if p.line==240 && d==1 {
+        // The picture is complete. The address pins return to v.
+        address_line(mut b,p.v,p.ticks)
     } else if p.line>=265 && d!=0 && d & 1 == 0 {
         // PAL refreshes dynamic OAM during the extra vblank lines.
         p.pointer+=1
@@ -797,6 +944,14 @@ fn draw_span(mut p: Video, mut b: Board, length: u16) {
     }
     // Only standard nametables with passive pattern reads. MMC3
     // address edges have already been delivered by the CPU scheduler.
+    if length==256 && !p.frozen && (b.id==9 || b.id==10) && band_slots(mut p) {
+        // Fetch every tile in order, including both latch triggers.
+        // Only the palette lookup and sprite blending are parallel.
+        paint_latched(mut p,mut b)
+        down(mut p)
+        p.ticks+=256
+        return
+    }
     if length==256 && !p.frozen && (b.id<=4 || b.id==7) {
         cached_line(mut p,mut b)
         p.ticks+=256
@@ -804,8 +959,9 @@ fn draw_span(mut p: Video, mut b: Board, length: u16) {
     }
     while p.dot<end {
         if p.dot & 7 == 1 && p.dot+8<=end {
-            draw_tile(mut p,mut b)
-            p.ticks+=8
+            let count=(end-p.dot)>>3
+            draw_tiles(mut p,mut b,count)
+            p.ticks+=(count*8).to_u64()
         } else {
             if b.id==5 { mmc5_render_read(mut b,p,NO_LATCH) }
             // The bus already delivered any A12 edge for this dot.
@@ -823,7 +979,49 @@ fn draw_span(mut p: Video, mut b: Board, length: u16) {
 }
 
 @overflow(wrap)
-fn draw_tile(mut p: Video, mut b: Board) {
+fn draw_tiles(mut p: Video, mut b: Board, count: u16) {
+    // MMC5 has its own fetch sequence. MMC2/4 reads can change CHR banks.
+    if count<3 || b.id==5 || b.id==9 || b.id==10 {
+        for _ in 0u16..count { draw_tile(mut p,mut b) }
+        return
+    }
+    // A horizontal run keeps the pattern row and attribute row fixed.
+    // Only crossing coarse X 31 can change the nametable page.
+    let v=p.v
+    let page=nametable(b,v) & ~1023u64
+    let fine=(v>>12) & 7
+    let bank=(p.control.to_u16() & 16)<<8
+    let shift=((v>>4) & 4).to_u8()
+    let attr=(attribute_address(v) & 0x3f8).to_u64()
+    for _ in 0u16..count {
+        paint_tile(mut p)
+        fetch_next(mut p,mut b,mut page,mut v,attr,shift,bank | fine,false)
+        evaluate_tile(mut p)
+    }
+    p.v=v
+}
+
+@inline(always)
+@overflow(wrap)
+fn fetch_next(mut p: Video,mut b: Board,mut page: u64,mut v: u16,attr: u64,shift: u8,base: u16,latched: bool) {
+    p.tile=p.names[page | (v & 1023).to_u64()]
+    p.quad=(p.names[page | attr | ((v>>2) & 7).to_u64()]>>(shift | (v & 2).to_u8())) & 3
+    let a=base | (p.tile.to_u16()<<4)
+    let addr=pattern(b,a)
+    p.low=b.chr[addr]
+    // Read both planes with the old mapping. Only the high plane
+    // can trigger either latch, and it affects the following tile.
+    let high=if latched && (p.tile==253 || p.tile==254) { fetch_pattern(mut b,a+8) } else { b.chr[addr+8] }
+    p.pixels=(p.pixels<<32) | tile_bits(p.low,high,p.quad)
+    if v & 31==31 {
+        v ^= 0x41f
+        page=nametable(b,v) & ~1023u64
+    } else { v+=1 }
+}
+
+@inline(always)
+@overflow(wrap)
+fn paint_tile(mut p: Video) {
     // All eight pixels, even at fine scroll seven, come from the two
     // already loaded tiles. The next pattern loads on the last dot.
     let x=p.dot.to_u64()-1
@@ -852,6 +1050,11 @@ fn draw_tile(mut p: Video, mut b: Board) {
     } else {
         for j in 0u64..8 { dst[j]=colors[(bits>>(28-j.to_u8()*4)) & 15] & mask }
     }
+}
+
+@overflow(wrap)
+fn draw_tile(mut p: Video, mut b: Board) {
+    paint_tile(mut p)
     load_tile(mut p,mut b)
     evaluate_tile(mut p)
 }
@@ -909,6 +1112,23 @@ fn load_tile(mut p: Video, mut b: Board) {
     across(mut p)
 }
 
+// Both planes of each sprite are in the same 1 KiB page. The scheduler
+// already applied address edges. Only use this when all slots are intact
+// and both fetches complete before the next register access.
+@overflow(wrap)
+fn fetch_sprite_row(mut p: Video, b: Board) {
+    for slot in 0u64..p.count.to_u64() {
+        let k=p.slots[slot].to_u64()
+        let y=p.oam[k]
+        let index=p.oam[(k+1)&255].to_u16()
+        let style=p.oam[(k+2)&255]
+        let start=p.oam[(k+3)&255].to_u64()
+        let at=pattern(b,sprite_address(p,y,index,style))
+        p.obj_low=b.chr[at]
+        if in_range(p,y) { load_object(mut p,slot.to_u8(),style,start,b.chr[at+8]) }
+    }
+}
+
 // Dots 258..339 of visible rows, with A12 already handled by the
 // scheduler. Flush before video I/O or a change to the CHR mapping.
 // Only pattern data phases update the sprite pipeline here.
@@ -938,14 +1158,21 @@ fn draw_hblank(mut p: Video, mut b: Board, length: u16) {
         }
     }
     if first<=264 && end>264 { start_patterns(mut p) }
-    let limit=if p.frozen || p.oam_row!=0 { 320u16 } else { 256+p.count.to_u16()*8 }
-    let at=(first & ~7u16)+6
-    if first & 7 == 0 { at=first }
-    else if first & 7 == 7 { at+=2 }
-    while at<end && at<=limit {
-        p.dot=at
-        object_cycle(mut p,mut b,NO_LATCH)
-        at+=if at & 7 == 0 { 6 } else { 2 }
+    let limit=256+object_slots(p,b).to_u16()*8
+    // A size change can make one rejected sprite visible after evaluation.
+    // Keep that extra slot and partial fetches on their original dot path.
+    if first<=262 && end>limit && (b.id<=4 || b.id==7) && !p.frozen && p.oam_row==0 &&
+        p.kept.len()==0 && limit==256+p.count.to_u16()*8 {
+        fetch_sprite_row(mut p,b)
+    } else {
+        let at=(first & ~7u16)+6
+        if first & 7 == 0 { at=first }
+        else if first & 7 == 7 { at+=2 }
+        while at<end && at<=limit {
+            p.dot=at
+            object_cycle(mut p,mut b,NO_LATCH)
+            at+=if at & 7 == 0 { 6 } else { 2 }
+        }
     }
     if end>321 {
         p.dot=if first<321 { 321 } else { first }
@@ -1022,6 +1249,20 @@ fn rendering_byte(p: Video, b: Board, address: u16) -> u8 {
     b.chr[at]
 }
 
+// A scroll increment and the copy from t drive the same lines. When they
+// share a dot, v and t both keep the bitwise AND of the two addresses:
+// https://www.nesdev.org/wiki/PPU_glitches#PPU-internal_bus_conflicts
+@overflow(wrap)
+fn reload_address(mut p: Video) {
+    let d=p.dot-1
+    if rendering(p) && d!=0 && d & 7==0 && (d<=256 || d==328 || d==336) {
+        // Dot 256 increments every field, the others only horizontal ones.
+        let shared:u16=if d==256 { 0x7fff } else { 0x041f }
+        p.t &= p.v | ~shared
+    }
+    p.v=p.t
+}
+
 fn port_latch(p: Video, b: Board) -> u16 {
     if p.port & COMPLETE_READ==0 || !rendering(p) { return NO_LATCH }
     if p.dot & 1 != 0 { return rendering_bus(p,p.dot+1) & 255 }
@@ -1031,34 +1272,47 @@ fn port_latch(p: Video, b: Board) -> u16 {
     rendering_byte(p,b,rendering_bus(p,p.dot)).to_u16()
 }
 
-// Called after the first dot of a CPU cycle. A PPUDATA read
-// finishes four dots after the CPU released the register, on
-// the second dot of the second subsequent cycle.
+// Called after the first dot of a CPU cycle. A PPUDATA read or a
+// write during rendering finishes four dots after the CPU released the
+// register, on the second dot of the second subsequent cycle.
 fn port_dots(mut p: Video, mut b: Board, pending: u8, mask: u16, pins: u16) {
+    // With rendering steady, PPUMASK reaches the pixel mux four dots
+    // after the write. Starting or stopping the fetch pipeline has its
+    // own timing and can also change the cartridge address pins.
+    let toggle=(p.mask & 24 == 0)!=(mask & 24 == 0)
+    if mask!=0 && !toggle { p.mask=(mask & 255).to_u8() }
     let latch=NO_LATCH
-    if pending & BEGIN_READ != 0 { p.port |= COMPLETE_READ }
-    if pending & COMPLETE_READ != 0 {
+    p.port |= (pending & (BEGIN_READ | BEGIN_WRITE))<<1
+    if pending & COMPLETE_WRITE != 0 {
+        let active=rendering(p)
+        let before=p.v
+        dot(mut p,mut b)
+        if active { step_scroll(mut p,before) } else { after_data(mut p,mut b) }
+    } else if pending & COMPLETE_READ != 0 {
         if rendering(p) {
             let conflict=p.dot & 1 != 0
             let d=if conflict { p.dot+1 } else { p.dot }
             let a=fetch_address(rendering_bus(p,d),pins)
             p.buffer=rendering_byte(p,b,a)
             if conflict { latch=pins }
+            let before=p.v
             dot(mut p,mut b)
-            after_data(mut p,mut b)
+            step_scroll(mut p,before)
         } else {
             refill(mut p,mut b)
             dot(mut p,mut b)
         }
     } else { dot(mut p,mut b) }
-    if mask!=0 { apply_render_mask(mut p,mask) }
+    if mask!=0 && toggle { apply_render_mask(mut p,mut b,mask) }
     if pending & RELOAD_V != 0 {
         // A data dot sees the old latched low byte and the new high
         // address pins. The following fetch gets a complete new address.
         if rendering(p) && p.dot & 1 == 0 && (p.dot<=256 || p.dot>320) {
             latch=background_bus(p,p.dot) & 255
         }
-        p.v=p.t
+        reload_address(mut p)
+        // The write can finish just after the picture.
+        if !rendering(p) { address_line(mut b,p.v,p.ticks) }
     }
     dot_latched(mut p,mut b,latch)
 }

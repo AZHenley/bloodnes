@@ -32,7 +32,8 @@ def levels():
         (work/'package.blood').write_text('Package { name: "levels", src: "src" }\n')
         local=ROOT/'.blood/toolchain/blood'
         subprocess.run([local if local.exists() else 'blood','build','bloodnes.main','--release','-o','probe'],
-                       cwd=work,env=dict(os.environ,BLOOD_TOOLCHAIN='0.0.25'),check=True)
+                       cwd=work,check=True,
+                       env={k:v for k,v in os.environ.items() if k!='BLOOD_DB'} | {'BLOOD_TOOLCHAIN':'0.0.25'})
         subprocess.run([work/'probe'],cwd=work,check=True)
         return np.fromfile(work/'levels.bin',dtype='<i2').astype(float)
 

@@ -2,10 +2,9 @@
 
 [README comparison](../README.md#speed-and-compatibility) · [Native trials](head-to-head.csv) · [Chrome trials](browser-rates.json) · [Cartridge hashes and script IDs](../tests/speed_games.csv)
 
-Bloodnes improved on all 50 games, with [gains of 90% on desktop and 110%
-in Chrome](#before-and-after). On desktop it beat Nestopia on 49 games.
-*Castlevania III* was the exception at 4,344 FPS versus 4,759 for Nestopia.
-In Chrome, Bloodnes led JSNES on 36 games. FCEUmm was fastest on desktop.
+Bloodnes averaged 34,389 FPS on desktop, ahead of FCEUmm in 47 games,
+and ahead of Nestopia and Mesen 2 in all 50. In headless Chrome,
+Bloodnes WebAssembly led JSNES in 50 games.
 
 Each cell shows the median FPS of four 1,500-frame runs on an Apple M5 Max.
 Bold marks the fastest emulator in each group. The first four FPS columns measure
@@ -15,128 +14,141 @@ Both groups use the same cartridges and inputs. Games may reach different scenes
 
 | Game | Bloodnes | Nestopia | Mesen 2 | FCEUmm | Bloodnes Wasm | JSNES |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Geometric mean** | 8,239 | 4,375 | 912 | **18,109** | **6,071** | 4,939 |
-| Adventure Island | 11,441 | 4,647 | 942 | **21,993** | **8,501** | 7,841 |
-| Balloon Fight | 15,574 | 4,683 | 954 | **25,609** | **11,687** | 10,277 |
-| Baseball Stars | 8,383 | 4,859 | 1,007 | **23,188** | **6,200** | 4,943 |
-| Batman | 12,090 | 3,956 | 932 | **24,008** | **9,228** | 6,643 |
-| Battletoads | 7,047 | 4,916 | 852 | **17,624** | **5,018** | 3,537 |
-| Bionic Commando | 7,789 | 4,612 | 873 | **22,765** | 5,611 | **6,366** |
-| Blaster Master | 8,376 | 4,383 | 887 | **14,695** | **6,231** | 2,804 |
-| Bubble Bobble | 6,383 | 4,093 | 903 | **21,346** | 4,832 | **6,630** |
-| Castlevania | 6,305 | 4,095 | 849 | **13,594** | **4,545** | 3,244 |
-| Castlevania III: Dracula's Curse | 4,344 | 4,759 | 733 | **5,214** | **2,886** | 204 |
-| Chip 'n Dale: Rescue Rangers | 7,690 | 4,548 | 917 | **16,638** | **5,348** | 4,062 |
-| Contra | 5,507 | 4,242 | 841 | **13,716** | **4,048** | 4,047 |
-| Crystalis | 9,259 | 3,500 | 915 | **20,781** | **7,129** | 5,384 |
-| Donkey Kong | 8,318 | 5,150 | 944 | **20,426** | **5,909** | 5,866 |
-| Double Dragon II: The Revenge | 6,542 | 3,658 | 970 | **20,247** | 4,854 | **6,449** |
-| Dr. Mario | 9,189 | 4,223 | 912 | **18,581** | 6,889 | **6,983** |
-| Dragon Warrior | 13,604 | 5,167 | 995 | **23,595** | **10,334** | 5,541 |
-| DuckTales | 6,707 | 4,260 | 886 | **14,980** | **4,714** | 4,353 |
-| Excitebike | 6,297 | 4,593 | 941 | **15,593** | 4,493 | **4,969** |
-| Final Fantasy | 15,081 | 5,333 | 1,002 | **25,781** | **11,592** | 8,000 |
-| Golf | 8,196 | 4,453 | 838 | **21,451** | 5,965 | **7,545** |
-| Gradius | 5,872 | 4,427 | 907 | **14,214** | 4,340 | **6,948** |
-| Ice Climber | 7,663 | 4,995 | 925 | **19,512** | 5,360 | **5,381** |
-| Kid Icarus | 6,900 | 4,531 | 898 | **16,346** | **4,988** | 4,168 |
-| Kirby's Adventure | 5,482 | 2,781 | 826 | **13,190** | **4,155** | 2,810 |
-| Kung Fu | 8,072 | 4,450 | 922 | **17,775** | 5,784 | **5,846** |
-| Life Force | 5,925 | 4,578 | 914 | **15,458** | 4,312 | **5,517** |
-| Marble Madness | 13,614 | 5,444 | 948 | **26,769** | **10,428** | 7,326 |
-| Mega Man | 10,268 | 4,500 | 884 | **20,324** | **7,526** | 5,013 |
-| Mega Man II | 13,057 | 4,901 | 939 | **21,160** | **9,696** | 6,522 |
-| Mega Man III | 5,758 | 2,952 | 886 | **13,881** | **4,223** | 3,370 |
-| Metal Gear | 9,532 | 5,045 | 939 | **18,167** | **7,097** | 4,152 |
-| Metroid | 6,825 | 4,690 | 892 | **18,278** | 4,932 | **6,151** |
-| Mike Tyson's Punch-Out!! | 8,166 | 4,295 | 865 | **11,592** | **5,990** | 2,627 |
-| Ninja Gaiden | 7,658 | 4,488 | 928 | **14,284** | **5,626** | 4,355 |
-| Paperboy | 12,291 | 5,173 | 943 | **24,486** | **9,476** | 8,921 |
-| R.C. Pro-Am | 6,358 | 4,143 | 925 | **14,215** | 4,709 | **6,212** |
-| Rad Racer | 13,664 | 5,165 | 977 | **25,970** | **10,370** | 9,138 |
-| River City Ransom | 6,432 | 3,851 | 991 | **19,857** | **4,610** | 4,172 |
-| Rygar | 11,754 | 5,188 | 965 | **22,046** | **8,884** | 5,602 |
-| StarTropics | 10,428 | 3,421 | 945 | **20,563** | **7,855** | 6,397 |
-| Super Mario Bros. | 12,932 | 5,337 | 965 | **23,274** | **9,557** | 8,736 |
-| Super Mario Bros. 2 | 4,446 | 3,385 | 938 | **18,882** | 3,350 | **4,826** |
-| Super Mario Bros. 3 | 6,974 | 3,184 | 870 | **16,915** | **5,331** | 3,934 |
-| Tecmo Super Bowl | 5,768 | 2,879 | 826 | **15,738** | **4,298** | 3,955 |
-| Teenage Mutant Ninja Turtles | 6,250 | 4,311 | 854 | **13,352** | **4,582** | 2,873 |
-| Tetris | 16,701 | 5,339 | 910 | **27,196** | **12,610** | 10,493 |
-| The Legend of Zelda | 9,452 | 4,967 | 961 | **17,220** | **6,949** | 3,858 |
-| Wizards & Warriors | 6,575 | 4,392 | 926 | **14,084** | **4,812** | 3,228 |
-| Zelda II: The Adventure of Link | 7,007 | 4,519 | 939 | **20,884** | 5,192 | **6,242** |
+| **Geometric mean** | **34,389** | 4,396 | 918 | 18,219 | **21,215** | 4,865 |
+| The Legend of Zelda | **21,474** | 5,055 | 975 | 17,532 | **14,663** | 3,943 |
+| Mega Man | **32,337** | 4,620 | 923 | 20,657 | **21,676** | 5,127 |
+| Super Mario Bros. 3 | **27,364** | 3,256 | 892 | 17,244 | **18,040** | 3,959 |
+| Mega Man III | **26,459** | 3,013 | 893 | 14,140 | **18,394** | 3,396 |
+| Super Mario Bros. | **61,517** | 5,391 | 1,008 | 23,632 | **33,113** | 8,850 |
+| Contra | **17,573** | 4,316 | 866 | 13,982 | **13,966** | 4,128 |
+| Castlevania | **20,322** | 4,111 | 867 | 13,755 | **14,178** | 3,333 |
+| Metroid | **22,036** | 4,693 | 908 | 18,359 | **16,807** | 6,180 |
+| Battletoads | **25,105** | 4,982 | 879 | 17,671 | **17,836** | 3,575 |
+| Kirby's Adventure | **19,411** | 2,761 | 824 | 13,199 | **13,680** | 2,853 |
+| Ninja Gaiden | **36,758** | 4,462 | 908 | 14,332 | **22,388** | 4,445 |
+| Gradius | **44,355** | 4,411 | 891 | 14,185 | **26,201** | 6,303 |
+| Adventure Island | **41,434** | 4,645 | 958 | 21,955 | **24,876** | 7,439 |
+| Balloon Fight | **85,417** | 4,678 | 939 | 25,804 | **40,706** | 10,359 |
+| Baseball Stars | **43,204** | 4,854 | 989 | 23,356 | **25,381** | 5,041 |
+| Batman | **83,318** | 3,889 | 926 | 24,053 | **40,323** | 6,652 |
+| Bionic Commando | **56,563** | 4,693 | 881 | 22,932 | **31,579** | 6,384 |
+| Blaster Master | **20,271** | 4,389 | 894 | 14,708 | **15,314** | 2,802 |
+| Bubble Bobble | **31,515** | 4,098 | 910 | 21,476 | **21,676** | 6,693 |
+| Castlevania III: Dracula's Curse | **5,598** | 4,698 | 728 | 5,138 | **3,576** | 193 |
+| Chip 'n Dale: Rescue Rangers | **40,031** | 4,494 | 894 | 16,601 | **25,295** | 4,014 |
+| Crystalis | **48,216** | 3,520 | 897 | 20,977 | **27,273** | 5,345 |
+| Donkey Kong | **37,614** | 5,058 | 938 | 19,588 | **24,773** | 5,746 |
+| Double Dragon II: The Revenge | **56,166** | 3,663 | 974 | 20,196 | **30,364** | 6,333 |
+| Dr. Mario | **38,811** | 4,189 | 907 | 18,548 | **23,346** | 6,474 |
+| Dragon Warrior | **53,117** | 5,173 | 1,006 | 23,702 | **29,155** | 5,585 |
+| DuckTales | **28,321** | 4,256 | 880 | 14,959 | **18,462** | 4,333 |
+| Excitebike | **26,280** | 4,622 | 954 | 15,578 | **18,416** | 4,865 |
+| Final Fantasy | **57,056** | 5,390 | 1,005 | 25,875 | **30,804** | 7,920 |
+| Golf | **85,059** | 4,457 | 839 | 21,536 | **40,323** | 7,686 |
+| Ice Climber | **34,686** | 5,068 | 939 | 19,556 | **22,936** | 5,309 |
+| Kid Icarus | **25,636** | 4,560 | 893 | 16,339 | **17,878** | 4,150 |
+| Kung Fu | **42,121** | 4,480 | 937 | 18,051 | **25,532** | 5,701 |
+| Life Force | 12,598 | 4,600 | 924 | **15,454** | **9,099** | 5,494 |
+| Marble Madness | **50,871** | 5,475 | 972 | 26,899 | **28,874** | 7,175 |
+| Mega Man II | **39,844** | 4,947 | 954 | 21,475 | **22,901** | 6,314 |
+| Metal Gear | **36,096** | 5,074 | 939 | 18,155 | **22,405** | 4,060 |
+| Mike Tyson's Punch-Out!! | 11,005 | 4,313 | 898 | **11,622** | **6,970** | 2,606 |
+| Paperboy | **49,650** | 5,168 | 950 | 24,560 | **29,970** | 8,150 |
+| R.C. Pro-Am | 13,496 | 4,220 | 935 | **14,630** | **10,235** | 5,808 |
+| Rad Racer | **34,900** | 5,110 | 980 | 26,100 | **20,747** | 9,096 |
+| River City Ransom | **43,584** | 3,868 | 995 | 20,047 | **25,133** | 3,904 |
+| Rygar | **40,641** | 5,250 | 1,008 | 22,572 | **23,623** | 5,562 |
+| StarTropics | **58,262** | 3,559 | 946 | 20,809 | **30,612** | 5,929 |
+| Super Mario Bros. 2 | **39,060** | 3,424 | 932 | 19,132 | **23,829** | 4,742 |
+| Tecmo Super Bowl | **40,501** | 2,908 | 832 | 15,850 | **24,370** | 3,696 |
+| Teenage Mutant Ninja Turtles | **25,762** | 4,384 | 857 | 13,655 | **17,351** | 2,786 |
+| Tetris | **81,169** | 5,296 | 900 | 27,341 | **38,564** | 10,142 |
+| Wizards & Warriors | **25,649** | 4,392 | 931 | 14,280 | **16,648** | 3,186 |
+| Zelda II: The Adventure of Link | **56,281** | 4,541 | 918 | 21,031 | **30,303** | 6,216 |
+
+## Lemurs
+
+The [Lemurs NTSC accelerator](https://github.com/alkemdotdev/lemurs/tree/672948547ed820c1ad4d495976e57193a4c59cb6/Lemurs/NES/crates/accelerator)
+accepted 18 of the same 50 cartridges with their original headers.
+It rejected 29 for unsupported mappers and three for ambiguous headers.
+Lemurs led on 17. Bloodnes led on Golf by less than 1%.
+[Four trials per game](lemurs-rates.csv) gave geometric means of
+63,168 FPS for Lemurs and 43,376 FPS for Bloodnes. This comparison
+measures speed on shared inputs. It doesn't establish which games
+either emulator can finish.
+
+We built the Rust accelerator with rustc 1.101.0, optimization level 3,
+one codegen unit and full LTO. We used `Machine::load_with_audio(rom, true)`,
+passed both controllers to `run_frame` and used Bloodnes's RGB conversion
+and sampled checksum for both cores. We alternated order, timed fresh
+processes and checked that replaying each script produced a consistent
+video hash and audio sample count within each engine.
 
 ## Before and after
 
-We ran all 50 games on AC power on the same Apple M5 Max, first on
-[`dd6a9b5`](https://github.com/AZHenley/bloodnes/tree/dd6a9b5) and again on
-[`d81446f`](https://github.com/AZHenley/bloodnes/tree/d81446f). Each game uses
-the same 1,500-frame input on both builds. The two benchmark sessions ran
-separately, so small differences may reflect run-to-run variation.
-[Previous native trials](https://github.com/AZHenley/bloodnes/blob/9d7dada/docs/head-to-head.csv)
-and [previous Chrome trials](https://github.com/AZHenley/bloodnes/blob/9d7dada/docs/browser-rates.json)
-preserve the original measurements.
+We ran the 50 games on AC power on the same Apple M5 Max, first on
+[`1bbb0a9`](https://github.com/AZHenley/bloodnes/tree/1bbb0a9) and again on
+[`1fb0938`](https://github.com/AZHenley/bloodnes/tree/1fb0938). These were
+separate sessions, so small differences can reflect run-to-run variation.
+[Previous native trials](https://github.com/AZHenley/bloodnes/blob/1fb0938/docs/head-to-head.csv)
+and [previous Chrome trials](https://github.com/AZHenley/bloodnes/blob/1fb0938/docs/browser-rates.json)
+preserve the earlier measurements.
 
-Unchanged scanlines can be reused across frames. The benefit depends on
-how often the scene changes, including time spent on menus. See the
-[optimization details](performance.md#how-the-50-game-build-saves-work)
-and [output checks](testing.md#verify-an-optimization).
-
-The games below are ordered by their largest original speed disadvantage
-relative to Nestopia on desktop or JSNES in Chrome. A positive percentage
-means the new Bloodnes build produced more frames per second.
+Changes include carrying CPU execution across safe cartridge bank switches,
+reusing runs of scanlines and blending 16 pixels at a time in Blood.
+See the [optimization notes](performance.md#running-to-the-next-device-event).
+Games are sorted by native speedup.
 
 | Game | Native before | Native after | Change | Wasm before | Wasm after | Change |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Geometric mean** | 4,333 | 8,239 | +90.2% | 2,890 | 6,071 | +110.1% |
-| Castlevania III: Dracula's Curse | 1,156 | 4,344 | +275.9% | 778 | 2,886 | +271.2% |
-| Gradius | 3,643 | 5,872 | +61.2% | 2,417 | 4,340 | +79.5% |
-| Balloon Fight | 5,956 | 15,574 | +161.5% | 3,870 | 11,687 | +201.9% |
-| Tetris | 6,347 | 16,701 | +163.2% | 4,001 | 12,610 | +215.2% |
-| Golf | 4,388 | 8,196 | +86.8% | 2,961 | 5,965 | +101.5% |
-| Super Mario Bros. | 5,574 | 12,932 | +132.0% | 3,574 | 9,557 | +167.4% |
-| Mike Tyson's Punch-Out!! | 1,670 | 8,166 | +389.1% | 1,144 | 5,990 | +423.6% |
-| Bubble Bobble | 4,040 | 6,383 | +58.0% | 2,765 | 4,832 | +74.8% |
-| R.C. Pro-Am | 3,821 | 6,358 | +66.4% | 2,540 | 4,709 | +85.4% |
-| Paperboy | 5,656 | 12,291 | +117.3% | 3,711 | 9,476 | +155.4% |
-| Double Dragon II: The Revenge | 4,014 | 6,542 | +63.0% | 2,696 | 4,854 | +80.0% |
-| Zelda II: The Adventure of Link | 4,050 | 7,007 | +73.0% | 2,706 | 5,192 | +91.8% |
-| Rad Racer | 6,015 | 13,664 | +127.1% | 3,905 | 10,370 | +165.6% |
-| Metroid | 4,190 | 6,825 | +62.9% | 2,733 | 4,932 | +80.5% |
-| Adventure Island | 5,307 | 11,441 | +115.6% | 3,487 | 8,501 | +143.8% |
-| Kung Fu | 4,246 | 8,072 | +90.1% | 2,805 | 5,784 | +106.2% |
-| Life Force | 3,750 | 5,925 | +58.0% | 2,512 | 4,312 | +71.6% |
-| Dr. Mario | 4,608 | 9,189 | +99.4% | 3,219 | 6,889 | +114.0% |
-| Donkey Kong | 4,463 | 8,318 | +86.4% | 2,899 | 5,909 | +103.8% |
-| Bionic Commando | 4,300 | 7,789 | +81.1% | 2,966 | 5,611 | +89.1% |
-| Super Mario Bros. 2 | 3,232 | 4,446 | +37.6% | 2,273 | 3,350 | +47.4% |
-| Ice Climber | 4,394 | 7,663 | +74.4% | 2,818 | 5,360 | +90.2% |
-| Final Fantasy | 6,320 | 15,081 | +138.6% | 4,043 | 11,592 | +186.7% |
-| Excitebike | 3,930 | 6,297 | +60.2% | 2,643 | 4,493 | +70.0% |
-| Baseball Stars | 4,478 | 8,383 | +87.2% | 3,057 | 6,200 | +102.8% |
-| StarTropics | 4,996 | 10,428 | +108.7% | 3,476 | 7,855 | +126.0% |
-| Batman | 5,569 | 12,090 | +117.1% | 3,672 | 9,228 | +151.3% |
-| Marble Madness | 6,304 | 13,614 | +115.9% | 4,193 | 10,428 | +148.7% |
-| Mega Man II | 5,845 | 13,057 | +123.4% | 3,770 | 9,696 | +157.2% |
-| DuckTales | 3,850 | 6,707 | +74.2% | 2,612 | 4,714 | +80.5% |
-| Dragon Warrior | 5,842 | 13,604 | +132.8% | 3,782 | 10,334 | +173.2% |
-| Crystalis | 4,904 | 9,259 | +88.8% | 3,297 | 7,129 | +116.3% |
-| Tecmo Super Bowl | 3,667 | 5,768 | +57.3% | 2,467 | 4,298 | +74.2% |
-| Kid Icarus | 3,958 | 6,900 | +74.3% | 2,642 | 4,988 | +88.8% |
-| Contra | 3,836 | 5,507 | +43.5% | 2,582 | 4,048 | +56.8% |
-| Ninja Gaiden | 4,187 | 7,658 | +82.9% | 2,799 | 5,626 | +101.0% |
-| River City Ransom | 4,052 | 6,432 | +58.7% | 2,779 | 4,610 | +65.9% |
-| Rygar | 5,579 | 11,754 | +110.7% | 3,791 | 8,884 | +134.4% |
-| Chip 'n Dale: Rescue Rangers | 4,191 | 7,690 | +83.5% | 2,716 | 5,348 | +96.9% |
-| Mega Man | 5,154 | 10,268 | +99.2% | 3,426 | 7,526 | +119.7% |
-| Super Mario Bros. 3 | 4,358 | 6,974 | +60.0% | 2,911 | 5,331 | +83.2% |
-| Mega Man III | 3,837 | 5,758 | +50.1% | 2,567 | 4,223 | +64.5% |
-| Castlevania | 3,762 | 6,305 | +67.6% | 2,503 | 4,545 | +81.6% |
-| Battletoads | 4,278 | 7,047 | +64.7% | 2,791 | 5,018 | +79.7% |
-| Metal Gear | 4,888 | 9,532 | +95.0% | 3,273 | 7,097 | +116.8% |
-| Wizards & Warriors | 4,044 | 6,575 | +62.6% | 2,675 | 4,812 | +79.9% |
-| The Legend of Zelda | 5,081 | 9,452 | +86.0% | 3,409 | 6,949 | +103.8% |
-| Teenage Mutant Ninja Turtles | 3,877 | 6,250 | +61.2% | 2,643 | 4,582 | +73.3% |
-| Kirby's Adventure | 3,768 | 5,482 | +45.5% | 2,598 | 4,155 | +59.9% |
-| Blaster Master | 4,943 | 8,376 | +69.4% | 3,337 | 6,231 | +86.7% |
+| **Geometric mean** | 19,283 | 34,389 | +78.3% | 13,281 | 21,215 | +59.7% |
+| Tecmo Super Bowl | 13,866 | 40,501 | +192.1% | 10,218 | 24,370 | +138.5% |
+| Golf | 30,833 | 85,059 | +175.9% | 19,169 | 40,323 | +110.3% |
+| Balloon Fight | 35,822 | 85,417 | +138.5% | 21,293 | 40,706 | +91.2% |
+| Chip 'n Dale: Rescue Rangers | 17,177 | 40,031 | +133.1% | 12,706 | 25,295 | +99.1% |
+| StarTropics | 26,334 | 58,262 | +121.2% | 16,630 | 30,612 | +84.1% |
+| Kung Fu | 20,463 | 42,121 | +105.8% | 14,118 | 25,532 | +80.9% |
+| Zelda II: The Adventure of Link | 27,515 | 56,281 | +104.5% | 17,493 | 30,303 | +73.2% |
+| Teenage Mutant Ninja Turtles | 12,638 | 25,762 | +103.8% | 10,121 | 17,351 | +71.4% |
+| Super Mario Bros. 2 | 19,166 | 39,060 | +103.8% | 13,263 | 23,829 | +79.7% |
+| Mega Man III | 12,987 | 26,459 | +103.7% | 10,139 | 18,394 | +81.4% |
+| Dragon Warrior | 26,072 | 53,117 | +103.7% | 16,997 | 29,155 | +71.5% |
+| Crystalis | 24,138 | 48,216 | +99.8% | 15,898 | 27,273 | +71.5% |
+| Batman | 42,281 | 83,318 | +97.1% | 24,096 | 40,323 | +67.3% |
+| Kirby's Adventure | 9,867 | 19,411 | +96.7% | 7,346 | 13,680 | +86.2% |
+| Dr. Mario | 20,153 | 38,811 | +92.6% | 14,006 | 23,346 | +66.7% |
+| River City Ransom | 22,710 | 43,584 | +91.9% | 15,361 | 25,133 | +63.6% |
+| Bionic Commando | 29,710 | 56,563 | +90.4% | 18,715 | 31,579 | +68.7% |
+| Double Dragon II: The Revenge | 29,715 | 56,166 | +89.0% | 18,774 | 30,364 | +61.7% |
+| Final Fantasy | 30,250 | 57,056 | +88.6% | 19,096 | 30,804 | +61.3% |
+| Metal Gear | 19,479 | 36,096 | +85.3% | 13,655 | 22,405 | +64.1% |
+| Excitebike | 14,248 | 26,280 | +84.4% | 10,493 | 18,416 | +75.5% |
+| Tetris | 44,044 | 81,169 | +84.3% | 25,773 | 38,564 | +49.6% |
+| Super Mario Bros. 3 | 14,921 | 27,364 | +83.4% | 10,616 | 18,040 | +69.9% |
+| Ice Climber | 19,044 | 34,686 | +82.1% | 13,921 | 22,936 | +64.8% |
+| DuckTales | 15,574 | 28,321 | +81.8% | 11,433 | 18,462 | +61.5% |
+| Battletoads | 14,067 | 25,105 | +78.5% | 10,612 | 17,836 | +68.1% |
+| Contra | 9,851 | 17,573 | +78.4% | 8,121 | 13,966 | +72.0% |
+| Paperboy | 27,877 | 49,650 | +78.1% | 18,703 | 29,970 | +60.2% |
+| Super Mario Bros. | 34,569 | 61,517 | +78.0% | 21,322 | 33,113 | +55.3% |
+| Mega Man II | 22,713 | 39,844 | +75.4% | 15,106 | 22,901 | +51.6% |
+| Ninja Gaiden | 21,208 | 36,758 | +73.3% | 14,677 | 22,388 | +52.5% |
+| Bubble Bobble | 18,433 | 31,515 | +71.0% | 12,965 | 21,676 | +67.2% |
+| Marble Madness | 30,151 | 50,871 | +68.7% | 19,036 | 28,874 | +51.7% |
+| Adventure Island | 24,660 | 41,434 | +68.0% | 16,502 | 24,876 | +50.7% |
+| Mega Man | 19,316 | 32,337 | +67.4% | 13,960 | 21,676 | +55.3% |
+| Wizards & Warriors | 15,744 | 25,649 | +62.9% | 10,965 | 16,648 | +51.8% |
+| Castlevania | 12,534 | 20,322 | +62.1% | 9,659 | 14,178 | +46.8% |
+| Gradius | 27,625 | 44,355 | +60.6% | 18,127 | 26,201 | +44.5% |
+| Donkey Kong | 23,506 | 37,614 | +60.0% | 16,243 | 24,773 | +52.5% |
+| Kid Icarus | 16,036 | 25,636 | +59.9% | 11,601 | 17,878 | +54.1% |
+| Metroid | 13,810 | 22,036 | +59.6% | 10,718 | 16,807 | +56.8% |
+| Baseball Stars | 27,668 | 43,204 | +56.2% | 17,381 | 25,381 | +46.0% |
+| Rygar | 26,158 | 40,641 | +55.4% | 17,123 | 23,623 | +38.0% |
+| Blaster Master | 13,799 | 20,271 | +46.9% | 10,334 | 15,314 | +48.2% |
+| Rad Racer | 24,396 | 34,900 | +43.1% | 15,520 | 20,747 | +33.7% |
+| The Legend of Zelda | 15,132 | 21,474 | +41.9% | 10,726 | 14,663 | +36.7% |
+| R.C. Pro-Am | 10,173 | 13,496 | +32.7% | 7,704 | 10,235 | +32.9% |
+| Life Force | 10,045 | 12,598 | +25.4% | 7,587 | 9,099 | +19.9% |
+| Castlevania III: Dracula's Curse | 4,856 | 5,598 | +15.3% | 3,373 | 3,576 | +6.0% |
+| Mike Tyson's Punch-Out!! | 9,630 | 11,005 | +14.3% | 6,707 | 6,970 | +3.9% |

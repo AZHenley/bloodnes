@@ -40,6 +40,26 @@ test "OAM page 40 leaves APU status alone when CPU is fetching program code" {
     assert c.bus.synth.frame_irq
 }
 
+// Bit 5 is open bus and keeps the last cycle that did not read $4015.
+// Low address bits $15 make the fetch itself read $4015 inside the chip,
+// so the operand's level survives. https://www.nesdev.org/wiki/APU
+test "a status read stalled by DMC takes its open bit from the sample byte" {
+    for low in 0u64..32 {
+        for value in [0u8,32] {
+            let b=cartridge(board_fixture(0)) ?? return assert false
+            let c=power(move b)
+            let at=c.bus.board.code[4]+low
+            c.bus.board.prg[at]=value
+            assert program(c.bus.board,0xc000+low.to_u16())==value
+            c.bus.latch=32-value
+            c.bus.synth=Synth { pcm:[], left:1, request_at:c.bus.cycles, location:0xc000+low.to_u16() }
+            let expected=if low==21 { 32-value } else { value }
+            assert rd(mut c.bus,0x4015)==expected
+            assert c.bus.synth.buffered
+        }
+    }
+}
+
 test "inhibited frame IRQ is visible for two clocks without asserting IRQ" {
     let a=Synth { pcm:[], seq:29827, blocked:true }
     assert status(mut a)==0
@@ -92,6 +112,21 @@ test "rate written on the DMC reload clock supplies the new period" {
     assert c.bus.synth.countdown==53
 }
 
+test "a jammed CPU still lets the sample channel fetch" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.cpu.halt=true
+    wr(mut c.bus,0x4010,0x4f)
+    wr(mut c.bus,0x4011,127)
+    wr(mut c.bus,0x4012,1)
+    wr(mut c.bus,0x4015,16)
+    let slow=c.clone()
+    frame(mut c)
+    while slow.bus.video.frames==0 { advance(mut slow) }
+    // Looped zero bytes lower the level by two per bit down to one.
+    assert c.cpu.halt && c.bus.synth.dac==1 && freeze(c)==freeze(slow)
+}
+
 test "NTSC DMC get during a pad read deletes one bit and exposes the trailing one" {
     let b=cartridge(board_fixture(0)) ?? return assert false
     let c=power(move b)
@@ -110,6 +145,7 @@ test "NTSC DMC get during a pad read deletes one bit and exposes the trailing on
                     }
                     let data=rd(mut c.bus,0x4016+port.to_u16())
                     got |= (data.to_u16() & 1)<<bit
+                    clock_bus(mut c.bus)
                 }
                 let lower=(1u16<<index)-1
                 assert got==((mask & lower) | ((mask>>1) & ~lower) | 128)
@@ -155,6 +191,52 @@ test "a write after OAM DMA is armed cannot let the next read bypass the stall" 
     assert c.bus.cycles-before>=514
 }
 
+test "reset cancels an OAM transfer that has not started" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    for i in 0u64..256 { c.bus.memory[512+i]=0xa7 }
+    wr(mut c.bus,0x4014,2)
+    let start=c.bus.cycles
+    reset_button(mut c)
+    assert c.bus.cycles==start+7 && c.bus.video.oam==zeros(256)
+}
+
+test "reset drops a requested and a buffered sample byte" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    wr(mut c.bus,0x4010,0x4f)
+    wr(mut c.bus,0x4015,16)
+    for _ in 0..1000 { let _=rd(mut c.bus,0) }
+    assert c.bus.synth.buffered && c.bus.synth.left!=0
+    // Either a fetch is due or the last bit is about to request one.
+    for due in [false,true] {
+        let d=c.clone()
+        if due { d.bus.synth.request_at=d.bus.cycles }
+        else { d.bus.synth.bits=1; d.bus.synth.countdown=2 }
+        let start=d.bus.cycles
+        reset_button(mut d)
+        assert d.bus.cycles==start+7
+        assert !d.bus.synth.buffered && d.bus.synth.request_at==NO_DMA && !d.bus.synth.aborted
+    }
+}
+
+test "reset keeps the low bit of the sample level and restarts the triangle" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    wr(mut c.bus,0x4010,0x0f)
+    wr(mut c.bus,0x4011,0x7f)
+    // Seven bits of the old sample byte have yet to raise the level.
+    c.bus.synth.shift=127
+    c.bus.synth.bits=7
+    c.bus.synth.quiet=false
+    c.bus.synth.voices[2].phase=19
+    reset_button(mut c)
+    assert c.bus.synth.bits==8
+    for _ in 0..2000 { let _=rd(mut c.bus,0) }
+    assert c.bus.synth.dac==1 && c.bus.synth.voices[2].phase==0
+    assert c.bus.synth.rate==0x0f
+}
+
 // NES-001 clocks on the release of /OE, once per contiguous read group.
 // See https://forums.nesdev.org/viewtopic.php?p=275468#p275468
 test "DMC address selects which controller sees a gap in output enable" {
@@ -180,6 +262,48 @@ test "DMC address selects which controller sees a gap in output enable" {
     }
 }
 
+// An indexed read-modify-write reads its port on two adjacent cycles, without
+// any DMA. Both cycles see the same bit.
+test "an indexed shift on a controller port clocks the pad once" {
+    for port in 0u64..2 {
+        for op in [0x4eu8,0x5e] {
+            let raw=board_fixture(0)
+            raw[16]=op; raw[17]=0x16+port.to_u8(); raw[18]=0x40
+            let b=cartridge(raw) ?? return assert false
+            let c=power(move b)
+            c.cpu.pc=0x8000
+            c.cpu.p |= 1
+            c.bus.serial=[0xa6,0xa6]
+            advance(mut c)
+            assert c.bus.cycles==if op==0x4e { 13u64 } else { 14 }
+            assert c.cpu.p & 1==0
+            assert c.bus.serial[port]==0xd3 && c.bus.serial[1-port]==0xa6
+        }
+    }
+}
+
+// A Zapper has no shift register. The CPU keeps the light it sees on the last
+// cycle, even if the DMC get decodes $4017 and holds /OE low throughout.
+test "a DMC stall returns the zapper's light from its last cycle" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.accessory=aim(100,100,0)
+    c.bus.video.colors[0]=0x20
+    for low in [0u16,0x17] {
+        for start in [85u16,90] {
+            for i in 0u64..c.bus.video.frame.len() { c.bus.video.frame[i]=15 }
+            c.bus.video.line=100
+            c.bus.video.dot=start
+            c.bus.cycles=80
+            c.bus.synth=Synth { pcm:[], left:1, request_at:80, location:0xc000+low }
+            let data=rd(mut c.bus,0x4017)
+            // The beam lights the fourth pixel at dot 101, inside the stall.
+            assert c.bus.cycles==84 && c.bus.video.dot==start+12
+            assert data & 8==if start==85 { 8 } else { 0 }
+        }
+    }
+}
+
 test "a cancelled DMC request stretches one controller read without an extra clock" {
     let b=cartridge(board_fixture(0)) ?? return assert false
     let c=power(move b)
@@ -191,6 +315,41 @@ test "a cancelled DMC request stretches one controller read without an extra clo
         assert c.bus.cycles==before+2
         assert bit==1 && c.bus.serial[port]==130 && c.bus.serial[1-port]==5
     }
+}
+
+// The halted CPU repeats a stalled $4015 read, which clears an older flag.
+// Put the sequencer's last IRQ clock inside the stall so that the final
+// read sees the flag. It still has to clear before the next read.
+// https://www.nesdev.org/wiki/APU#Status
+test "a status read stalled by DMC releases the frame IRQ before the span ends" {
+    let seen=0u64
+    for offset in 2u64..4 {
+        for phase in 0u16..12 {
+            let b=cartridge(board_fixture(0)) ?? return assert false
+            let fast=power(move b)
+            fast.bus.batch=true
+            fast.bus.synth.seq=29828-phase
+            fast.bus.synth.left=1
+            fast.bus.synth.request_at=fast.bus.cycles+offset
+            plan_audio(mut fast.bus)
+            let slow=fast.clone()
+            slow.bus.batch=false
+            let stalled:u8=0
+            for i in 0u64..16 {
+                let address=if i==offset || i==offset+4 { 0x4015u16 } else { 0u16 }
+                let value=rd(mut fast.bus,address)
+                assert value==rd(mut slow.bus,address) && fast.bus.cycles==slow.bus.cycles
+                assert fast.bus.sampled==slow.bus.sampled
+                if i==offset { stalled=value }
+                if i==offset+4 && stalled & 64!=0 && value & 64==0 { seen+=1 }
+            }
+            sync_video(mut fast.bus)
+            sync_audio(mut fast.bus)
+            sync_audio(mut slow.bus)
+            assert freeze(fast)==freeze(slow)
+        }
+    }
+    assert seen!=0
 }
 
 test "an empty second NES port keeps D0 low on strobe, overreads and a DMC collision" {
@@ -215,4 +374,69 @@ test "an empty second NES port keeps D0 low on strobe, overreads and a DMC colli
         assert rd(mut c.bus,0x4017) & 31==0
     }
     assert c.bus.synth.buffered
+}
+
+// The chip can raise this interrupt only on a put, so never during the get
+// that ends the sample. blargg's 7-dmc_basics test 19 reads the flag before
+// the second put, which leaves the first. An instruction whose final cycle
+// was stalled has polled by then, so the next one still runs. So has a taken
+// branch stalled on its operand. No console test measures this directly.
+// RAM holds a taken BCC, LDA $4015 and a row of INX.
+// https://github.com/emu-russia/breaks/blob/ae0f1726ce972065adcbc236b2d22db31be752f6/HDL/APU/dpcm.v#L323-L327
+// https://github.com/christopherpow/nes-test-roms/blob/95d8f621ae55cee0d09b91519a8989ae0e64753b/apu_test/source/7-dmc_basics.s#L169-L182
+test "a sample that ends under an instruction's last cycle interrupts after the next one" {
+    let starts=[515u16,515,512,510]
+    let stalls=[0u64,1,3,1]
+    let counts=[1u64,2,2,2]
+    for batch in [false,true] {
+        for i in 0u64..4 {
+            let b=cartridge(board_fixture(0)) ?? return assert false
+            let c=power(move b)
+            for at in 515u64..523 { c.bus.memory[at]=0xe8 }
+            c.bus.memory[510]=0x90
+            c.bus.memory[512]=0xad
+            c.bus.memory[513]=0x15
+            c.bus.memory[514]=0x40
+            c.cpu.pc=starts[i]
+            c.cpu.p=0
+            c.bus.batch=batch
+            c.bus.synth.rate=128
+            c.bus.synth.left=1
+            c.bus.synth.request_at=c.bus.cycles+stalls[i]
+            if batch { plan_audio(mut c.bus) }
+            let count=0u64
+            while !c.bus.irq && count<8 { advance(mut c); count+=1 }
+            assert c.bus.synth.buffered && c.bus.synth.dmc_irq
+            assert count==counts[i]
+        }
+    }
+}
+
+test "batched sprite DMA preserves OAM wrapping, the data bus and DMC collisions" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let start=power(move b)
+    start.bus.video.mask=30
+    start.bus.video.pointer=247
+    start.bus.video.count=2
+    start.bus.video.slots[1]=4
+    start.bus.dma=26
+    start.bus.synth.audible=true
+    for i in 0u64..256 { start.bus.memory[512+i]=(i*29+3).to_u8() }
+    for line in [242u16,255,259] {
+        for offset in [0u64,1,2,3,4,55,112,113,114,254,509,510,511,512,513,900] {
+            let fast=start.clone()
+            fast.bus.video.line=line
+            fast.bus.video.dot=offset.to_u16()%341
+            fast.bus.synth.left=1
+            fast.bus.synth.request_at=fast.bus.cycles+offset
+            let slow=fast.clone()
+            fast.bus.batch=true
+            plan_audio(mut fast.bus)
+            assert rd(mut fast.bus,0x8000)==rd(mut slow.bus,0x8000)
+            sync_audio(mut fast.bus)
+            sync_video(mut fast.bus)
+            assert fast.bus.synth.pcm==slow.bus.synth.pcm
+            assert freeze(fast)==freeze(slow)
+        }
+    }
 }

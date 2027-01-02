@@ -14,10 +14,14 @@ test "Four Score shifts both ports independently and restores in the middle of a
     let _=rd(mut c.bus,0)
     let _=rd(mut c.bus,0)
     c.bus.accessory=FOUR_SCORE
-    for i in 0u8..11 { assert rd(mut c.bus,0x4016) & 1 == ((0x083781u32>>i) & 1).to_u8() }
+    for i in 0u8..11 {
+        assert rd(mut c.bus,0x4016) & 1 == ((0x083781u32>>i) & 1).to_u8()
+        clock_bus(mut c.bus)
+    }
     let saved=freeze(c)
     for _ in 0..2 {
         for i in 0u8..32 {
+            clock_bus(mut c.bus)
             let bit=rd(mut c.bus,0x4017) & 1
             assert bit==((0xff04a53eu32>>i) & 1).to_u8()
             if i>=11 { assert rd(mut c.bus,0x4016) & 1 == ((0xff083781u32>>i) & 1).to_u8() }

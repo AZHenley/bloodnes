@@ -28,9 +28,16 @@ struct Bus {
     mat_shift: u16 = 0
     // Second controller byte and Four Score signature behind each pad.
     tails: [u16;2] = [0,0]
+    // The latest controller port read. A read of the same port on the next
+    // cycle continues its /OE pulse. A restored snapshot starts a new one.
+    pad_port: u16 = 0
+    pad_cycle: u64 = 0
+    pad_data: u8 = 0
     // Transient only during frame(). A pending span contains no CPU
     // accesses to video memory or changes to cartridge mapping.
     batch: bool = false
+    // Valid only until stable_until, like the queued dot budget.
+    track_a12: bool = false
     queued: u16 = 0
     // Exclusive CPU deadline. No interrupt line or sampled input can
     // change before it, and no pending DMA can stall a read.
@@ -83,11 +90,21 @@ fn sample_interrupts(mut b: Bus) {
     b.sampled=b.board.irq || b.synth.frame_irq || b.synth.dmc_irq
 }
 
-fn apply_render_mask(mut p: Video, next: u16) {
+// A taken branch acts on an earlier poll than its last clock. Planned
+// clocks repeat the stored sample, so end the span if the line moved.
+@inline(always)
+fn hold_sample(mut b: Bus, level: bool) {
+    if b.sampled!=level { b.sampled=level; b.stable_until=0 }
+}
+
+fn apply_render_mask(mut p: Video, mut b: Board, next: u16) {
     let mask=(next & 255).to_u8()
     if p.mask & 24 != 0 && mask & 24 == 0 { pause_objects(mut p) }
     if p.mask & 24 == 0 && mask & 24 != 0 { resume_objects(mut p) }
     p.mask=mask
+    // The address pins carry v while rendering is off and the current
+    // fetch while it is on. The switch can move A12 by itself.
+    address_line(mut b,if rendering(p) { rendering_bus(p,p.dot+(p.dot & 1)) } else { p.v },p.ticks)
 }
 
 fn sync_video(mut b: Bus) {
@@ -151,11 +168,45 @@ fn pal_dot(mut b: Bus) {
     }
 }
 
+// During sprite fetches each pattern address uses the same A12 level
+// for 8x8 sprites. In 8x16 mode the tile number chooses the pattern
+// table. Stop before the first slot that would change that sequence.
+@overflow(wrap)
+fn plan_sprites(mut b: Bus, d: u16) {
+    if b.board.irq && !b.sampled { return }
+    let high=b.board.high
+    if high && (d<259 || mc_acc(b.board) || b.board.id==64) { return }
+    let control=b.video.control
+    // Dot 325 is the first background pattern fetch. The intervening
+    // nametable fetches drive A12 low, as in background rendering.
+    let end=325u16
+    if control & 32 == 0 {
+        if (control & 8 != 0)!=high { return }
+    } else {
+        // First pattern fetch on or after the next CPU cycle.
+        let at=((d+5) & ~7u16)+5
+        while at<320 {
+            let slot=((at-257)>>3).to_u64()
+            if (fetch_byte(b.video,slot*4+1) & 1 != 0)!=high {
+                end=at
+                break
+            }
+            at+=8
+        }
+    }
+    if end==325 && (control & 16 != 0)==high { end=340 }
+    if end>=d+6 {
+        plan_clocks(mut b,end-d)
+        b.track_a12=high
+    }
+}
+
 // Bound the span by the last complete three-dot group and the next
 // audio event. I/O invalidates the plan early.
 @inline(always)
 @overflow(wrap)
 fn plan_clocks(mut b: Bus, dots: u16) {
+    b.track_a12=false
     if b.audio_due!=0 && !b.board.running && b.board.irq_delay==0 && b.polling==b.strobe && b.dma==256 {
         let limit=b.cycles+(dots/3).to_u64()
         // A stable clock always advances three dots. Hand the next
@@ -171,10 +222,23 @@ fn plan_clocks(mut b: Bus, dots: u16) {
 
 @inline(always)
 @overflow(wrap)
-fn stable_clock(mut b: Bus) {
-    b.queued+=3
-    b.video.dot+=3
-    b.cycles+=1
+fn stable_clocks(mut b: Bus, clocks: u64) {
+    let dots=clocks.to_u16()*3
+    b.queued+=dots
+    b.video.dot+=dots
+    b.cycles+=clocks
+    if b.track_a12 && dots!=0 { background_a12(mut b,dots) }
+}
+
+@inline(never)
+@overflow(wrap)
+fn background_a12(mut b: Bus, dots: u16) {
+    // The last processed dot is dot-1. A12 falls on tile phase 1
+    // and rises on phase 5. Preserve the falling timestamp even if
+    // a CPU access ends this run halfway through a tile.
+    let age=(b.video.dot-2) & 7
+    b.board.high=age>=4
+    if age<dots { b.board.low_since=b.video.ticks+(b.queued-1-age).to_u64() }
 }
 
 // A normal CPU cycle contains three dots and no PPU register write.
@@ -183,7 +247,7 @@ fn stable_clock(mut b: Bus) {
 @inline(always)
 fn clock_bus(mut b: Bus) {
     if b.cycles<b.stable_until {
-        stable_clock(mut b)
+        stable_clocks(mut b,1)
         return
     }
     resume_devices(mut b)
@@ -209,6 +273,16 @@ fn resume_devices(mut b: Bus) {
         // the first falling edge until the next register or sprite fetch.
         if b.board.mmc3 && (b.video.control & 16 != 0 || b.board.high) && b.video.mask & 24 != 0 {
             poll_fetch(mut b,d,false)
+            // Once the first pattern fetch has raised A12, each low
+            // pulse lasts four dots. No further rise can pass the
+            // twelve-dot filter in this stretch of background tiles.
+            // MC-ACC counts falls and RAMBO-1 has its own edge rules.
+            // A rise after the poll on this clock still needs a fresh IRQ sample.
+            if d>=3 && b.board.high && b.video.control & 16 != 0 && !mc_acc(b.board) && b.board.id!=64 &&
+                (!b.board.irq || b.sampled) {
+                plan_clocks(mut b,257-d)
+                b.track_a12=true
+            }
         }
         else {
             sample_interrupts(mut b)
@@ -225,6 +299,7 @@ fn resume_devices(mut b: Bus) {
         // address edges on their original clocks and defer pixel work.
         if b.board.mmc3 && b.video.mask & 24 != 0 {
             poll_fetch(mut b,d,d<=317)
+            if d<=317 { plan_sprites(mut b,d) }
         } else {
             sample_interrupts(mut b)
             plan_clocks(mut b,340-d)
@@ -273,6 +348,7 @@ fn clock_devices(mut b: Bus, line: u16, d: u16, delayed: bool) {
         sample_interrupts(mut b)
         let pending=b.video.port
         b.video.port=0
+        release_control(mut b.video,pending)
         port_dots(mut b.video,mut b.board,pending,b.video.pending_mask,pins)
         b.video.pending_mask=0
     } else if line<240 && d>=1 && d<=253 {
@@ -292,7 +368,7 @@ fn clock_devices(mut b: Bus, line: u16, d: u16, delayed: bool) {
             b.video.pointer=0
             if d>=262 && d<=264 { start_patterns(mut b.video) }
             let slot=(d-257)>>3
-            if slot<b.video.count.to_u16() || b.video.frozen || b.video.oam_row!=0 {
+            if slot<object_slots(b.video,b.board).to_u16() {
                 let fetch=d+(d & 1)
                 for at in [fetch,fetch+2] {
                     if at<=d+2 && (at & 7 == 6 || at & 7 == 0) {
@@ -304,7 +380,7 @@ fn clock_devices(mut b: Bus, line: u16, d: u16, delayed: bool) {
         }
         b.video.dot=d+3
         b.video.ticks+=3
-    } else if line>=240 && line<261 && d<=337 && (line!=241 || d>1) {
+    } else if line>=240 && line<261 && d<=337 && (line>241 || d>1) {
         sample_interrupts(mut b)
         if b.batch && (b.board.id!=5 || b.board.timer==0) { plan_clocks(mut b,340-d) }
         b.video.ticks+=3
@@ -333,7 +409,7 @@ fn sample_due(b: Bus) -> bool {
 }
 
 fn rd(mut b: Bus, a: u16) -> u8 {
-    if b.cycles<b.stable_until { stable_clock(mut b) }
+    if b.cycles<b.stable_until { stable_clocks(mut b,1) }
     else {
         if b.dma<256 || (b.cycles>=b.synth.request_at && (!b.board.pal || b.synth.aborted)) { return dma_rd(mut b,a) }
         resume_devices(mut b)
@@ -355,24 +431,23 @@ fn dma_rd(mut b: Bus, a: u16) -> u8 {
     if b.synth.aborted && b.dma==256 {
         if b.cycles==b.synth.request_at {
             clock_bus(mut b)
-            // No DMA get separates the halt from the resumed read.
-            // The pad sees a single continuous /OE pulse.
-            if a!=0x4016 && a!=0x4017 { let _=read_port(mut b,a) }
+            let _=read_port(mut b,a)
         }
         b.synth.aborted=false
         b.synth.request_at=NO_DMA
         clock_bus(mut b)
         return read_port(mut b,a)
     }
-    let prior=b.latch
-    transfer(mut b,a)
-    if a==0x4015 {
-        clock_bus(mut b)
-        b.resume_cycle=b.cycles
-        return (prior & 32) | read_status(mut b)
-    }
+    // The sample interrupt rises on the put after the last get. That put is
+    // the resumed read, whose own poll looks at the cycle before it.
+    let rising=transfer(mut b,a)
+    if rising { b.synth.dmc_irq=false }
     b.resume_cycle=b.cycles+1
     clock_bus(mut b)
+    if rising { b.synth.dmc_irq=true; b.stable_until=0 }
+    // Bit 5 floats at the level the fetch left on the internal data
+    // bus. The sample buffer received the same byte.
+    if a==0x4015 { return (b.synth.byte & 32) | read_status(mut b) }
     read_port(mut b,a)
 }
 
@@ -405,26 +480,59 @@ fn dma_read(mut b: Bus, held: u16, address: u16) -> u8 {
         return (internal & 32) | read_status(mut b)
     }
     if reg==0x4016 || reg==0x4017 {
-        if reg==held { return data }
+        // A get that decodes the held port keeps its /OE low. Decoding
+        // any other register releases it, so the resumed read clocks again.
         let input=read_port(mut b,reg)
-        if address<8192 { b.latch=data; return data }
+        if reg==held || address<8192 { b.latch=data; return data }
         return input
     }
     data
 }
 
+// Transfer complete get/put pairs from internal RAM while OAM is idle.
+// Return to individual clocks at a scanline, audio event or DMC request.
+@overflow(wrap)
+fn sprite_copy(mut b: Bus, page: u16, first: u16) -> u16 {
+    if b.video.dot>334 || b.video.port!=0 || b.video.pending_mask!=0 || b.board.id==5 { return first }
+    plan_clocks(mut b,340-b.video.dot)
+    if b.stable_until<b.cycles+2 { return first }
+    let count=(b.stable_until-b.cycles)>>1
+    if count>256-first.to_u64() { count=256-first.to_u64() }
+    sample_interrupts(mut b)
+    stable_clocks(mut b,count*2)
+    sync_video(mut b)
+    let base=((page & 7)*256+first).to_u64()
+    let bytes=b.memory[base..base+count]
+    for v in bytes { put_oam(mut b.video,v) }
+    b.latch=bytes[count-1]
+    b.video.io=b.latch
+    b.video.refreshed=b.video.ticks
+    first+count.to_u16()
+}
+
 // Both DMA units can halt, align and advance concurrently. Only a DMC get
 // steals a bus cycle from OAM. Its paired put then has no byte to send.
-fn transfer(mut b: Bus, held: u16) {
+// Returns whether the final cycle was a get that ended a sample with an IRQ.
+fn transfer(mut b: Bus, held: u16) -> bool {
     let page=b.dma
     b.dma=256
     let index:u16=if page<256 { 0 } else { 256 }
     let pending=false
     let byte:u8=0
     let initial=true
+    let ended=false
     let delay:u8=0
     while index<256 || sample_due(b) {
         let get=b.cycles & 1 == 0
+        if get && !initial && delay==0 && page<32 && held & 0xffe0 != 0x4000 &&
+            b.batch && !b.board.pal && b.video.line>=242 && b.video.line<261 && index<256 {
+            let next=sprite_copy(mut b,page,index)
+            if next!=index {
+                index=next
+                ended=false
+                continue
+            }
+        }
         let request=sample_due(b)
         let fetch=request && delay==2 && get
         if request && delay<2 { delay+=1 }
@@ -445,16 +553,11 @@ fn transfer(mut b: Bus, held: u16) {
             video_write(mut b.video,mut b.board,4,byte)
             pending=false
             index+=1
-        } else if held!=0x4016 && held!=0x4017 {
-            let _=read_port(mut b,held)
-        } else if initial && (page<256 || b.synth.location & 31 != held & 31) {
-            // On NES-001 the DMC get only releases /OE if it decodes a
-            // different register. Otherwise the resumed CPU read
-            // accounts for the whole pulse. OAM always interrupts it.
-            let _=read_port(mut b,held)
-        }
+        } else { let _=read_port(mut b,held) }
         initial=false
+        ended=fetch && b.synth.dmc_irq
     }
+    ended
 }
 
 // A status poll only needs sprite hit and overflow from queued pixels.
@@ -500,15 +603,27 @@ fn read_port(mut b: Bus, a: u16) -> u8 {
         b.latch=video_read(mut b.video,a & 7)
         if a & 7 == 2 && b.video.line==241 && b.video.dot<=3 { b.video.nmi=false; b.edge=false }
     } else if a == 0x4016 || a == 0x4017 {
+        // NES-001 clocks a pad once per contiguous run of reads. /OE stays
+        // low through adjacent cycles that read the same port. A Zapper has
+        // nothing to clock, so every cycle samples its light.
+        // https://www.nesdev.org/wiki/DMA#Register_conflicts
+        let held=b.pad_port==a && b.pad_cycle+1==b.cycles
+        b.pad_port=a
+        b.pad_cycle=b.cycles
+        if held && (a==0x4016 || b.accessory & 65536 == 0) {
+            b.latch=(b.latch & 224) | b.pad_data
+            return b.latch
+        }
+        b.pad_data=0
         if a==0x4017 && b.accessory!=0 && b.accessory & FOUR_SCORE == 0 {
             // An empty NES port reads low indefinitely, including DMC
             // overreads that would shift ones out of a standard pad.
             if b.accessory==UNPLUGGED { b.latch &= 224; return b.latch }
             sync_video(mut b)
-            let reading=if b.accessory & MAT_ATTACHED != 0 { mat_read(mut b) }
+            b.pad_data=if b.accessory & MAT_ATTACHED != 0 { mat_read(mut b) }
                 else if b.accessory & PADDLE_ATTACHED != 0 { paddle_read(mut b) }
                 else { zapper_read(b.video,b.accessory) }
-            b.latch=(b.latch & 224) | reading
+            b.latch=(b.latch & 224) | b.pad_data
             return b.latch
         }
         let port = (a & 1).to_u64()
@@ -521,6 +636,7 @@ fn read_port(mut b: Bus, a: u16) -> u8 {
             }
             b.serial[port]=incoming | (b.serial[port]>>1)
         }
+        b.pad_data=bit
         b.latch = (b.latch & 224) | bit
     } else if a == 0x4015 { return (b.latch & 32) | read_status(mut b) }
     else {
@@ -546,10 +662,11 @@ fn wr(mut b: Bus, a: u16, value: u8) {
         let pins=port_latch(b.video,b.board)
         dot(mut b.video,mut b.board)
         sample_interrupts(mut b)
-        // Changes to rendering propagate four dots after the CPU
-        // write. Preserve the previous transition across an RMW pair.
+        // Preserve the previous mask transition across an RMW pair,
+        // including a layer switch that leaves rendering enabled.
         let port=b.video.port
         b.video.port=0
+        release_control(mut b.video,port)
         let mask=b.video.mask
         let pending=b.video.pending_mask
         let next=0u16
@@ -560,14 +677,14 @@ fn wr(mut b: Bus, a: u16, value: u8) {
         if a & 7 == 7 && port & (BEGIN_READ | COMPLETE_READ) != 0 && !rendering(b.video) {
             if port & COMPLETE_READ != 0 { refill(mut b.video,mut b.board) }
             if port & BEGIN_READ != 0 { refill(mut b.video,mut b.board) }
-            port &= RELOAD_V
+            port &= ~(BEGIN_READ | COMPLETE_READ)
         }
         if b.board.id==5 && a==0x2001 {
             if value & 24 == 0 { mmc5_idle(mut b.board) }
             else if mask & 24 == 0 { mmc5_ack_frame(mut b.board) }
         }
         video_write(mut b.video,mut b.board,a & 7,value)
-        if a & 7 == 1 && (pending!=0 || (mask & 24 == 0)!=(value & 24 == 0)) {
+        if a & 7 == 1 && b.video.flags & HELD == 0 && (pending!=0 || mask!=value) {
             next=256+value.to_u16()
             b.video.mask=mask
         }
@@ -582,7 +699,7 @@ fn wr(mut b: Bus, a: u16, value: u8) {
     }
     // The DMC divider samples the new period on the write clock.
     // IRQ acknowledgement still takes place after interrupt polling.
-    if a==0x4010 { b.synth.rate=value }
+    if a==0x4010 { sync_audio(mut b); b.synth.rate=value }
     clock_bus(mut b)
     b.latch = value
     if a>=8192 { b.stable_until=0 }
@@ -608,7 +725,11 @@ fn wr(mut b: Bus, a: u16, value: u8) {
     else if b.board.id==5 && a>=0x5000 { mmc5_write(mut b.board,mut b.video,a,value) }
     else if a >= 32768 {
         if vrc6(b.board.id) && a>=0x9000 && a<0xc000 { sync_audio(mut b) }
+        let sound=b.board.id==69 && a>=0xc000
+        if sound { sync_audio(mut b) }
         switch_bank(mut b.board,a,value,b.cycles)
+        // The first 5B write shortens the deadline to single samples.
+        if sound && b.audio_due!=0 { plan_audio(mut b) }
     }
     else if a>=0x4020 {
         if a>=0x6000 { work_write(mut b.board,a,value) }
@@ -634,9 +755,9 @@ struct Console {
 
 // Set the raster position before the first opcode without shifting
 // the CPU, DMA or APU clocks. This is a replay alignment parameter.
+// PPU ticks stay in step with the CPU clock for the RAMBO-1 counter.
 fn startup_raster(mut p: Video, first_dot: u16, odd: bool) {
     p.dot=first_dot
-    p.ticks=first_dot.to_u64()
     p.odd_origin=odd
     for i in 1u64..p.dot.to_u64() { p.frame[i-1]=p.colors[0] }
 }
@@ -666,11 +787,12 @@ fn power(move board: Board) -> Console {
 // restores need not repeat at each instruction boundary.
 @inline(always)
 fn advance(mut c: Console) {
-    if c.cpu.halt { clock_bus(mut c.bus); return }
+    // A jammed CPU keeps reading, so the APU can still fetch samples.
+    if c.cpu.halt { let _=rd(mut c.bus,0xffff); return }
     // The PAL 2A07 synchronizes DMC stalls to opcode fetches. A pad
     // read in the middle of an instruction must not shift twice.
     if c.bus.board.pal && c.bus.dma==256 && sample_due(c.bus) {
-        transfer(mut c.bus,c.cpu.pc)
+        let _=transfer(mut c.bus,c.cpu.pc)
     }
     if (c.bus.edge && !c.bus.defer_nmi) || c.bus.irq {
         let nmi=take_edge(mut c.bus)
@@ -687,6 +809,16 @@ fn advance(mut c: Console) {
     c.bus.irq = sampled==0 && c.bus.sampled
 }
 
+// A register access may have ended the previous plan without changing
+// any pins. Do not resume until the interrupt sample is current and no
+// DMA, controller transition or delayed PPU access is outstanding.
+@inline(always)
+fn quiet_bus(b: Bus) -> bool {
+    b.dma==256 && b.video.port==0 && b.video.pending_mask==0 && b.polling==b.strobe &&
+    !b.video.nmi && !b.board.running && b.board.irq_delay==0 &&
+    b.sampled==(b.board.irq || b.synth.frame_irq || b.synth.dmc_irq)
+}
+
 fn frame(mut c: Console) {
     let at=c.bus.video.frames
     // VRC6 and N163 can source nametables from CHR. Keep these,
@@ -694,7 +826,17 @@ fn frame(mut c: Console) {
     let id=c.bus.board.id
     c.bus.batch=id!=68 && id!=19 && id!=93 && id!=96 && id!=185 && !vrc6(id) && (id!=5 || !c.bus.board.pal)
     plan_audio(mut c.bus)
+    // FDS executes from disk RAM. cpu_span checks MMC5 mapping and vector reads.
+    let direct=id!=20
     while at==c.bus.video.frames {
+        // Amortize entry over several instructions. A completed status
+        // poll can resume here. Otherwise step the boundary instruction.
+        if direct && c.cpu.pc>=0x8000 &&
+            !c.bus.edge && !c.bus.irq && !c.cpu.halt && (!c.bus.sampled || c.cpu.p & 4 != 0) {
+            let end=cpu_deadline(c.bus)
+            if end>=c.bus.cycles+10 && (c.bus.stable_until>=c.bus.cycles+10 || quiet_bus(c.bus)) &&
+                cpu_span(mut c,end) { continue }
+        }
         let pc=c.cpu.pc
         advance(mut c)
         if wait_target(pc,c.cpu.pc) && c.bus.batch && id!=5 && at==c.bus.video.frames {
@@ -727,24 +869,55 @@ fn reset_button(mut c: Console) {
         // MMC5 reset clears split control and scroll, retaining $5202.
         c.bus.board.extra_banks[0]=0
         c.bus.board.extra_banks[1]=0
-        c.bus.board.m5=Mmc5 { ram_bytes:c.bus.board.m5.ram_bytes }
-        mmc5_ack_frame(mut c.bus.board)
+        // CHR and the lower PRG banks, nametables, fill mode, multiplier,
+        // compare line and pending flag have no reset detection either.
+        c.bus.board.m5.mode=3
+        c.bus.board.m5.key1=1
+        c.bus.board.m5.key2=2
+        c.bus.board.m5.ex_mode=3
+        c.bus.board.m5.upper=0
+        c.bus.board.m5.registers[4]=255
         c.bus.board.irq=false
         c.bus.board.armed=false
-        c.bus.board.latch=0
+        mmc5_idle(mut c.bus.board)
         mmc5_banks(mut c.bus.board)
     }
-    c.bus.video.port=0
-    c.bus.video.pending_mask=0
-    c.bus.video.mask=0
-    c.bus.video.control=0
-    c.bus.video.second=false
-    c.bus.video.nmi=false
+    // On an NES-001 the button also drives the PPU reset pin. A Famicom,
+    // and with it the Disk System, keeps drawing. The new picture starts
+    // with a full-length frame. The address v and video memory stay.
+    if c.bus.board.id!=20 {
+        c.bus.video.port=0
+        c.bus.video.pending_mask=0
+        c.bus.video.mask=0
+        c.bus.video.control=0
+        c.bus.video.second=false
+        c.bus.video.nmi=false
+        c.bus.video.line=0
+        c.bus.video.dot=0
+        c.bus.video.odd_origin=!c.bus.board.pal && c.bus.video.frames & 1 == 0
+        c.bus.video.t=0
+        c.bus.video.fine=0
+        c.bus.video.buffer=0
+        c.bus.video.inhibit=false
+        // The new picture has the number of the one it cut off. Single
+        // dots may have drawn over rows cached under that number.
+        c.bus.video.rows=[]
+    }
     c.bus.synth.frame_irq=false
     sound_write(mut c.bus.synth,0x4015,0,c.bus.cycles)
     c.bus.synth.pending=0
     c.bus.synth.five=c.bus.synth.next_five
     c.bus.synth.seq=0
+    // The sample level keeps its low bit and the triangle returns to its
+    // first step. No buffered sample byte or requested DMA survives.
+    c.bus.synth.dac &= 1
+    c.bus.synth.voices[2].phase=0
+    c.bus.synth.buffered=false
+    c.bus.synth.quiet=true
+    c.bus.synth.bits=8
+    c.bus.synth.request_at=NO_DMA
+    c.bus.synth.aborted=false
+    c.bus.dma=256
     let _=rd(mut c.bus,c.cpu.pc)
     let _=rd(mut c.bus,c.cpu.pc)
     for _ in 0..3 {

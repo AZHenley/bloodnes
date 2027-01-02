@@ -248,6 +248,31 @@ test "successive PPUMASK writes apply both transitions in order" {
     assert c.bus.video.mask==0 && c.bus.video.pending_mask==0
 }
 
+test "blanking during sprite evaluation leaves OAMDATA at the next byte" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let base=power(move b)
+    base.bus.video.line=12
+    base.bus.video.dot=1
+    base.bus.video.mask=30
+    // The first sprites match this line. Each match consumes four byte
+    // reads. A miss takes one read and skips the rest of the sprite.
+    for matches in [0u64,1,4] {
+        for i in 0u64..64 { base.bus.video.oam[i*4]=if i<matches { 12 } else { 248 } }
+        for stop in 65u16..259 {
+            let c=base.clone()
+            while c.bus.video.dot<stop-5 { dot(mut c.bus.video,mut c.bus.board) }
+            wr(mut c.bus,0x2001,0)
+            clock_bus(mut c.bus)
+            let pairs=(stop.to_u64()-65)/2
+            let bytes=if pairs<4*matches { pairs } else { 4*matches }
+            let addr=if stop==65 || stop==258 { 0u64 } else { (bytes+4*(pairs-bytes)+1) & 255 }
+            assert c.bus.video.pointer.to_u64()==addr
+            wr(mut c.bus,0x2004,0xe1)
+            assert c.bus.video.oam[addr]==0xe1
+        }
+    }
+}
+
 test "sprite output resumes with only the clipped tail in either direction" {
     let p=display()
     for data in [0x90ff00c0u32,0xd0ff0003u32] {
@@ -271,28 +296,269 @@ test "background serial input is replaced on tile reload" {
     assert p.pixels & 0xffffffff==0
 }
 
-test "scanline zero fetch uses retained sprites only after a missed clear" {
+// Each dot runs alone. Scanline 239 has already selected the sprites.
+priv fn finish_pre_render(mut p: Video, mut b: Board) {
+    while p.line==261 { dot(mut p,mut b) }
+}
+
+test "the pre-render line fetches retained sprites on long and short frames" {
     let b=cartridge(board_fixture(0)) ?? return assert false
     b.chr[5]=160
-    for mode in 0u64..3 {
-        let p=display()
-        p.dot=1
-        p.line=261
-        p.frames=mode
-        p.count=1
-        p.zero=true
-        p.oam[3]=32
-        if mode==2 { p.mask=24 }
-        while p.line==261 {
-            if p.dot==112 { p.mask=24 }
-            dot(mut p,mut b)
+    for frames in 0u64..2 {
+        for start in [1u16,112] {
+            let p=display()
+            p.line=261
+            p.dot=1
+            p.frames=frames
+            p.count=1
+            p.zero=true
+            p.oam[3]=32
+            while p.dot<start { dot(mut p,mut b) }
+            p.mask=24
+            finish_pre_render(mut p,mut b)
+            // The sprite zero latch survives if rendering is off at dot 66.
+            let ink=if start==1 { 17u8 } else { 145u8 }
+            assert p.count==1 && p.objects[34]==ink && p.objects[33]==0
+            // A skipped dot moves only the first pixel.
+            assert p.objects[0]==(if frames==0 { 0 } else { ink })
+            assert p.objects[32]==(if frames==0 { ink } else { 0 })
         }
-        if mode==0 {
-            assert p.objects[0]==0 && p.objects[32]==145 && p.objects[34]==145
-        } else if mode==1 {
-            assert p.objects[0]==145 && p.objects[32]==0 && p.objects[33]==145
-        } else {
-            assert p.count==0 && p.objects[32]==0
+    }
+}
+
+test "a rejected last sprite draws one corner pixel on scanline zero" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    // Flipped both ways, row five of dummy tile $FF starts at bit zero of row two.
+    b.chr[0xff2]=1
+    for frames in 0u64..2 {
+        let p=display()
+        p.mask=24
+        p.line=239
+        p.dot=1
+        p.frames=frames
+        while p.line==239 { dot(mut p,mut b) }
+        assert p.count==0 && secondary(p,0,0)==0 && secondary(p,0,1)==255
+        p.line=261
+        finish_pre_render(mut p,mut b)
+        for x in 0u64..256 {
+            assert p.objects[x]==(if x==(if frames==0 { 255 } else { 0 }) { 61 } else { 0 })
+        }
+    }
+}
+
+test "sprite fetch compares every selected row with the current size" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    for i in 0u64..8192 { b.chr[i]=255 }
+    for big in [false,true] {
+        // Scanline 30 is ten rows below these sprites. Only 8x16 reaches it.
+        let p=display()
+        p.mask=24
+        p.line=30
+        p.control=if big { 32 } else { 0 }
+        for i in 0u64..256 { p.oam[i]=if i & 3 == 0 { 20 } else { 64 } }
+        p.dot=1
+        while p.dot<240 { dot(mut p,mut b) }
+        assert p.count==(if big { 8 } else { 0 })
+        let fast=p.clone()
+        let board=b.clone()
+        p.control^=32
+        fast.control^=32
+        while p.dot<340 { dot(mut p,mut b) }
+        while fast.dot<257 { dot(mut fast,mut board) }
+        fast.dot=340
+        draw_hblank(mut fast,mut board,83)
+        // An 8x8 evaluation leaves one rejected Y, which 8x16 now accepts.
+        for x in 0u64..256 { assert p.objects[x]==(if x==255 && !big { 63 } else { 0 }) }
+        assert fast.objects==p.objects && fast.obj_low==p.obj_low
+    }
+}
+
+test "selecting the last sprite leaves no rejected Y behind" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    for y in [0u8,20] {
+        let p=display()
+        p.mask=24
+        p.line=20
+        for i in 0u64..256 { p.oam[i]=240 }
+        p.oam[252]=y
+        p.dot=1
+        while p.dot<250 { dot(mut p,mut b) }
+        assert p.count==(if y==20 { 1 } else { 0 })
+        // Even dots show the first free byte after evaluation ends.
+        assert oam_data(p)==(if y==20 { 255 } else { 0 })
+    }
+}
+
+test "OAMDATA reads secondary OAM throughout the pre-render line" {
+    let p=display()
+    p.mask=24
+    p.line=261
+    p.count=2
+    p.slots=[8,16,0,0,0,0,0,0]
+    p.scan=256
+    for i in 0u64..256 { p.oam[i]=i.to_u8() }
+    for (d,want) in [(0u16,8u8),(1,255),(64,255),(65,8),(256,8),(257,8),(258,9),(264,11),(267,18),(273,252),(274,255),(281,255),(321,8),(340,8)] {
+        p.dot=d
+        assert oam_data(p)==want
+    }
+    // Rendering stopped between the clear and the fetch resumes at byte zero.
+    p.dot=200
+    rendering_edge(mut p,false)
+    assert p.oam_row==0 && !p.frozen
+}
+
+test "eight retained sprites keep A12 low on the pre-render line" {
+    for count in 7u8..9 {
+        let b=cartridge(board_fixture(4)) ?? return assert false
+        let p=display()
+        p.line=261
+        p.dot=1
+        p.mask=24
+        p.control=32
+        p.count=count
+        b.counter=5
+        // The first empty slot reads dummy tile $FF from $1000.
+        while p.dot<321 { dot(mut p,mut b) }
+        assert b.high==(count==7) && b.counter==(if count==7 { 4 } else { 5 })
+    }
+}
+
+// Super Mario Bros. 3 stops rendering in the sprite fetch of scanline 19, loads
+// a map and starts again in vertical blank 13 frames later. If the old sprites
+// survived, the OAM row copy would turn the rejected Y 248 into a tile number
+// and MMC3 would count the pre-render line twice.
+test "sprites from before a long blank are gone on the pre-render line" {
+    // Eight old sprites with tile 10 would keep MMC3 from counting at all.
+    // AccuracyCoin starts rendering after dot 64 and expects old sprites.
+    for (y,start,counter) in [(248u8,1u16,4u8),(10,1,4),(10,64,4),(10,65,5)] {
+        let b=cartridge(board_fixture(4)) ?? return assert false
+        let p=display()
+        p.line=19
+        p.dot=1
+        p.mask=24
+        p.control=32
+        for i in 0u64..256 { p.oam[i]=y }
+        while p.dot<278 { dot(mut p,mut b) }
+        video_write(mut p,mut b,1,0)
+        assert p.oam_row==13 && secondary(p,0,0)==y
+        p.line=239
+        while p.line==239 { dot(mut p,mut b) }
+        p.line=261
+        while p.dot<start { dot(mut p,mut b) }
+        p.mask=24
+        b.counter=5
+        finish_pre_render(mut p,mut b)
+        assert b.counter==counter
+    }
+}
+
+test "OAM writes in blanking leave the selected copies for the next fetch" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.board.chr[21]=128
+    c.bus.video.mask=24
+    c.bus.video.line=3
+    c.bus.video.dot=1
+    for i in 0u64..256 { c.bus.video.oam[i]=if i & 3 == 0 { 240 } else { 1 } }
+    c.bus.video.oam[252]=0
+    c.bus.video.oam[255]=40
+    while c.bus.video.dot<330 { dot(mut c.bus.video,mut c.bus.board) }
+    video_write(mut c.bus.video,mut c.bus.board,1,0)
+    let before=freeze(c)
+    c.bus.video.pointer=252
+    for v in [0u8,1,2,90] { video_write(mut c.bus.video,mut c.bus.board,4,v) }
+    assert secondary(c.bus.video,0,2)==1 && secondary(c.bus.video,0,3)==40
+    // Snapshots grow by the copied bytes until the next evaluation.
+    let blank=freeze(c)
+    assert blank.len()==before.len()+33
+    assert thaw(mut c,before) && c.bus.video.kept.len()==0
+    assert thaw(mut c,blank) && freeze(c)==blank
+    c.bus.video.line=261
+    c.bus.video.dot=1
+    video_write(mut c.bus.video,mut c.bus.board,1,24)
+    finish_pre_render(mut c.bus.video,mut c.bus.board)
+    assert c.bus.video.objects[40]==21 && c.bus.video.objects[90]==0
+    while c.bus.video.line==0 { dot(mut c.bus.video,mut c.bus.board) }
+    assert c.bus.video.kept.len()==0 && freeze(c).len()==before.len()
+    assert secondary(c.bus.video,0,2)==2 && secondary(c.bus.video,0,3)==90
+}
+
+test "evaluation resumed after an OAM write appends to the kept copies" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let p=display()
+    p.mask=24
+    p.line=20
+    for i in 0u64..256 { p.oam[i]=240 }
+    for i in [0u64,160] { p.oam[i]=20; p.oam[i+3]=10 }
+    p.dot=1
+    while p.dot<80 { dot(mut p,mut b) }
+    video_write(mut p,mut b,1,0)
+    for at in [3u8,163] {
+        video_write(mut p,mut b,3,at)
+        video_write(mut p,mut b,4,99)
+    }
+    video_write(mut p,mut b,1,24)
+    while p.dot<257 { dot(mut p,mut b) }
+    // Only the sprite selected after the writes has the new X.
+    assert p.count==2 && secondary(p,0,3)==10 && secondary(p,1,3)==99
+}
+
+test "batched sprite fetches read the kept copies on the same dots" {
+    for id in [0u8,4] {
+        let board=cartridge(board_fixture(id)) ?? return assert false
+        let fast=power(move board)
+        for i in 0u64..8192 { fast.bus.board.chr[i]=255 }
+        for i in 0u64..256 { fast.bus.video.oam[i]=if i & 3 == 0 { 10 } else { 0 } }
+        fast.bus.video.line=12
+        fast.bus.video.dot=258
+        fast.bus.video.count=1
+        fast.bus.video.scan=256
+        // One sprite was selected. The Y rejected last is copied too, and
+        // the write that hides its sprite comes after the copy.
+        fast.bus.video.pointer=252
+        video_write(mut fast.bus.video,mut fast.bus.board,4,240)
+        fast.bus.video.mask=30
+        let slow=fast.clone()
+        fast.bus.batch=true
+        for _ in 0..27 { clock_bus(mut fast.bus); clock_bus(mut slow.bus) }
+        sync_video(mut fast.bus)
+        assert freeze(fast)==freeze(slow)
+        assert fast.bus.video.objects[0]!=0 && fast.bus.video.objects[255]!=0
+    }
+}
+
+test "the OAM row copy at rendering start moves one secondary OAM byte" {
+    let p=display()
+    p.line=261
+    p.count=8
+    for i in 0u64..256 { p.oam[i]=i.to_u8() }
+    for i in 0u64..8 { p.slots[i]=(64+i*8).to_u8() }
+    p.pointer=24
+    start_oam(mut p)
+    assert p.oam[0..8]==p.oam[24..32]
+    // Byte 3 is the X of the first selected sprite. It replaces byte 0.
+    assert secondary(p,0,0)==67 && secondary(p,0,1)==65 && secondary(p,0,3)==67
+    assert secondary(p,1,0)==72
+}
+
+test "empty 8x16 sprite slots set the right MMC2 and MMC4 latch" {
+    for id in [9u8,10] {
+        for line in 0u16..16 {
+            let board=cartridge(board_fixture(id)) ?? return assert false
+            let c=power(move board)
+            let _=fetch_pattern(mut c.bus.board,0x1fd8)
+            c.bus.video.mask=30
+            c.bus.video.control=32
+            c.bus.video.line=line+64
+            c.bus.video.dot=258
+            for i in 0u64..256 { c.bus.video.oam[i]=240 }
+            let slow=c.clone()
+            c.bus.batch=true
+            for _ in 0..27 { clock_bus(mut c.bus); clock_bus(mut slow.bus) }
+            sync_video(mut c.bus)
+            assert freeze(c)==freeze(slow)
+            // Vertical flip puts tile $FE on the lines with bit three set.
+            assert c.bus.board.graphics[1]==(if line>=7 && line<15 { 3 } else { 2 })
         }
     }
 }
@@ -432,6 +698,43 @@ test "a delayed PPUADDR reload keeps the preceding name address low byte across 
     assert freeze(c)==expected
 }
 
+test "a PPUADDR write landing on a scroll increment keeps the AND of both addresses" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.video.mask=8
+    let start=freeze(c)
+    // split_scroll_delay.nes writes $0100-$03A0 at the end of scanline 63.
+    // Consoles show $0100 or $0000 whenever the copy meets dot 256:
+    // https://forums.nesdev.org/viewtopic.php?p=230336#p230336
+    // Of $0101-$011F an NTSC console keeps only $0102 there:
+    // https://forums.nesdev.org/viewtopic.php?p=231274#p231274
+    for target in 0x0100u16..0x03c0 {
+        for first in [251u16,252,253] {
+            assert thaw(mut c,start)
+            c.bus.video.line=63
+            c.bus.video.dot=first
+            c.bus.video.second=true
+            c.bus.video.v=0x70e1
+            c.bus.video.t=target & 0xff00
+            wr(mut c.bus,0x2006,(target & 255).to_u8())
+            clock_bus(mut c.bus)
+            if first==252 { assert c.bus.video.v==target & 0x0102 && c.bus.video.t==c.bus.video.v }
+            else { assert c.bus.video.t==target }
+        }
+    }
+    // Elsewhere only coarse X and the horizontal nametable can conflict.
+    for copy in [8u16,200,248,328,336] {
+        assert thaw(mut c,start)
+        c.bus.video.dot=copy-4
+        c.bus.video.second=true
+        c.bus.video.v=0x2045
+        c.bus.video.t=0x3700
+        wr(mut c.bus,0x2006,0xee)
+        clock_bus(mut c.bus)
+        assert c.bus.video.v==0x33e6 && c.bus.video.t==0x33e6
+    }
+}
+
 test "latched attribute and pattern addresses preserve all six upper pins" {
     let p=display()
     p.v=0x5c70
@@ -440,6 +743,35 @@ test "latched attribute and pattern addresses preserve all six upper pins" {
     assert fetch_address(background_bus(p,4),0x23)==0x2f23
     assert fetch_address(background_bus(p,6),0xce)==0x1bce
     assert fetch_address(background_bus(p,8),NO_LATCH)==0x1b4d
+}
+
+test "a PPUCTRL write switches pattern tables once the CPU releases the register" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.video.mask=10
+    for i in 0u64..4 { c.bus.video.colors[i]=i.to_u8() }
+    // Table 0 draws color 1 and table 1 draws color 2. A tile whose low
+    // plane comes from table 0 and high plane from table 1 draws color 3.
+    for i in 0u64..8 {
+        c.bus.board.chr[i]=255
+        c.bus.board.chr[4096+8+i]=255
+    }
+    let start=freeze(c)
+    // The tile fetched on dots 9-16 reads its planes on dots 14 and 16.
+    // Visual 2C02 gives these colors at all four CPU and PPU alignments.
+    let seen:[u8;8]=[2,2,3,3,1,1,1,1]
+    for first in 9u16..17 {
+        assert thaw(mut c,start)
+        c.bus.video.dot=first%3+3
+        while c.bus.video.dot<first { clock_bus(mut c.bus) }
+        wr(mut c.bus,0x2000,16)
+        let held=freeze(c)
+        assert thaw(mut c,held)
+        while c.bus.video.dot<33 { clock_bus(mut c.bus) }
+        sync_video(mut c.bus)
+        assert c.bus.video.control==16 && c.bus.video.port==0
+        assert c.bus.video.frame[24]==seen[(first-9).to_u64()]
+    }
 }
 
 test "PPUDATA refills from a concurrent name fetch four dots after the CPU read" {
@@ -460,6 +792,39 @@ test "PPUDATA refills from a concurrent name fetch four dots after the CPU read"
     assert thaw(mut c,saved)
     clock_bus(mut c.bus)
     assert freeze(c)==expected
+}
+
+test "a PPUDATA access while rendering steps both scroll fields once" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.video.mask=8
+    let start=freeze(c)
+    // Line, first dot of the access, v before, then v and t two CPU cycles
+    // later. The eighth dot completes it. Values from the Visual 2C02 netlist.
+    let cases:[[u16;5];5]=[
+        [40,100,0x50a5,0x60a7,0x55b7],
+        // A tile increment, or both increments of dot 256, on the eighth dot.
+        [40,97,0x50a5,0x60a6,0x55b7],
+        [40,249,0x50b8,0x64b7,0x55b7],
+        // The copies from t on dot 257 and during pre-render.
+        [40,250,0x50b8,0x70b2,0x51b2],
+        [261,290,0x55b7,0x45b8,0x45b7],
+    ]
+    for row in cases {
+        for write in [false,true] {
+            assert thaw(mut c,start)
+            c.bus.video.line=row[0]
+            c.bus.video.dot=row[1]
+            c.bus.video.v=row[2]
+            c.bus.video.t=0x55b7
+            if write { wr(mut c.bus,0x2007,0x55) } else { let _=rd(mut c.bus,0x2007) }
+            clock_bus(mut c.bus)
+            let saved=freeze(c)
+            assert thaw(mut c,saved)
+            clock_bus(mut c.bus)
+            assert c.bus.video.v==row[3] && c.bus.video.t==row[4] && c.bus.video.port==0
+        }
+    }
 }
 
 test "a simultaneous read and address latch reuses data pins for the next pattern byte" {
@@ -516,6 +881,80 @@ test "palette aliases agree on cold boot, writes and reset" {
     }
 }
 
+test "reset restarts the picture and clears the scroll and read latches" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    while c.bus.video.line<241 { clock_bus(mut c.bus) }
+    wr(mut c.bus,0x2003,9)
+    wr(mut c.bus,0x2006,0x23)
+    wr(mut c.bus,0x2006,8)
+    c.bus.video.names[nametable(c.bus.board,0x2308)]=0x5a
+    let _=rd(mut c.bus,0x2007)
+    clock_bus(mut c.bus)
+    clock_bus(mut c.bus)
+    wr(mut c.bus,0x2005,5)
+    assert c.bus.video.buffer==0x5a && c.bus.video.t!=0 && c.bus.video.fine==5 && c.bus.video.second
+    // A status read one dot before vblank must not hide the next one.
+    c.bus.video.inhibit=true
+    reset_button(mut c)
+    let p=c.bus.video.clone()
+    assert p.line==0 && p.dot==21 && !p.inhibit
+    assert p.t==0 && p.fine==0 && !p.second && p.buffer==0
+    assert p.v==0x2309 && p.pointer==9 && p.flags & 128 != 0
+}
+
+test "the first frame after reset has its full length whatever came before" {
+    for before in [0u64,1,2,3] {
+        let b=cartridge(board_fixture(0)) ?? return assert false
+        let c=power(move b)
+        c.bus.video.line=100
+        c.bus.video.frames=before & 1
+        c.bus.video.odd_origin=before>1
+        reset_button(mut c)
+        let saved=freeze(c)
+        assert thaw(mut c,saved) && freeze(c)==saved
+        c.bus.video.mask=24
+        let start=c.bus.video.ticks-21
+        for length in [89342u64,89341,89342,89341] {
+            while c.bus.video.line==0 { dot(mut c.bus.video,mut c.bus.board) }
+            while c.bus.video.line!=0 { dot(mut c.bus.video,mut c.bus.board) }
+            assert c.bus.video.ticks-start==length
+            start=c.bus.video.ticks
+        }
+    }
+    // PAL frames all have the same length. Their snapshots carry no parity.
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    b.pal=true
+    let c=power(move b)
+    reset_button(mut c)
+    let saved=freeze(c)
+    assert thaw(mut c,saved) && freeze(c)==saved
+}
+
+test "reset in mid-picture never reuses a row that the cut-off picture drew over" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    // JMP $0000 leaves the PPU alone, so every row can come from the cache.
+    c.bus.memory[0]=0x4c
+    c.cpu.pc=0
+    for i in 0u64..1024 { c.bus.video.names[i]=(i%5).to_u8() }
+    for i in 0u64..8192 { c.bus.board.chr[i]=(i*13 & 255).to_u8() }
+    c.bus.video.mask=10
+    frame(mut c)
+    frame(mut c)
+    // Step through half of a scrolled picture, then draw the first one again.
+    c.bus.video.t=12
+    while c.bus.video.line!=120 { advance(mut c) }
+    reset_button(mut c)
+    c.cpu.pc=0
+    c.bus.video.v=0
+    c.bus.video.mask=10
+    let slow=c.clone()
+    frame(mut c)
+    while slow.bus.video.frames<c.bus.video.frames { advance(mut slow) }
+    assert freeze(c)==freeze(slow)
+}
+
 test "consecutive PPUDATA reads during blanking queue two refills" {
     let b=cartridge(board_fixture(0)) ?? return assert false
     let c=power(move b)
@@ -545,6 +984,24 @@ test "palette reads bypass the buffer but fetch the underlying nametable" {
     assert c.bus.video.buffer==0
     clock_bus(mut c.bus)
     assert c.bus.video.buffer==0xab && c.bus.video.v==0x3f02
+}
+
+test "PPUDATA reaches palette RAM only while the PPU is not rendering" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    for (line,mask,open) in [(8u16,24u8,false),(261,8,false),(8,0,true),(240,24,true),(260,24,true)] {
+        let p=display()
+        p.line=line
+        p.dot=100
+        p.mask=mask
+        p.buffer=0x77
+        p.colors[9]=0x21
+        p.v=0x3f09
+        assert video_read(mut p,7)==(if open { 0x21 } else { 0x77 })
+        video_write(mut p,mut b,7,0x2a)
+        assert p.colors[9]==(if open { 0x2a } else { 0x21 })
+        // The nametable behind the palette never receives the byte.
+        assert p.names[0x709]==0
+    }
 }
 
 test "an indexed PPUDATA store writes after its dummy read" {
@@ -632,6 +1089,103 @@ test "sprite fetch groups match all three-dot alignments including CHR latch boa
     }
 }
 
+test "v returns to the address pins after the picture and can clock MMC3" {
+    let board=cartridge(board_fixture(4)) ?? return assert false
+    let base=power(move board)
+    base.bus.video.mask=24
+    base.bus.video.control=8
+    base.bus.video.line=239
+    base.bus.video.ticks=81756
+    base.bus.board.counter=9
+    for fine in 0u16..8 {
+        // These starts put line 240 dot 1 in each position of a CPU cycle.
+        for start in 257u16..260 {
+            for batch in [false,true] {
+                let c=base.clone()
+                c.bus.batch=batch
+                c.bus.video.v=fine<<12
+                c.bus.video.dot=start
+                while c.bus.video.line==239 { clock_bus(mut c.bus) }
+                for _ in 0..4 {
+                    let clocked=fine & 1 == 1 && c.bus.video.dot>1
+                    assert c.bus.board.high==clocked
+                    assert c.bus.board.counter==(if clocked { 7 } else { 8 })
+                    clock_bus(mut c.bus)
+                }
+            }
+        }
+    }
+}
+
+test "a PPUADDR write that finishes after the picture reaches the address pins" {
+    let board=cartridge(board_fixture(4)) ?? return assert false
+    let base=power(move board)
+    base.bus.video.mask=24
+    base.bus.video.control=8
+    base.bus.video.line=239
+    base.bus.video.ticks=81756
+    base.bus.video.t=4096
+    base.bus.video.second=true
+    base.bus.board.counter=9
+    for start in 330u16..341 {
+        for batch in [false,true] {
+            let c=base.clone()
+            c.bus.batch=batch
+            c.bus.video.dot=start
+            wr(mut c.bus,0x2006,0)
+            while c.bus.video.line==239 || c.bus.video.dot<5 { clock_bus(mut c.bus) }
+            assert c.bus.board.high && c.bus.board.counter==8
+        }
+    }
+}
+
+test "clearing PPUMASK puts v on the address pins and can clock MMC3" {
+    let board=cartridge(board_fixture(4)) ?? return assert false
+    let base=power(move board)
+    base.bus.video.mask=24
+    base.bus.video.control=8
+    base.bus.video.line=40
+    base.bus.video.ticks=9000
+    base.bus.board.counter=9
+    for odd in 0u8..2 {
+        for start in 96u16..104 {
+            for batch in [false,true] {
+                let c=base.clone()
+                c.bus.batch=batch
+                c.bus.video.v=odd.to_u16()<<12
+                c.bus.video.dot=start
+                wr(mut c.bus,0x2001,0)
+                assert !c.bus.board.high
+                for _ in 0..30 {
+                    clock_bus(mut c.bus)
+                    assert c.bus.board.high==(odd==1) && c.bus.board.counter==9-odd
+                }
+            }
+        }
+    }
+}
+
+test "setting PPUMASK puts the current fetch on the address pins" {
+    let board=cartridge(board_fixture(4)) ?? return assert false
+    let base=power(move board)
+    base.bus.video.control=16
+    base.bus.video.line=40
+    base.bus.video.ticks=9000
+    for odd in 0u16..2 {
+        for start in 96u16..104 {
+            let c=base.clone()
+            c.bus.video.v=odd<<12
+            c.bus.video.dot=start
+            c.bus.board.high=odd==1
+            wr(mut c.bus,0x2001,8)
+            assert c.bus.board.high==(odd==1)
+            clock_bus(mut c.bus)
+            // The pattern half of each tile reads at $1000.
+            assert c.bus.board.high==((c.bus.video.dot-2) & 4 != 0)
+        }
+    }
+}
+
 test "sprite A12 clocks and IRQ sampling agree with individual dots" {
     for id in [4u8,64u8,118u8,119u8] {
         let raw=board_fixture(id)
@@ -656,7 +1210,7 @@ test "sprite A12 clocks and IRQ sampling agree with individual dots" {
                 c.bus.video.oam_row=if mode==3 { 4 } else { 0 }
                 c.bus.video.frozen=mode==4
                 c.bus.board.high=mode==5
-                c.bus.board.low_since=if mode==6 { 389 } else { 380 }
+                c.bus.board.low_since=if mode==6 { 389 } else { 340 }
                 let fast=c.clone()
                 let slow=c.clone()
                 clock_bus(mut fast.bus)
@@ -673,6 +1227,44 @@ test "sprite A12 clocks and IRQ sampling agree with individual dots" {
                 assert fast.bus.board.counter==slow.bus.board.counter
             }
         }
+    }
+}
+
+test "MC-ACC clocks once per line, four dots after MMC3" {
+    for sub in [0u8,3] {
+        let raw=board_fixture(4)
+        raw[7]=8
+        raw[8]=sub<<4
+        let board=cartridge(raw) ?? return assert false
+        let fast=power(move board)
+        fast.bus.video.mask=24
+        fast.bus.video.control=8
+        fast.bus.video.line=40
+        fast.bus.video.dot=1
+        fast.bus.video.ticks=9000
+        fast.bus.board.armed=true
+        fast.bus.board.counter=3
+        let slow=fast.clone()
+        fast.bus.batch=true
+        let clocks=0u8
+        // Three lines
+        for _ in 0u64..341 {
+            let d=slow.bus.video.dot
+            clock_bus(mut fast.bus)
+            dot(mut slow.bus.video,mut slow.bus.board)
+            sample_interrupts(mut slow.bus)
+            dot(mut slow.bus.video,mut slow.bus.board)
+            dot(mut slow.bus.video,mut slow.bus.board)
+            finish(mut slow.bus)
+            assert fast.bus.sampled==slow.bus.sampled && fast.bus.board.irq==slow.bus.board.irq
+            assert fast.bus.board.counter==slow.bus.board.counter && fast.bus.board.divider==slow.bus.board.divider
+            if slow.bus.board.counter!=3-clocks {
+                clocks+=1
+                let edge:u16=if sub==3 { 265 } else { 261 }
+                assert slow.bus.board.counter==3-clocks && d<=edge && edge<d+3
+            }
+        }
+        assert clocks==3 && slow.bus.board.irq
     }
 }
 
@@ -1042,7 +1634,10 @@ test "a cached scanline matches fresh dots through writes, sprite changes and pa
         if step==10 || step==12 || step==14 {
             fast.bus.video.v=if step==10 { 0x2000 } else if step==12 { 0x3f01 } else { 8 }
             let before=fast.bus.video.picture_revision
+            // Palette RAM is only in reach with rendering off.
+            if step==12 { fast.bus.video.mask=0 }
             video_write(mut fast.bus.video,mut fast.bus.board,7,41)
+            fast.bus.video.mask=30
             assert fast.bus.video.picture_revision>before
             fast.bus.video.v=0
         }
@@ -1100,6 +1695,42 @@ test "reusing a whole MMC3 row still clocks A12 before the CPU interrupt poll" {
     }
 }
 
+test "PPUMASK layer switches reach the pixel mux four dots after the write" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.video.line=34
+    c.bus.video.dot=113
+    c.bus.video.mask=24
+    c.bus.video.pixels=0x1111111111111111
+    c.bus.video.colors[0]=15
+    c.bus.video.colors[1]=49
+    // Hide only the background, leaving sprite fetches running.
+    wr(mut c.bus,0x2001,16)
+    let state=freeze(c)
+    for _ in 0..2 {
+        clock_bus(mut c.bus)
+        let row=c.bus.video.frame[8704..8960]
+        assert row[112]==49 && row[113]==49 && row[114]==49 && row[115]==49
+        assert row[116]==15 && row[117]==15
+        assert c.bus.video.mask==16 && c.bus.video.pending_mask==0
+        assert thaw(mut c,state)
+    }
+}
+
+test "successive emphasis writes keep both pixel boundaries without blanking" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.video.line=0
+    c.bus.video.dot=113
+    c.bus.video.mask=24
+    wr(mut c.bus,0x2001,56)
+    wr(mut c.bus,0x2001,88)
+    clock_bus(mut c.bus)
+    let tint=c.bus.video.tint[112..121]
+    assert tint[3]==0 && tint[4]==1 && tint[5]==1 && tint[6]==1
+    assert tint[7]==2 && tint[8]==2
+}
+
 test "PPUMASK blanks the video output while the last two fetch dots finish" {
     let b=cartridge(board_fixture(0)) ?? return assert false
     let c=power(move b)
@@ -1135,6 +1766,38 @@ test "first scanline includes backdrop pixels emitted during CPU startup" {
     }
 }
 
+test "a PPU held in reset ignores register writes until the first pre-render line" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.bus.video.flags=HELD
+    wr(mut c.bus,0x2000,0x80)
+    wr(mut c.bus,0x2001,0x1e)
+    clock_bus(mut c.bus)
+    wr(mut c.bus,0x2005,0x7d)
+    assert c.bus.video.control==0 && c.bus.video.mask==0 && c.bus.video.pending_mask==0
+    assert c.bus.video.t==0 && c.bus.video.fine==0 && !c.bus.video.second
+    // OAM and PPUDATA writes work at once. Reads find an empty buffer.
+    wr(mut c.bus,0x2003,5)
+    wr(mut c.bus,0x2004,0x73)
+    wr(mut c.bus,0x2007,0x5a)
+    assert c.bus.video.oam[5]==0x73 && c.bus.board.chr[0]==0x5a && c.bus.video.v==1
+    c.bus.board.chr[1]=0x33
+    let _=rd(mut c.bus,0x2007)
+    clock_bus(mut c.bus)
+    clock_bus(mut c.bus)
+    assert c.bus.video.buffer==0 && c.bus.video.v==2
+    let saved=freeze(c)
+    while c.bus.video.flags & HELD != 0 { clock_bus(mut c.bus) }
+    assert c.bus.video.line==261 && c.bus.video.dot>=2 && c.bus.video.dot<=4
+    wr(mut c.bus,0x2006,0x21)
+    wr(mut c.bus,0x2006,8)
+    assert c.bus.video.v==0x2108
+    // A snapshot taken during the wait resumes it.
+    assert thaw(mut c,saved)
+    wr(mut c.bus,0x2006,0x21)
+    assert !c.bus.video.second
+}
+
 test "alternate NTSC startup parity survives restore without inventing a host frame" {
     let b=cartridge(board_fixture(0)) ?? return assert false
     let c=power(move b)
@@ -1157,4 +1820,171 @@ test "alternate NTSC startup parity survives restore without inventing a host fr
     assert c.bus.video.odd_skip
     assert thaw(mut c,original) && !c.bus.video.odd_origin
     assert freeze(c)==original
+}
+
+test "another OAM write after resumed evaluation protects newly selected sprites too" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let p=display()
+    p.mask=24
+    p.line=20
+    for i in 0u64..256 { p.oam[i]=240 }
+    for i in [0u64,80] { p.oam[i]=20; p.oam[i+3]=10 }
+    p.dot=1
+    while p.dot<80 { dot(mut p,mut b) }
+    video_write(mut p,mut b,1,0)
+    while p.dot<92 { dot(mut p,mut b) }
+    video_write(mut p,mut b,3,3)
+    while p.dot<104 { dot(mut p,mut b) }
+    video_write(mut p,mut b,4,99)
+    while p.dot<116 { dot(mut p,mut b) }
+    video_write(mut p,mut b,1,24)
+    while p.dot<182 { dot(mut p,mut b) }
+    assert p.count==2 && secondary(p,1,3)==10
+    video_write(mut p,mut b,1,0)
+    while p.dot<194 { dot(mut p,mut b) }
+    video_write(mut p,mut b,3,83)
+    while p.dot<206 { dot(mut p,mut b) }
+    video_write(mut p,mut b,4,77)
+    while p.dot<218 { dot(mut p,mut b) }
+    video_write(mut p,mut b,1,24)
+    while p.dot<257 { dot(mut p,mut b) }
+    assert p.oam[3]==99 && p.oam[83]==77 && secondary(p,0,3)==10
+    assert secondary(p,1,3)==10
+}
+
+test "sprite bands agree with every OAM search on sparse rows and defer overflow" {
+    let p=display()
+    p.mask=30
+    for i in 0u64..64 { p.oam[i*4]=((i*11)%256).to_u8() }
+    for height in [0u8,32,0] {
+        p.control=height
+        for line in 0u16..240 {
+            p.line=line
+            p.dot=65
+            let slow=p.clone()
+            for _ in 0..24 { evaluate_tile(mut slow) }
+            assert band_slots(mut p)==(slow.count<8)
+            if slow.count<8 {
+                assert p.scan==slow.scan && p.skip==slow.skip
+                assert p.count==slow.count && p.zero==slow.zero
+                assert p.slots==slow.slots && p.flags==slow.flags
+            }
+        }
+    }
+    p.line=10
+    for i in 0u64..8 {
+        p.pointer=(i*4).to_u8()
+        put_oam(mut p,10)
+    }
+    p.pointer=0
+    assert !band_slots(mut p)
+    p.line=230
+    p.pointer=4
+    assert !band_slots(mut p)
+}
+
+test "paired sprite planes preserve priority, flips and the last low byte at every slot boundary" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    for i in 0u64..8192 { b.chr[i]=(i*37+i/17).to_u8() }
+    let base=display()
+    base.line=49
+    base.mask=30
+    base.zero=true
+    base.obj_low=23
+    for i in 0u64..8 {
+        let k=i*4
+        base.slots[i]=k.to_u8()
+        base.oam[k]=46-(i*2).to_u8()
+        base.oam[k+1]=(248+i).to_u8()
+        base.oam[k+2]=((i<<5) | (i & 3)).to_u8()
+        base.oam[k+3]=if i==6 { 253 } else { (i*3).to_u8() }
+    }
+    for control in [0u8,8,32] {
+        for count in 1u8..9 {
+            let end=256+8*count.to_u16()
+            for stop in [end-1,end,end+1,340u16] {
+                let slow=base.clone()
+                slow.control=control
+                slow.count=count
+                slow.dot=258
+                let fast=slow.clone()
+                while slow.dot<stop { dot(mut slow,mut b) }
+                fast.dot=stop
+                draw_hblank(mut fast,mut b,stop-258)
+                assert fast.obj_low==slow.obj_low && fast.patterns==slow.patterns
+                assert fast.objects==slow.objects && fast.ticks==slow.ticks
+            }
+        }
+    }
+}
+
+test "paired tile blending matches individual dots for every scroll, mask and sprite priority" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    for i in 0u64..8192 { b.chr[i]=(i*13+i/117).to_u8() }
+    let p=display()
+    for i in 0u64..4096 { p.names[i]=(i*43+i/101).to_u8() }
+    for i in 0u64..32 { p.colors[i]=((i*13+7) & 63).to_u8() }
+    for i in 0u64..256 { p.objects[i]=if i%3==0 { 0 } else { (i*37).to_u8() } }
+    for fine in 0u8..8 {
+        for mask in 8u8..32 {
+            p.fine=fine
+            p.mask=mask
+            p.control=if fine & 1==0 { 16 } else { 0 }
+            p.v=0x7380+mask.to_u16()
+            p.pixels=0x02c130df45b02eca
+            p.line=14
+            p.dot=1
+            p.flags=0
+            let slow=p.clone()
+            paint_row(mut p,mut b)
+            for _ in 0..256 { dot(mut slow,mut b) }
+            assert p.frame==slow.frame && p.flags & 64==slow.flags & 64
+            assert p.pixels==slow.pixels && p.tile==slow.tile && p.quad==slow.quad && p.low==slow.low
+            down(mut p)
+            assert p.v==slow.v
+        }
+    }
+    for x in [254u64,255] {
+        p.dot=1
+        p.mask=30
+        p.flags=0
+        p.fine=0
+        p.objects=zeros(256)
+        p.objects[x]=145
+        for i in 0u64..8192 { b.chr[i]=255 }
+        paint_row(mut p,mut b)
+        assert (p.flags & 64!=0)==(x==254)
+    }
+}
+
+test "MMC2 and MMC4 preserve each latch trigger and its old byte across whole rows" {
+    for id in [9u8,10] {
+        let b=cartridge(board_fixture(id)) ?? return assert false
+        let base=power(move b)
+        for i in 0u64..8192 { base.bus.board.chr[i]=(i*19+i/4096).to_u8() }
+        for i in 0u64..4096 { base.bus.video.names[i]=if i & 1 == 0 { 253 } else { 254 } }
+        switch_bank(mut base.bus.board,0xc000,1,2)
+        switch_bank(mut base.bus.board,0xe000,1,4)
+        for ctrl in [0u8,16,32,48] {
+            for fine in 0u16..8 {
+                let fast=base.clone()
+                fast.bus.video.mask=30
+                fast.bus.video.control=ctrl
+                fast.bus.video.line=54
+                fast.bus.video.dot=1
+                fast.bus.video.fine=fine.to_u8()
+                fast.bus.video.v=(fine<<12) | 31
+                fast.bus.video.t=30
+                fast.bus.video.oam[0]=54
+                fast.bus.video.oam[1]=253
+                let slow=fast.clone()
+                for _ in 0..3 {
+                    full_row(mut fast.bus)
+                    for _ in 0..341 { dot(mut slow.bus.video,mut slow.bus.board) }
+                    assert fast.bus.board.tiles==slow.bus.board.tiles
+                    assert freeze(fast)==freeze(slow)
+                }
+            }
+        }
+    }
 }

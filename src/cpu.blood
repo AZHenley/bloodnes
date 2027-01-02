@@ -119,10 +119,10 @@ fn relative(mut r: Registers, mut bus: Bus, op: u8) {
         r.pc = start + offset.to_i8().to_i16().to_u16()
         if (r.pc ^ start) & 0xff00 != 0 {
             let _ = rd(mut bus,(start & 0xff00) | (r.pc & 255))
-            bus.sampled=sampled || bus.sampled
+            hold_sample(mut bus,sampled || bus.sampled)
         } else {
             // Without a page fixup the branch polls before the dummy read.
-            bus.sampled=sampled
+            hold_sample(mut bus,sampled)
             if !edge && bus.edge { bus.defer_nmi=true }
         }
     }
@@ -191,21 +191,6 @@ fn instruction(mut r: Registers, mut bus: Bus) -> u8 {
                 let pulled = stack_out(mut r,mut bus)
                 if op == 0x28 { r.p = (pulled & 239) | 32 } else { r.a = pulled; nz(mut r,pulled) }
             }
-            0x0a|0x2a|0x4a|0x6a => { r.a = shift_value(mut r,kind,r.a) }
-            0x18|0x38 => flag(mut r,1,op==0x38),
-            0x58|0x78 => flag(mut r,4,op==0x78),
-            0xd8|0xf8 => flag(mut r,8,op==0xf8),
-            0xb8 => { r.p &= 191 }
-            0x88 => { r.y -= 1; nz(mut r,r.y) }
-            0xc8 => { r.y += 1; nz(mut r,r.y) }
-            0xca => { r.x -= 1; nz(mut r,r.x) }
-            0xe8 => { r.x += 1; nz(mut r,r.x) }
-            0x8a => { r.a = r.x; nz(mut r,r.a) }
-            0x98 => { r.a = r.y; nz(mut r,r.a) }
-            0xaa => { r.x = r.a; nz(mut r,r.x) }
-            0xba => { r.x = r.s; nz(mut r,r.x) }
-            0xa8 => { r.y = r.a; nz(mut r,r.y) }
-            0x9a => { r.s = r.x }
             0x02|0x12|0x22|0x32|0x42|0x52|0x62|0x72|0x92|0xb2|0xd2|0xf2 => {
                 r.halt = true
                 let _ = rd(mut bus,65535)
@@ -213,7 +198,7 @@ fn instruction(mut r: Registers, mut bus: Bus) -> u8 {
                 let _ = rd(mut bus,65534)
                 for _ in 0..6 { let _ = rd(mut bus,65535) }
             }
-            _ => ()
+            _ => register_op(mut r,op)
         }
         return op
     }
@@ -266,6 +251,38 @@ fn instruction(mut r: Registers, mut bus: Bus) -> u8 {
         wr(mut bus,addr,v)
         if op & 1 == 0 { return op }
     }
+    read_op(mut r,op,v)
+    op
+}
+
+@inline(always)
+@overflow(wrap)
+fn register_op(mut r: Registers, op: u8) {
+    match op {
+        0x0a|0x2a|0x4a|0x6a => { r.a = shift_value(mut r,op>>5,r.a) }
+        0x18|0x38 => flag(mut r,1,op==0x38),
+        0x58|0x78 => flag(mut r,4,op==0x78),
+        0xd8|0xf8 => flag(mut r,8,op==0xf8),
+        0xb8 => { r.p &= 191 }
+        0x88 => { r.y -= 1; nz(mut r,r.y) }
+        0xc8 => { r.y += 1; nz(mut r,r.y) }
+        0xca => { r.x -= 1; nz(mut r,r.x) }
+        0xe8 => { r.x += 1; nz(mut r,r.x) }
+        0x8a => { r.a = r.x; nz(mut r,r.a) }
+        0x98 => { r.a = r.y; nz(mut r,r.a) }
+        0xaa => { r.x = r.a; nz(mut r,r.x) }
+        0xba => { r.x = r.s; nz(mut r,r.x) }
+        0xa8 => { r.y = r.a; nz(mut r,r.y) }
+        0x9a => { r.s = r.x }
+        _ => ()
+    }
+}
+
+@inline(always)
+@overflow(wrap)
+fn read_op(mut r: Registers, op: u8, value: u8) {
+    let v=value
+    let kind=op>>5
     match op {
         0x24|0x2c => bit_test(mut r,v),
         0xa0|0xa4|0xac|0xb4|0xbc => { r.y=v; nz(mut r,v) }
@@ -283,7 +300,7 @@ fn instruction(mut r: Registers, mut bus: Bus) -> u8 {
         0xcb => { let t = r.a & r.x; compare(mut r,t,v); r.x=t-v }
         0xeb => add(mut r,~v),
         _ => {
-            if op & 1 == 0 { return op }
+            if op & 1 == 0 { return }
             match kind {
                 0 => { r.a |= v; nz(mut r,r.a) }
                 1 => { r.a &= v; nz(mut r,r.a) }
@@ -302,5 +319,4 @@ fn instruction(mut r: Registers, mut bus: Bus) -> u8 {
             }
         }
     }
-    op
 }

@@ -8,6 +8,11 @@ import subprocess
 import tempfile
 
 PLAYER = Path(__file__).resolve().parents[1] / 'bin' / 'bloodnes'
+# FFmpeg turns RGB into BT.601 by default. Chrome, Firefox, mpv and VLC read an
+# unlabeled picture this tall as BT.709, and ffplay reads it as BT.601. Convert
+# to BT.709 and label the stream so that no player has to guess.
+PICTURE = ('scale=768:720:flags=neighbor:out_color_matrix=bt709,'
+           'setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709')
 
 
 def exact(stream, n):
@@ -28,7 +33,7 @@ def encode(player, rom, inputs, folder, ffmpeg):
     video, audio, clip = folder/'picture.mp4', folder/'sound.pcm', folder/'clip.mp4'
     command = [ffmpeg, '-nostdin', '-loglevel', 'error', '-f', 'rawvideo',
                '-pixel_format', 'bgr0', '-video_size', '256x240', '-framerate', rate,
-               '-i', 'pipe:0', '-vf', 'scale=768:720:flags=neighbor', '-c:v', 'libx264',
+               '-i', 'pipe:0', '-vf', PICTURE, '-c:v', 'libx264',
                '-preset', 'veryfast', '-crf', '16', '-pix_fmt', 'yuv420p', video]
     with audio.open('xb') as sound, subprocess.Popen(command, stdin=subprocess.PIPE) as encoder:
         with subprocess.Popen([player, 'frames', rom, inputs], stdout=subprocess.PIPE) as source:
@@ -61,6 +66,12 @@ def main():
         parser.error('install FFmpeg with brew install ffmpeg')
     if args.output.suffix.lower() != '.mp4' or os.path.lexists(args.output):
         parser.error('choose a new .mp4 filename')
+    # A missing or read-only folder must not cost a session or a long encode.
+    try:
+        args.output.open('xb').close()
+        args.output.unlink()
+    except OSError as error:
+        parser.error(f'choose a new .mp4 filename: {error}')
     # Keep the tiny input movie beside the destination until the MP4 is
     # complete. A missing codec, interrupted export or full disk is retryable.
     inputs = args.inputs
@@ -74,7 +85,13 @@ def main():
         folder = Path(tmp)
         encoded = encode(args.player, args.rom, inputs, folder, args.ffmpeg)
         with encoded.open('rb') as src, args.output.open('xb') as dst:
-            shutil.copyfileobj(src, dst)
+            try:
+                shutil.copyfileobj(src, dst)
+                dst.flush()
+            except BaseException:
+                # A cut file still plays and would block the next attempt.
+                args.output.unlink()
+                raise
     if not args.inputs and inputs.exists():
         current = inputs.stat()
         if os.path.samestat(recorded, current) and recorded.st_mtime_ns == current.st_mtime_ns:
