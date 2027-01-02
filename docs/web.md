@@ -110,15 +110,13 @@ figure is the geometric mean of 50 per-game medians.
 
 | Emulator | Chrome FPS | Games with higher FPS |
 | --- | ---: | ---: |
-| Bloodnes WebAssembly | **6,071** | **36/50** |
-| JSNES 3.1.0 | 4,939 | 14/50 |
+| Bloodnes WebAssembly | **13,281** | **50/50** |
+| JSNES 3.1.0 | 4,910 | 0/50 |
 
-Bloodnes delivered **23% more FPS** overall. Its largest lead came on
-*Castlevania III* (2,886 vs. 204 FPS). JSNES had its largest relative
-lead on *Gradius* (6,948 vs. 4,340 FPS). Bloodnes improved on all 50
-games compared with the [previous build](speed.md#before-and-after),
-rising from 2,890 to 6,071 FPS. Both cores repeated the same video
-checksums and audio sample counts as in their previous runs.
+Bloodnes delivered **2.70× the FPS of JSNES** overall. Its largest
+relative lead came on *Castlevania III: Dracula's Curse* (3,373 vs. 191 FPS).
+Compared with the [previous published build](speed.md#before-and-after),
+Bloodnes improved from 6,071 to 13,281 FPS across the same games.
 
 The [Chrome benchmark](../tests/browser_bench.py) uses a new page per game,
 two warmups and four timed runs of 1,500 frames per core. It alternates
