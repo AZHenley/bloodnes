@@ -318,7 +318,9 @@ On a front-loading NES-001 the CPU and the PPU leave reset together. That
 PPU [ignores writes](https://www.nesdev.org/wiki/PPU_power_up_state) to
 PPUCTRL, PPUMASK, PPUSCROLL and PPUADDR for about 29,658 CPU cycles.
 Bloodnes accepts them at once. Set `BLOODNES_POWER_PPU=reset` to check
-that a program waits long enough. The console also draws its first frame
+that a program waits long enough. In the WebAssembly API, pass
+`{ppu: 'reset'}` to the Bloodnes constructor for the same check.
+The console also draws its first frame
 at full length, which is `BLOODNES_POWER_ODD=1`.
 
 ## Zapper
