@@ -455,3 +455,38 @@ test "MMC5 direct execution excludes RAM banks and vector acknowledgements" {
     let _=cpu_span(mut start,end)
     assert start.bus.cycles==end-4
 }
+
+test "reused scanline runs keep the pipeline, A12 clock and sprite flags through changing boundaries" {
+    for id in [0u8,4] {
+        let board=cartridge(board_fixture(id)) ?? return assert false
+        let fast=power(move board)
+        fast.bus.video.mask=30
+        fast.bus.video.t=0x41f
+        fast.bus.board.latch=17
+        for i in 0u64..8192 { fast.bus.board.chr[i]=(i*23+i/9).to_u8() }
+        for i in 0u64..4096 { fast.bus.video.names[i]=(i*11).to_u8() }
+        for i in 0u64..64 {
+            fast.bus.video.oam[4*i]=if i<12 { 16 } else { (i*3).to_u8() }
+            fast.bus.video.oam[4*i+1]=(3*i).to_u8()
+            fast.bus.video.oam[4*i+3]=(5*i).to_u8()
+        }
+        for ctrl in [0u8,8,16,24,32,48] {
+            fast.bus.video.control=ctrl
+            for i in 0u64..5 {
+                fast.bus.video.frames+=1
+                fast.bus.video.line=10
+                fast.bus.video.dot=1
+                fast.bus.video.v=0x1234
+                fast.bus.video.flags=0
+                fast.bus.video.obj_low=i.to_u8()
+                fast.bus.video.slots[7]=i.to_u8()
+                let slow=fast.clone()
+                for n in [11u16+i.to_u16(),7,23-i.to_u16(),35] {
+                    stable_rows(mut fast.bus,n)
+                    for _ in 0u16..n { full_row(mut slow.bus) }
+                    assert freeze(fast)==freeze(slow)
+                }
+            }
+        }
+    }
+}

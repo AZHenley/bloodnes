@@ -4,6 +4,8 @@ namespace bloodnes
 // A partial render or a restored snapshot breaks the chain. The bus
 // still handles every CPU-visible event and every mapper interrupt.
 struct CachedRow {
+    run: u16 = 0
+    sprite_low: u8 = 0
     next: u64 = 0
     picture_revision: u64 = 0
     oam_revision: u64 = 0
@@ -103,6 +105,7 @@ fn cached_line(mut p: Video, mut b: Board) {
         p.rows[k].zero=p.zero
         p.rows[k].slots=p.slots
     }
+    p.rows[k].run=0
     p.rows[k].next=p.frames+1
     p.flags |= flags
 }

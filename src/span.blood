@@ -326,8 +326,16 @@ fn cross_lines(mut b: Bus, clocks: u64) {
     while dots>0 {
         let d=b.video.dot
         if d==1 && dots>=341 {
-            full_row(mut b)
-            dots-=341
+            let count=dots/341
+            if count>=3 && b.video.mask & 24 != 0 && b.video.mask<32 && b.video.tint.len()==0 &&
+                !b.video.frozen && b.video.oam_row==0 && b.video.pointer==0 &&
+                (b.board.id<=4 || b.board.id==7) {
+                stable_rows(mut b,count)
+                dots-=341*count
+            } else {
+                full_row(mut b)
+                dots-=341
+            }
         } else if d==257 || d==340 || d==0 {
             sync_video(mut b)
             dot(mut b.video,mut b.board)
@@ -395,26 +403,34 @@ fn full_row(mut b: Bus) {
 // patterns. Keep the first rise and the final fall of each run.
 fn row_edges(mut b: Bus, t: u64) {
     let ctrl=b.video.control
-    address_line(mut b.board,0,t)
-    if ctrl & 16 != 0 {
-        address_line(mut b.board,4096,t+4)
-        address_line(mut b.board,0,t+256)
-    }
+    if b.board.high { b.board.low_since=t; b.board.high=false }
+    if ctrl & 16 != 0 { row_rise(mut b.board,t+4,t+256) }
     if ctrl & 32 != 0 {
-        for slot in 0u64..8 {
-            if fetch_byte(b.video,slot*4+1) & 1 != 0 {
-                address_line(mut b.board,4096,t+260+slot*8)
-                address_line(mut b.board,0,t+264+slot*8)
+        if b.video.kept.len()!=0 || b.video.frozen || b.video.oam_row!=0 {
+            for slot in 0u64..8 {
+                if fetch_byte(b.video,slot*4+1) & 1 != 0 {
+                    row_rise(mut b.board,t+260+slot*8,t+264+slot*8)
+                }
             }
+        } else {
+            let n=b.video.count.to_u64()
+            for slot in 0u64..n {
+                if b.video.oam[(b.video.slots[slot].to_u64()+1) & 255] & 1 != 0 {
+                    row_rise(mut b.board,t+260+slot*8,t+264+slot*8)
+                }
+            }
+            // Empty sprite slots use tile $FF. Only the first rise
+            // in that run can clock the counter.
+            if n<8 { row_rise(mut b.board,t+260+n*8,t+320) }
         }
-    } else if ctrl & 8 != 0 {
-        address_line(mut b.board,4096,t+260)
-        address_line(mut b.board,0,t+320)
-    }
-    if ctrl & 16 != 0 {
-        address_line(mut b.board,4096,t+324)
-        address_line(mut b.board,0,t+336)
-    }
+    } else if ctrl & 8 != 0 { row_rise(mut b.board,t+260,t+320) }
+    if ctrl & 16 != 0 { row_rise(mut b.board,t+324,t+336) }
+}
+
+@inline(always)
+fn row_rise(mut board: Board, rise: u64, fall: u64) {
+    if rise-board.low_since>=12 { clock_counter(mut board) }
+    board.low_since=fall
 }
 
 // A same-page loop that observes only the sprite-zero hit. End each
@@ -450,4 +466,75 @@ fn status_clocks(p: Video, budget: u64) -> u64 {
     }
     let safe=((next-p.line).to_u64()*341+1-p.dot.to_u64())/3
     if budget<safe { budget } else { safe }
+}
+
+// The first scanline consumes the sprites and shifter left by earlier
+// accesses. All following fetches depend on the same mapping, scroll,
+// OAM and picture data until the CPU can next reach the PPU.
+fn stable_rows(mut b: Bus, count: u16) {
+    let start=b.video.line
+    let end=start+count
+    full_row(mut b)
+    let run=start+1
+    while b.video.line<end {
+        let k=b.video.line.to_u64()
+        let prior=b.video.rows[k].run
+        if prior!=0 && reusable(b.video,b.board,b.video.rows[k]) {
+            repeat_rows(mut b,prior,run,end)
+        } else {
+            full_row(mut b)
+            b.video.rows[k].run=run
+            b.video.rows[k].sprite_low=b.video.obj_low
+        }
+    }
+}
+
+// The two prefetches advance horizontal scroll by two, so matching v
+// after a full row also identifies the horizontal reload from t.
+fn reusable(p: Video, b: Board, r: CachedRow) -> bool {
+    r.next==p.frames && r.picture_revision==p.picture_revision &&
+    r.oam_revision==p.oam_revision && r.v==p.v && r.control==p.control &&
+    r.mask==p.mask && r.fine==p.fine && r.mirror==b.mirror && r.tiles==b.tiles
+}
+
+@inline(never)
+@overflow(wrap)
+fn repeat_rows(mut b: Bus, prior: u16, run: u16, end: u16) {
+    let k=b.video.line.to_u64()
+    let last=k
+    let t=b.video.ticks
+    // A nonzero run identifies adjacent rows produced without an
+    // intervening register access in the preceding frame. The two
+    // runs may start and end at different lines.
+    while k<end.to_u64() && b.video.rows[k].run==prior && b.video.rows[k].next==b.video.frames {
+        b.video.rows[k].next=b.video.frames+1
+        b.video.rows[k].run=run
+        b.video.flags |= b.video.rows[k].overflow | b.video.rows[k].hit
+        let count=b.video.rows[k].count
+        if count!=0 {
+            b.video.obj_low=b.video.rows[k].sprite_low
+            for i in 0u64..count.to_u64() { b.video.slots[i]=b.video.rows[k].slots[i] }
+        }
+        if b.board.mmc3 {
+            b.video.count=count
+            row_edges(mut b,t)
+        }
+        t+=341
+        last=k
+        k+=1
+    }
+    // Rebuild the outgoing shifters and object pixels only once.
+    // At dot 257 the two prefetched tiles will replace all 64 bits.
+    b.video.line=last.to_u16()
+    b.video.count=b.video.rows[last].count
+    b.video.skip=b.video.rows[last].skip
+    b.video.scan=b.video.rows[last].scan
+    b.video.zero=b.video.rows[last].zero
+    b.video.v=(b.video.rows[last].after_v & ~0x41f) | (b.video.t & 0x41f)
+    b.video.ticks=t-85  // 341 dots minus the 256 visible dots
+    b.video.dot=340
+    draw_hblank(mut b.video,mut b.board,82)
+    b.video.ticks=t
+    b.video.line=k.to_u16()
+    b.video.dot=1
 }
