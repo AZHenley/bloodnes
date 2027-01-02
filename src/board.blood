@@ -824,12 +824,24 @@ fn game_name(name: [u8]) -> bool {
     extension==0x73656e2e || extension==0x7364662e
 }
 
+// A ZIP comment can contain the end signature, even another complete ZIP.
+// Check where the directory ends before committing to a match. Allow block
+// padding after the comment and a ZIP64 trailer with classic-size entries.
+fn zip_footer(input: [u8], tail: u64) -> bool {
+    if le32(input,tail)!=0x06054B50 || tail+22+le16(input,tail+20)>input.len() ||
+        le16(input,tail+10)==0 { return false }
+    let at=le32(input,tail+16)
+    let end=at+le32(input,tail+12)
+    if at+46>end || end>tail || le32(input,at)!=0x02014B50 { return false }
+    end==tail || (end+76<=tail && le32(input,end)==0x06064B50 && le32(input,tail-20)==0x07064B50)
+}
+
 // Return the central directory record of the first .nes or .fds member.
 // Without one, use the first member. Every ZIP ends with this directory.
 fn zip_member(input: [u8]) -> Option<u64> {
     let tail=input.len()-22
     let floor=if tail>65535 { tail-65535 } else { 0 }
-    while le32(input,tail) != 0x06054B50 {
+    while !zip_footer(input,tail) {
         if tail==floor { return .None }
         tail-=1
     }

@@ -29,7 +29,7 @@ def probe(mapper=0):
     return b'NES\x1a'+bytes([2,int(mapper in (77,119)),(mapper&15)<<4,mapper&240])+bytes(8)+page*4+bytes(8192 if mapper in (77,119) else 0)
 
 
-def streamed_zip(cart):
+def streamed_zip(cart,comment=b''):
     # zipfile leaves the local sizes at zero when its output cannot seek.
     parts=[]
     class Pipe(io.RawIOBase):
@@ -40,6 +40,7 @@ def streamed_zip(cart):
         for name,data in [('Game/',b''),('Game/readme.txt',b'Press Start'),
                           ('__MACOSX/Game/._Game.nes',bytes(120)),('Game/Game.NES',cart)]:
             archive.writestr(name,data)
+        archive.comment=comment
     return b''.join(parts)
 
 
@@ -267,6 +268,11 @@ if __name__=='__main__':
         rom.write_bytes(streamed_zip(probe()))
         with Bloodnes(rom) as nes:
             assert loose==nes.export_state()
+        # The signature in a valid comment is not the archive footer.
+        for comment in (b'PK\x05\x06'+bytes(18),b'PK\x05\x06'+bytes(32)):
+            rom.write_bytes(streamed_zip(probe(),comment))
+            with Bloodnes(rom) as nes:
+                assert loose==nes.export_state()
         for mapper in BOARDS:
             rom.write_bytes(probe(mapper))
             with Bloodnes(rom) as nes:
