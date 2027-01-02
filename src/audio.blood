@@ -188,6 +188,9 @@ fn envelope(mut a: Synth, half: bool, cycle: u64) {
             v.decay=v.config & 15
             if v.volume!=0 { v.volume-=1 } else if hold { v.volume=15 }
         } else { v.decay-=1 }
+        // The sweep unit stops with the length counter. The clock that
+        // empties the counter still sweeps.
+        let sounding=v.length!=0
         if half {
             // A half-frame clocks the old halt bit before a concurrent write.
             // A reload wins only when the counter was already empty.
@@ -201,7 +204,7 @@ fn envelope(mut a: Synth, half: bool, cycle: u64) {
             } else if !halt && v.length!=0 { v.length-=1 }
         }
         if half && i<2 {
-            if v.delay==0 && v.sweep & 128 != 0 && v.sweep & 7 != 0 && v.period>=8 {
+            if sounding && v.delay==0 && v.sweep & 128 != 0 && v.sweep & 7 != 0 && v.period>=8 {
                 let target=destination(v,i==0)
                 if target<=2047 { v.period=target }
             }

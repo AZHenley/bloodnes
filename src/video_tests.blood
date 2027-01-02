@@ -1557,3 +1557,33 @@ test "alternate NTSC startup parity survives restore without inventing a host fr
     assert thaw(mut c,original) && !c.bus.video.odd_origin
     assert freeze(c)==original
 }
+
+test "another OAM write after resumed evaluation protects newly selected sprites too" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let p=display()
+    p.mask=24
+    p.line=20
+    for i in 0u64..256 { p.oam[i]=240 }
+    for i in [0u64,80] { p.oam[i]=20; p.oam[i+3]=10 }
+    p.dot=1
+    while p.dot<80 { dot(mut p,mut b) }
+    video_write(mut p,mut b,1,0)
+    while p.dot<92 { dot(mut p,mut b) }
+    video_write(mut p,mut b,3,3)
+    while p.dot<104 { dot(mut p,mut b) }
+    video_write(mut p,mut b,4,99)
+    while p.dot<116 { dot(mut p,mut b) }
+    video_write(mut p,mut b,1,24)
+    while p.dot<182 { dot(mut p,mut b) }
+    assert p.count==2 && secondary(p,1,3)==10
+    video_write(mut p,mut b,1,0)
+    while p.dot<194 { dot(mut p,mut b) }
+    video_write(mut p,mut b,3,83)
+    while p.dot<206 { dot(mut p,mut b) }
+    video_write(mut p,mut b,4,77)
+    while p.dot<218 { dot(mut p,mut b) }
+    video_write(mut p,mut b,1,24)
+    while p.dot<257 { dot(mut p,mut b) }
+    assert p.oam[3]==99 && p.oam[83]==77 && secondary(p,0,3)==10
+    assert secondary(p,1,3)==10
+}

@@ -110,15 +110,9 @@ pub fn web_test(handle: u64, limit: u32) {
     let t:Timeline=std.hot.box_take(handle)
     let waiting=0u32
     for _ in 0u32..limit {
-        frame(mut t.live)
+        waiting=diagnostic_frame(mut t.live,waiting)
         let b=t.live.bus.board.work
-        if b[1]==222 && b[2]==176 && b[3]==97 {
-            if b[0]<128 { break }
-            if b[0]==129 {
-                waiting+=1
-                if waiting==9 { reset_button(mut t.live) }
-            } else { waiting=0 }
-        }
+        if b[0]<128 && b[1]==222 && b[2]==176 && b[3]==97 { break }
     }
     std.hot.box_put(handle,move t)
 }

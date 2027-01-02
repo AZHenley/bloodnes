@@ -272,11 +272,13 @@ fn secondary(p: Video, slot: u64, index: u64) -> u8 {
 // Secondary OAM holds its own bytes. Copy them before a write to OAM in
 // blanking, because the next fetch still uses the old sprites.
 fn keep_objects(mut p: Video) {
-    if p.kept.len()!=0 { return }
+    // Evaluation can resume and append slots between two blanking intervals.
+    // Retain the earlier copies and capture any newly selected sprites too.
+    let covered=if p.scan>=256 { 8u8 } else { p.count }
+    if p.kept.len()!=0 && p.kept[32]>=covered { return }
     let bytes=zeros(33)
     for i in 0u64..32 { bytes[i]=secondary(p,i>>2,i & 3) }
-    // An interrupted evaluation can still add sprites after these.
-    bytes[32]=if p.scan>=256 { 8 } else { p.count }
+    bytes[32]=covered
     p.kept=move bytes
 }
 
