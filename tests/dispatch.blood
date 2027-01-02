@@ -7,6 +7,7 @@ struct Dispatch {
     previous: u64 = 256
     deadline: u64 = 0
     skipped: u64 = 0
+    clocks: u64 = 7  // the CPU starts after seven
     steps: u64 = 0
     stable: u64 = 0
     room: Vec<u64> = Vec.filled(33,0u64)
@@ -24,6 +25,7 @@ fn count_step(mut c: Console) {
     c.stats.room[if room>32 { 32 } else { room }]+=1
     c.stats.steps+=1
     advance(mut c)
+    c.stats.clocks+=c.bus.cycles-now
     let stable=ordinary && c.bus.cycles<=limit && c.bus.stable_until==limit
     if stable { c.stats.stable+=1 }
     if op<256 && c.stats.previous<256 {
@@ -40,6 +42,7 @@ fn count_wait(mut c: Console, pc: u16) {
     wait_loop(mut c,pc)
     if start!=c.bus.cycles {
         c.stats.skipped+=c.bus.cycles-start
+        c.stats.clocks+=c.bus.cycles-start
         c.stats.previous=256
     }
 }

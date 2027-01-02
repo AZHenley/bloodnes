@@ -32,13 +32,15 @@ def instrument(folder):
 
     inject('bus.blood', [
         ('struct Console {', 'struct Console {\n    stats: Dispatch = Dispatch {}'),
+        # The release runs most instructions in cpu_span. Step them all here.
+        ('    let direct=id!=20\n', '    let direct=false\n'),
         ('        advance(mut c)\n', '        count_step(mut c)\n'),
         ('            wait_loop(mut c,pc)', '            count_wait(mut c,pc)'),
     ])
     inject('main.blood', [
         ('            let extra=if check_pcm',
          '            std.sys.Stdio.write_out(std.json.encode(c.stats))?\n'
-         '            std.sys.Stdio.write_out("\\n")?\n            let extra=if check_pcm'),
+         '            std.sys.Stdio.write_out("\\n${c.bus.cycles}\\n")?\n            let extra=if check_pcm'),
     ])
     exe = folder/'counts'
     subprocess.run(['blood','build','bloodnes.main','--release','--opt','3','--lto','full','-o',exe],
@@ -69,11 +71,13 @@ def profile(folder, games, frames):
         pad = folder/'input.bin'
         pad.write_bytes(controls(SCRIPTS[i % 2], frames))
         args = ['bench',game,pad]
-        stats, result = subprocess.check_output([exe,*args], text=True).splitlines()
+        stats, clocks, result = subprocess.check_output([exe,*args], text=True).splitlines()
         reference = subprocess.check_output([ROOT/'bin/bloodnes',*args], text=True)
         if json.loads(result) != json.loads(reference):
             raise RuntimeError(f'Trace mismatch on case {i+1}')
         cases.append(json.loads(stats))
+        if cases[-1]['clocks'] != int(clocks):
+            raise RuntimeError(f'Counted {cases[-1]["clocks"]:,} of {int(clocks):,} CPU cycles on case {i+1}')
         print(f'Case {i+1}')
         summarize(cases[-1:])
     print('All cases')
