@@ -36,6 +36,8 @@ struct Bus {
     // Transient only during frame(). A pending span contains no CPU
     // accesses to video memory or changes to cartridge mapping.
     batch: bool = false
+    // Valid only until stable_until, like the queued dot budget.
+    track_a12: bool = false
     queued: u16 = 0
     // Exclusive CPU deadline. No interrupt line or sampled input can
     // change before it, and no pending DMA can stall a read.
@@ -171,6 +173,7 @@ fn pal_dot(mut b: Bus) {
 @inline(always)
 @overflow(wrap)
 fn plan_clocks(mut b: Bus, dots: u16) {
+    b.track_a12=false
     if b.audio_due!=0 && !b.board.running && b.board.irq_delay==0 && b.polling==b.strobe && b.dma==256 {
         let limit=b.cycles+(dots/3).to_u64()
         // A stable clock always advances three dots. Hand the next
@@ -186,10 +189,23 @@ fn plan_clocks(mut b: Bus, dots: u16) {
 
 @inline(always)
 @overflow(wrap)
-fn stable_clock(mut b: Bus) {
-    b.queued+=3
-    b.video.dot+=3
-    b.cycles+=1
+fn stable_clocks(mut b: Bus, clocks: u64) {
+    let dots=clocks.to_u16()*3
+    b.queued+=dots
+    b.video.dot+=dots
+    b.cycles+=clocks
+    if b.track_a12 && dots!=0 { background_a12(mut b,dots) }
+}
+
+@inline(never)
+@overflow(wrap)
+fn background_a12(mut b: Bus, dots: u16) {
+    // The last processed dot is dot-1. A12 falls on tile phase 1
+    // and rises on phase 5. Preserve the falling timestamp even if
+    // a CPU access ends this run halfway through a tile.
+    let age=(b.video.dot-2) & 7
+    b.board.high=age>=4
+    if age<dots { b.board.low_since=b.video.ticks+(b.queued-1-age).to_u64() }
 }
 
 // A normal CPU cycle contains three dots and no PPU register write.
@@ -198,7 +214,7 @@ fn stable_clock(mut b: Bus) {
 @inline(always)
 fn clock_bus(mut b: Bus) {
     if b.cycles<b.stable_until {
-        stable_clock(mut b)
+        stable_clocks(mut b,1)
         return
     }
     resume_devices(mut b)
@@ -224,6 +240,16 @@ fn resume_devices(mut b: Bus) {
         // the first falling edge until the next register or sprite fetch.
         if b.board.mmc3 && (b.video.control & 16 != 0 || b.board.high) && b.video.mask & 24 != 0 {
             poll_fetch(mut b,d,false)
+            // Once the first pattern fetch has raised A12, each low
+            // pulse lasts four dots. No further rise can pass the
+            // twelve-dot filter in this stretch of background tiles.
+            // MC-ACC counts falls and RAMBO-1 has its own edge rules.
+            // A rise after the poll on this clock still needs a fresh IRQ sample.
+            if d>=3 && b.board.high && b.video.control & 16 != 0 && !mc_acc(b.board) && b.board.id!=64 &&
+                (!b.board.irq || b.sampled) {
+                plan_clocks(mut b,257-d)
+                b.track_a12=true
+            }
         }
         else {
             sample_interrupts(mut b)
@@ -349,7 +375,7 @@ fn sample_due(b: Bus) -> bool {
 }
 
 fn rd(mut b: Bus, a: u16) -> u8 {
-    if b.cycles<b.stable_until { stable_clock(mut b) }
+    if b.cycles<b.stable_until { stable_clocks(mut b,1) }
     else {
         if b.dma<256 || (b.cycles>=b.synth.request_at && (!b.board.pal || b.synth.aborted)) { return dma_rd(mut b,a) }
         resume_devices(mut b)

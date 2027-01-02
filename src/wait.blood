@@ -55,10 +55,7 @@ fn idle_clocks(mut c: Console, last: u16, data: u8, latch: u8) {
         let end=c.bus.stable_until
         if end>=now+3 {
             let count=(end-now)/3
-            let dots=count.to_u16()*9
-            c.bus.cycles+=count*3
-            c.bus.queued+=dots
-            c.bus.video.dot+=dots
+            stable_clocks(mut c.bus,count*3)
             if polling && count & 1 != 0 { branch=!branch }
         }
         // Use normal reads if RDY could stall any of the three cycles.

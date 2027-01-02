@@ -122,13 +122,8 @@ fn cpu_span(mut c: Console) {
             read_op(mut r,op,latch)
         }
     }
-    // Equivalent to one stable_clock per bus cycle. Restore the last
-    // physical bus value for the next open-bus read.
-    let clocks=limit-left
-    let dots=clocks.to_u16()*3
-    c.bus.cycles+=clocks
-    c.bus.queued+=dots
-    c.bus.video.dot+=dots
+    // Restore the last physical bus value for the next open-bus read.
+    stable_clocks(mut c.bus,limit-left)
     c.bus.latch=latch
     c.cpu=r
 }

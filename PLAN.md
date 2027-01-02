@@ -50,9 +50,10 @@ as the CLI. The first versions below have [desktop tests](docs/testing.md#deskto
    separately. Check how much time each benchmark adapter spends copying
    output or checking RAM.
 2. Profile [Bloodnes](docs/performance.md) against Lemurs, QuickNES and
-   FCEUmm. First investigate running the CPU up to the next observable
-   device event, then converting only changed rows to RGB and reusing
-   painted tiles. Measure each change independently.
+   FCEUmm. With [CPU and tile batching](docs/performance.md#running-to-the-next-device-event)
+   in place, measure how much time remains in sprite evaluation, background
+   drawing and RGB conversion. Try converting only changed rows to RGB and
+   reusing painted tiles. Measure each change independently.
 3. Check frame output, audio, interrupt timing and machine state against
    the unoptimized path. Rerun the 50-game suite, diagnostics and timing
    fuzz tests before keeping a speedup.

@@ -70,3 +70,42 @@ test "a repeated read-only loop can skip laps but a store invalidates the match"
         }
     }
 }
+
+test "filtered MMC3 background edges preserve the first IRQ poll and last falling dot" {
+    let b=cartridge(board_fixture(4)) ?? return assert false
+    let start=power(move b)
+    start.bus.video.control=16
+    start.bus.video.mask=30
+    start.bus.video.ticks=1000
+    start.bus.board.armed=true
+    // Put the first qualified rise on each of the three CPU subcycles.
+    for d in 3u16..6 {
+        for count in 1u64..79 {
+            let fast=start.clone()
+            fast.bus.video.dot=d
+            let slow=fast.clone()
+            fast.bus.batch=true
+            plan_audio(mut fast.bus)
+            for step in 0u64..2 {
+                clock_bus(mut fast.bus)
+                clock_bus(mut slow.bus)
+                assert fast.bus.board.irq
+                assert fast.bus.sampled==(d==5 || step==1)
+                assert fast.bus.sampled==slow.bus.sampled
+            }
+            let end=fast.bus.cycles+count
+            while fast.bus.cycles<end {
+                if fast.bus.cycles<fast.bus.stable_until {
+                    let stop=if end<fast.bus.stable_until { end } else { fast.bus.stable_until }
+                    stable_clocks(mut fast.bus,stop-fast.bus.cycles)
+                } else { clock_bus(mut fast.bus) }
+            }
+            while slow.bus.cycles<end { clock_bus(mut slow.bus) }
+            assert fast.bus.board.high==slow.bus.board.high
+            assert fast.bus.board.low_since==slow.bus.board.low_since
+            sync_video(mut fast.bus)
+            sync_audio(mut fast.bus)
+            assert freeze(fast)==freeze(slow)
+        }
+    }
+}

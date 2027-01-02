@@ -5,6 +5,36 @@ timings [before and after optimization](speed.md#before-and-after). The
 standard builds use the same Blood source for both targets. We kept
 profile-guided optimization off for these runs.
 
+## Running to the next device event
+
+The [Lemurs comparison](https://github.com/alkemdotdev/lemurs/pull/97)
+prompted a look at how FCEUmm handles
+[instruction deadlines](https://github.com/libretro/libretro-fceumm/blob/dac51b8e48afffb0532190972b94e4a5aea7d6f1/src/x6502.c#L785-L837),
+[repeated loops](https://github.com/libretro/libretro-fceumm/blob/dac51b8e48afffb0532190972b94e4a5aea7d6f1/src/x6502.c#L352-L375)
+and [background tiles](https://github.com/libretro/libretro-fceumm/blob/dac51b8e48afffb0532190972b94e4a5aea7d6f1/src/ppu.c#L650-L697).
+Bloodnes now uses these ideas in three places.
+
+- The [CPU](../src/span.blood) keeps registers local while instruction
+  fetches stay in one 4 KiB page and every access, including discarded
+  reads, goes to ROM or internal RAM. The scheduler has already checked
+  for interrupts, DMA and other device events up to a deadline. A backward
+  branch returning to the same PC and register values with no intervening
+  writes can retire whole repetitions before that deadline. Single stepping
+  still runs the bus one cycle at a time.
+- The [renderer](../src/video.blood) computes the pattern row and attribute
+  row once for adjacent tiles. It updates the nametable page at a horizontal
+  wrap. MMC2, MMC4 and MMC5 keep individual tile fetches.
+- On MMC3, fetching background patterns from the upper table can toggle
+  the cartridge's A12 line twice per tile. After the first rise, four dots
+  low between fetches are too few to clock the interrupt counter again.
+  The [scheduler](../src/bus.blood) computes the latest falling edge and
+  final level directly. A rise just after the CPU's interrupt poll still
+  needs a fresh poll before batching can resume.
+
+The [regression tests](../src/span_tests.blood) compare all 256 opcodes
+with single stepping, exercise polling loops with and without writes, and
+place an MMC3 interrupt at each of the three dots within a CPU clock.
+
 ## How the 50-game build saves work
 
 - **Keep the cartridge signals on time.** The [video scheduler](../src/bus.blood)
