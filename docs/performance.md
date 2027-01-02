@@ -378,6 +378,8 @@ python3 tests/compare.py "$@" --trials 6 --output .cache/performance.json
 
 The dispatch profiler builds an instrumented copy in a temporary
 directory and verifies its reports against the installed binary.
+It steps each instruction that the release runs in a batch, and stops
+if any CPU cycle went uncounted.
 Its counters are absent from the timed builds. The `pairs` line counts
 adjacent opcodes fetched at $8000 or above (assumed ROM here) and `inside` restricts those pairs to an unchanged
 clock deadline. Interrupts, waits and non-ROM execution break a pair.
