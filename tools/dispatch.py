@@ -23,9 +23,9 @@ def generate(cpu):
         store = ['r.y','r.a','r.x','r.a & r.x'][op&3]
         if op in (0xe8,0xc8,0xca,0x88,0x18,0x38,0x8a,0x98,0xaa,0xa8,
                   0x0a,0x2a,0x4a,0x6a,0xea,0xba,0x9a,0xd8,0xf8,0xb8):
-            body = f'register_op(mut r,{key}); latch=arg; r.pc+=1; left-=2'
+            body = f'register_op(mut r,{key}); latch=arg; pc+=1; left-=2'
         elif mode=='#':
-            body = f'latch=arg; read_op(mut r,{key},arg); r.pc+=2; left-=2'
+            body = f'latch=arg; read_op(mut r,{key},arg); pc+=2; left-=2'
         elif mode in 'zxy':
             pos = {'z':'arg','x':'(arg+r.x)','y':'(arg+r.y)'}[mode]
             loc = f'ram[{pos}.to_u64()]'
@@ -40,7 +40,7 @@ def generate(cpu):
                     body += f'; read_op(mut r,{key},latch)'
             else:
                 body = f'latch={loc}; read_op(mut r,{key},latch)'
-            body += f'; r.pc+=2; left-={cost}'
+            body += f'; pc+=2; left-={cost}'
         elif mode in 'abc' and (op%4==1 or op in (0x8c,0x8e,0xac,0xbc,0xae,0xbe,0x2c,0xcc,0xec)):
             index = {'a':'','b':'+r.x.to_u16()','c':'+r.y.to_u16()'}[mode]
             yield f'            {key} => {{'
@@ -48,14 +48,14 @@ def generate(cpu):
             if kind==4:
                 yield '                if base<8192 && addr<8192 {'
                 yield f'                    latch={store}; ram[(addr & 2047).to_u64()]=latch; previous=0'
-                yield f'                    left-={4+(mode!="a")}; r.pc+=3; continue'
+                yield f'                    left-={4+(mode!="a")}; pc+=3; continue'
                 yield '                }'
             else:
                 yield '                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {'
                 yield '                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }'
                 if index:
                     yield '                    if (base^addr) & 0xff00 != 0 { left-=1 }'
-                yield f'                    read_op(mut r,{key},latch); left-=4; r.pc+=3; continue'
+                yield f'                    read_op(mut r,{key},latch); left-=4; pc+=3; continue'
                 yield '                }'
             yield '            }'
             continue

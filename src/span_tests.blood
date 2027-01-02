@@ -351,7 +351,11 @@ test "absolute stores deliver their last clock to the device" {
             fast.bus.batch=true
             plan_audio(mut fast.bus)
             fast.bus.stable_until=fast.bus.cycles+50
-            assert cpu_span(mut fast,fast.bus.stable_until)
+            // A pure PRG select stays in the span until the following
+            // BRK. Every other device write must return to the scheduler.
+            let resume=cpu_span(mut fast,fast.bus.stable_until)
+            assert resume==(port!=0x8000 || op==0x8d)  // A=$85 also swaps CHR.
+            assert fast.bus.cycles==slow.bus.cycles+4
             advance(mut slow)
             sync_video(mut fast.bus)
             sync_audio(mut fast.bus)
@@ -652,6 +656,56 @@ test "attribute damage covers four tile rows and the coarse Y overflow rows" {
             let row=CachedRow { v:y<<5, picture_revision:before }
             let changed=y==offset>>5 || (offset>=960 && (y>>2)==((offset & 63)>>3))
             assert same_tiles(p,row)!=changed
+        }
+    }
+}
+
+test "MMC3 switches the executing window before the very next opcode" {
+    for slot in [0u8,1,2] {
+        let b=cartridge(board_fixture(4)) ?? return assert false
+        b.select=if slot==1 { 7 } else if slot==2 { 70 } else { 6 }
+        b.bank[6]=0
+        b.bank[7]=0
+        layout(mut b)
+        let code:[u8;5]=[0x8d,1,0x80,0xa9,3]
+        for j in 0u64..5 { b.prg[j]=code[j] }
+        b.prg[8195]=0xa9
+        b.prg[8196]=0x75
+        let fast=power(move b)
+        fast.cpu.pc=32768+8192*slot.to_u16()
+        fast.cpu.a=1
+        fast.bus.video.line=80
+        fast.bus.video.dot=19
+        fast.bus.video.mask=30
+        let slow=fast.clone()
+        fast.bus.batch=true
+        plan_audio(mut fast.bus)
+        let end=fast.bus.cycles+9
+        fast.bus.stable_until=end
+        let _=cpu_span(mut fast,end)
+        advance(mut slow)
+        advance(mut slow)
+        sync_video(mut fast.bus)
+        sync_audio(mut fast.bus)
+        assert fast.cpu.a==117 && freeze(fast)==freeze(slow)
+    }
+}
+
+test "direct MMC3 and MMC6 bank writes agree with a full layout" {
+    let fast=cartridge(board_fixture(4)) ?? return assert false
+    for sub in 0u8..5 {
+        fast.sub=sub
+        fast.ram_permissions=255
+        let slow=fast.clone()
+        for j in 0u16..256 {
+            for address in [0x9ffeu16,0x9fff] {
+                let value=if address & 1==0 { j.to_u8() } else { (j*37+7).to_u8() }
+                if !prg_only(mut fast,address,value) { switch_bank(mut fast,address,value,0) }
+                switch_bank(mut slow,address,value,0)
+                layout(mut slow)
+                assert fast.code==slow.code && fast.tiles==slow.tiles && fast.bank==slow.bank
+                assert fast.ram_permissions==slow.ram_permissions && fast.select==slow.select
+            }
         }
     }
 }
