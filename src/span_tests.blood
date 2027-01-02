@@ -550,6 +550,8 @@ test "pre-render fetches replace exactly two tiles while preserving partial shif
 }
 
 test "counted RAM loops preserve branch latches and carry at every stop" {
+    check_counted([0xb5u8,0,0xc9,220,0xb0,9,0x8a,0x18,0x69,5,0xaa,0xe0,255,0x90,241][0..])
+    check_counted([0xb5u8,0,0xc9,0,0x90,9,0x8a,0x18,0x69,136,0xaa,0xe0,255,0x90,241][0..])
     check_counted([0x88u8,0xd0,253][0..])
     check_counted([0xeau8,0xca,0xd0,252][0..])
     check_counted([0x76u8,253,0xe8,0x88,0xd0,250][0..])
@@ -573,6 +575,7 @@ fn check_counted(code: [u8]) {
     for i in 0u64..256 { base.bus.memory[i]=(i*3+60).to_u8() }
     for budget in 5u64..111 {
         let a=base.clone()
+        if code.len()==15 { a.cpu.p=36 }
         a.cpu.pc=if budget & 1==0 { 0x8000 } else { 0x8000+code.len().to_u16()-2 }
         let slow=a.clone()
         a.bus.batch=true
@@ -585,5 +588,70 @@ fn check_counted(code: [u8]) {
         sync_video(mut a.bus)
         sync_audio(mut a.bus)
         assert freeze(a)==freeze(slow)
+    }
+}
+
+test "indirect RAM jumps wrap on the same page and indexed reads consume one controller bit" {
+    let raw=board_fixture(0)
+    let code:[u8;13]=[0x6c,255,0x19,0x02,0xbd,0x15,0x40,0x85,2,0xad,2,0x20,0x02]
+    for i in 0u64..code.len() { raw[16+i]=code[i] }
+    let b=cartridge(raw) ?? return assert false
+    let base=power(move b)
+    base.cpu.pc=0x8000
+    base.bus.memory[511]=4
+    base.bus.memory[256]=128
+    base.bus.serial=[0xaa,0x55]
+    base.bus.video.line=250
+    base.bus.video.dot=0
+    base.bus.video.flags=224
+    base.bus.video.second=true
+    for x in [1u8,2] {
+        let fast=base.clone()
+        fast.cpu.x=x
+        let slow=fast.clone()
+        fast.bus.batch=true
+        plan_audio(mut fast.bus)
+        let end=fast.bus.cycles+24
+        fast.bus.stable_until=end
+        assert cpu_span(mut fast,end)
+        assert fast.cpu.pc==0x8007
+        assert cpu_span(mut fast,end)
+        assert fast.cpu.pc==0x800c && !fast.bus.video.second
+        for _ in 0..4 { advance(mut slow) }
+        sync_video(mut fast.bus)
+        sync_audio(mut fast.bus)
+        assert freeze(fast)==freeze(slow)
+    }
+}
+
+test "a polling call can repeat only if the return address leaves the stack unchanged" {
+    let raw=board_fixture(0)
+    let code:[u8;10]=[0x20,7,128,0xa5,1,0xf0,249,0xa5,2,0x60]
+    for i in 0u64..code.len() { raw[16+i]=code[i] }
+    let board=cartridge(raw) ?? return assert false
+    let base=power(move board)
+    base.cpu.pc=0x8000
+    base.bus.memory[1]=0
+    base.bus.memory[2]=0xc0
+    for s in [0u8,253] {
+        let fast=base.clone()
+        fast.cpu.s=s
+        check_wait_frame(mut fast)
+    }
+}
+
+test "attribute damage covers four tile rows and the coarse Y overflow rows" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let p=display()
+    for address in [0x201au16,0x24e5,0x23c0,0x23e7,0x2fff] {
+        let before=p.picture_revision
+        p.v=address
+        video_write(mut p,mut b,7,71)
+        let offset=address & 1023
+        for y in 0u16..32 {
+            let row=CachedRow { v:y<<5, picture_revision:before }
+            let changed=y==offset>>5 || (offset>=960 && (y>>2)==((offset & 63)>>3))
+            assert same_tiles(p,row)!=changed
+        }
     }
 }

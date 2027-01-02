@@ -31,9 +31,15 @@ struct CachedRow {
     slots: [u8;8] = [0,0,0,0,0,0,0,0]
 }
 
+@inline(always)
+fn same_tiles(p: Video,r: CachedRow) -> bool {
+    r.picture_revision==p.picture_revision ||
+        (r.picture_revision>=p.pattern_revision && r.picture_revision>=p.name_changes[((r.v>>5)&31).to_u64()])
+}
+
 fn matches_line(p: Video, b: Board, r: CachedRow) -> bool {
     let base=p.line.to_u64()*256
-    r.next==p.frames && r.picture_revision==p.picture_revision && r.v==p.v &&
+    r.next==p.frames && same_tiles(p,r) && r.v==p.v &&
     r.pixels==p.pixels && r.control==p.control && r.mask==p.mask &&
     r.fine==p.fine && r.mirror==b.mirror && r.tiles==b.tiles &&
     p.row_objects[base..base+256]==p.objects[0..256]

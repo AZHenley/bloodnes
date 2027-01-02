@@ -425,6 +425,35 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
                     left-=3
                 }
                 r.pc=dest
+                // A bounded table search can stop before the first
+                // matching element. The index advances via TXA, CLC,
+                // ADC, TAX, CPX. Preserve the final ADC overflow flag.
+                if op==0x90 && arg==241 && left>=21 && (dest ^ next) & 0xff00==0 {
+                    let j=(dest-page).to_u64()
+                    if code[j]==0xb5 && code[j+2]==0xc9 && (code[j+4]==0x90 || code[j+4]==0xb0) &&
+                        code[j+6]==0x8a && code[j+7]==0x18 && code[j+8]==0x69 &&
+                        code[j+10]==0xaa && code[j+11]==0xe0 {
+                        let stride=code[j+9]
+                        let bound=code[j+12]
+                        let x=r.x
+                        let initial=left
+                        while left>=21 {
+                            let value=ram[(code[j+1]+x).to_u64()]
+                            if (value>=code[j+3])==(code[j+4]==0xb0) || x+stride>=bound { break }
+                            x+=stride
+                            left-=21
+                        }
+                        if left!=initial {
+                            r.a=x-stride
+                            r.p &= 254
+                            add(mut r,stride)
+                            r.x=x
+                            compare(mut r,x,bound)
+                        }
+                        previous=0
+                        continue
+                    }
+                }
                 // We have already taken the branch once. Execute only
                 // complete, taken laps within the budget. Leave the exit
                 // to normal dispatch, including its different bus latch.
@@ -536,9 +565,14 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
                 0x20 => {
                     if left<6 { break }
                     let ret=r.pc+2
-                    ram[256+r.s.to_u64()]=(ret>>8).to_u8()
-                    ram[256+(r.s-1).to_u64()]=ret.to_u8()
-                    previous=0
+                    let hi=256+r.s.to_u64()
+                    let lo=256+(r.s-1).to_u64()
+                    // A polling loop may call a read-only subroutine.
+                    // If the return address is already there, neither
+                    // stack write changes the next lap's inputs.
+                    if previous!=0 && word(ram[lo],ram[hi])!=ret { previous=0 }
+                    ram[hi]=(ret>>8).to_u8()
+                    ram[lo]=ret.to_u8()
                     r.s-=2
                     latch=code[i+2]
                     r.pc=word(arg,latch)
@@ -581,7 +615,15 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
         let store=kind==4
         let modify=op & 2 != 0 && kind!=5 && !store
         if store && (op==0x93 || (op>=0x9b && op!=0x9d)) { break }
-        if op==0x6c { break }
+        if op==0x6c {
+            // The 6502 wraps only the low byte of an indirect pointer.
+            let ptr=word(arg,code[i+2])
+            if ptr>=8192 { break }
+            latch=ram[((ptr & 0x700) | ((ptr+1) & 255)).to_u64()]
+            r.pc=word(ram[(ptr & 2047).to_u64()],latch)
+            left-=5
+            continue
+        }
         if op==0x4c {
             let dst=word(arg,code[i+2])
             // A jump to itself only repeats the same three ROM reads.
@@ -633,14 +675,16 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
             r.pc+=3
             break
         }
-        if (start==0x4016 || start==0x4017) && mode=='a' && !store && !modify && c.bus.accessory==0 {
+        if (addr==0x4016 || addr==0x4017) && start>=0x4000 && !indirect &&
+            !store && !modify && c.bus.accessory==0 {
             poll=op
-            pad=start
+            pad=addr
             r.pc+=3
             left-=4
             break
         }
-        if start==0x2002 && mode=='a' && !store && !modify && c.bus.video.line<240 {
+        if start==0x2002 && mode=='a' && !store && !modify &&
+            (c.bus.video.line<240 || (c.bus.video.line>=242 && c.bus.video.line<=260)) {
             poll=op
             left-=4
             r.pc+=3
@@ -705,7 +749,7 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
         latch=read_port(mut c.bus,0x2002)
         c.bus.stable_until=end
         read_op(mut r,poll,latch)
-        if !ex && left>=21 && r.pc & 0xf000==page && (r.pc & 255)>=3 && (r.pc & 255)<=251 {
+        if c.bus.video.line<240 && !ex && left>=21 && r.pc & 0xf000==page && (r.pc & 255)>=3 && (r.pc & 255)<=251 {
             let step=status_loop(code[(r.pc-page).to_u64()..(r.pc-page).to_u64()+4],poll,r)
             if step!=0 {
                 let clocks=status_clocks(c.bus.video,left)
@@ -962,7 +1006,7 @@ fn stable_rows(mut b: Bus, count: u16) {
 // The two prefetches advance horizontal scroll by two, so matching v
 // after a full row also identifies the horizontal reload from t.
 fn reusable(p: Video, b: Board, r: CachedRow) -> bool {
-    r.next==p.frames && r.picture_revision==p.picture_revision &&
+    r.next==p.frames && same_tiles(p,r) &&
     sprites_unchanged(p,r,p.line.to_u64()) && r.v==p.v && r.control==p.control &&
     r.mask==p.mask && r.fine==p.fine && r.mirror==b.mirror && r.tiles==b.tiles
 }
@@ -977,7 +1021,7 @@ fn repeat_rows(mut b: Bus, prior: u16, run: u16, end: u16) {
     // intervening register access in the preceding frame. The two
     // runs may start and end at different lines.
     while k<end.to_u64() && b.video.rows[k].run==prior && b.video.rows[k].next==b.video.frames &&
-        sprites_unchanged(b.video,b.video.rows[k],k) {
+        same_tiles(b.video,b.video.rows[k]) && sprites_unchanged(b.video,b.video.rows[k],k) {
         b.video.rows[k].next=b.video.frames+1
         b.video.rows[k].run=run
         b.video.flags |= b.video.rows[k].overflow | b.video.rows[k].hit

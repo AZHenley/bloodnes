@@ -5,6 +5,8 @@ namespace bloodnes
 struct Video {
     // Derived scanline cache. Cleared on restore, never serialized.
     picture_revision: u64 = 1
+    pattern_revision: u64 = 1
+    name_changes: [u64;32] = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
     oam_revision: u64 = 1
     sprite_changes: [u64;16] = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
     bands: Vec<SpriteBand> = []
@@ -510,7 +512,7 @@ fn video_write(mut p: Video, mut b: Board, reg: u16, v: u8) {
                 // through to the nametable behind the palette either.
                 if !rendering(p) {
                     let k=color_slot(a)
-                    if p.colors[k]!=v & 63 { p.picture_revision+=1 }
+                    if p.colors[k]!=v & 63 { p.picture_revision+=1; p.pattern_revision=p.picture_revision }
                     p.colors[k]=v & 63
                 }
             }
@@ -519,7 +521,19 @@ fn video_write(mut p: Video, mut b: Board, reg: u16, v: u8) {
                 if index>=4096 {
                     if index-4096>=b.rom_size { b.chr[index-4096]=v }
                 } else if b.id!=5 || index<2048 || (index<3072 && b.m5.ex_mode<2) {
-                    if p.names[index]!=v { p.picture_revision+=1 }
+                    if p.names[index]!=v {
+                        p.picture_revision+=1
+                        // Horizontal scrolling can visit either page. Keep
+                        // the same conservative dirty row on all four.
+                        let tile=index & 1023
+                        p.name_changes[tile>>5]=p.picture_revision
+                        if tile>=960 {
+                            // Attribute bytes also double as tile data at
+                            // coarse Y 30 and 31.
+                            let start=((tile-960)>>3)*4
+                            for y in start..start+4 { p.name_changes[y]=p.picture_revision }
+                        }
+                    }
                     p.names[index]=v
                 }
             }
@@ -527,7 +541,7 @@ fn video_write(mut p: Video, mut b: Board, reg: u16, v: u8) {
                 let at=pattern(b,a)
                 if at>=b.chr.len() { p.names[at-b.chr.len()]=v }
                 else if at>=b.rom_size && (b.id!=93 || b.enabled) {
-                    if b.chr[at]!=v { p.picture_revision+=1 }
+                    if b.chr[at]!=v { p.picture_revision+=1; p.pattern_revision=p.picture_revision }
                     b.chr[at]=v
                 }
             }
