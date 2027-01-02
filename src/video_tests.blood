@@ -990,6 +990,103 @@ test "sprite fetch groups match all three-dot alignments including CHR latch boa
     }
 }
 
+test "v returns to the address pins after the picture and can clock MMC3" {
+    let board=cartridge(board_fixture(4)) ?? return assert false
+    let base=power(move board)
+    base.bus.video.mask=24
+    base.bus.video.control=8
+    base.bus.video.line=239
+    base.bus.video.ticks=81756
+    base.bus.board.counter=9
+    for fine in 0u16..8 {
+        // These starts put line 240 dot 1 in each position of a CPU cycle.
+        for start in 257u16..260 {
+            for batch in [false,true] {
+                let c=base.clone()
+                c.bus.batch=batch
+                c.bus.video.v=fine<<12
+                c.bus.video.dot=start
+                while c.bus.video.line==239 { clock_bus(mut c.bus) }
+                for _ in 0..4 {
+                    let clocked=fine & 1 == 1 && c.bus.video.dot>1
+                    assert c.bus.board.high==clocked
+                    assert c.bus.board.counter==(if clocked { 7 } else { 8 })
+                    clock_bus(mut c.bus)
+                }
+            }
+        }
+    }
+}
+
+test "a PPUADDR write that finishes after the picture reaches the address pins" {
+    let board=cartridge(board_fixture(4)) ?? return assert false
+    let base=power(move board)
+    base.bus.video.mask=24
+    base.bus.video.control=8
+    base.bus.video.line=239
+    base.bus.video.ticks=81756
+    base.bus.video.t=4096
+    base.bus.video.second=true
+    base.bus.board.counter=9
+    for start in 330u16..341 {
+        for batch in [false,true] {
+            let c=base.clone()
+            c.bus.batch=batch
+            c.bus.video.dot=start
+            wr(mut c.bus,0x2006,0)
+            while c.bus.video.line==239 || c.bus.video.dot<5 { clock_bus(mut c.bus) }
+            assert c.bus.board.high && c.bus.board.counter==8
+        }
+    }
+}
+
+test "clearing PPUMASK puts v on the address pins and can clock MMC3" {
+    let board=cartridge(board_fixture(4)) ?? return assert false
+    let base=power(move board)
+    base.bus.video.mask=24
+    base.bus.video.control=8
+    base.bus.video.line=40
+    base.bus.video.ticks=9000
+    base.bus.board.counter=9
+    for odd in 0u8..2 {
+        for start in 96u16..104 {
+            for batch in [false,true] {
+                let c=base.clone()
+                c.bus.batch=batch
+                c.bus.video.v=odd.to_u16()<<12
+                c.bus.video.dot=start
+                wr(mut c.bus,0x2001,0)
+                assert !c.bus.board.high
+                for _ in 0..30 {
+                    clock_bus(mut c.bus)
+                    assert c.bus.board.high==(odd==1) && c.bus.board.counter==9-odd
+                }
+            }
+        }
+    }
+}
+
+test "setting PPUMASK puts the current fetch on the address pins" {
+    let board=cartridge(board_fixture(4)) ?? return assert false
+    let base=power(move board)
+    base.bus.video.control=16
+    base.bus.video.line=40
+    base.bus.video.ticks=9000
+    for odd in 0u16..2 {
+        for start in 96u16..104 {
+            let c=base.clone()
+            c.bus.video.v=odd<<12
+            c.bus.video.dot=start
+            c.bus.board.high=odd==1
+            wr(mut c.bus,0x2001,8)
+            assert c.bus.board.high==(odd==1)
+            clock_bus(mut c.bus)
+            // The pattern half of each tile reads at $1000.
+            assert c.bus.board.high==((c.bus.video.dot-2) & 4 != 0)
+        }
+    }
+}
+
 test "sprite A12 clocks and IRQ sampling agree with individual dots" {
     for id in [4u8,64u8,118u8,119u8] {
         let raw=board_fixture(id)
