@@ -809,6 +809,16 @@ fn advance(mut c: Console) {
     c.bus.irq = sampled==0 && c.bus.sampled
 }
 
+// A register access may have ended the previous plan without changing
+// any pins. Do not resume until the interrupt sample is current and no
+// DMA, controller transition or delayed PPU access is outstanding.
+@inline(always)
+fn quiet_bus(b: Bus) -> bool {
+    b.dma==256 && b.video.port==0 && b.video.pending_mask==0 && b.polling==b.strobe &&
+    !b.video.nmi && !b.board.running && b.board.irq_delay==0 &&
+    b.sampled==(b.board.irq || b.synth.frame_irq || b.synth.dmc_irq)
+}
+
 fn frame(mut c: Console) {
     let at=c.bus.video.frames
     // VRC6 and N163 can source nametables from CHR. Keep these,
@@ -821,10 +831,11 @@ fn frame(mut c: Console) {
     while at==c.bus.video.frames {
         // Amortize entry over several instructions. A completed status
         // poll can resume here. Otherwise step the boundary instruction.
-        if direct && c.bus.stable_until>=c.bus.cycles+10 && c.cpu.pc>=0x8000 &&
+        if direct && c.cpu.pc>=0x8000 &&
             !c.bus.edge && !c.bus.irq && !c.cpu.halt && (!c.bus.sampled || c.cpu.p & 4 != 0) {
             let end=cpu_deadline(c.bus)
-            if cpu_span(mut c,end) { continue }
+            if end>=c.bus.cycles+10 && (c.bus.stable_until>=c.bus.cycles+10 || quiet_bus(c.bus)) &&
+                cpu_span(mut c,end) { continue }
         }
         let pc=c.cpu.pc
         advance(mut c)

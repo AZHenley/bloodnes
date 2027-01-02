@@ -25,6 +25,7 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
     let limit=left
     let output=0u16
     let poll=0u8
+    let pad=0u16
     let latch=c.bus.latch
     let previous=0u16
     let saved=r
@@ -121,7 +122,7 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
                     continue
                 }
                 0xe8|0xc8|0xca|0x88|0x18|0x38|0x8a|0x98|0xaa|0xa8|
-                0x0a|0x2a|0x4a|0x6a|0xea|0xba|0xd8|0xf8|0xb8 => register_op(mut r,op),
+                0x0a|0x2a|0x4a|0x6a|0xea|0xba|0x9a|0xd8|0xf8|0xb8 => register_op(mut r,op),
                 _ => break
             }
             latch=arg
@@ -206,6 +207,13 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
                 r.pc+=3
                 break
             }
+            if (start==0x4016 || start==0x4017) && mode=='a' && !store && !modify && c.bus.accessory==0 {
+                poll=op
+                pad=start
+                r.pc+=3
+                left-=4
+                break
+            }
             if start==0x2002 && mode=='a' && !store && !modify && c.bus.video.line<240 {
                 poll=op
                 left-=4
@@ -254,6 +262,16 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
         c.cpu=r
         return true
     }
+    if pad!=0 {
+        // The high address byte still drives the floating pad bits.
+        c.bus.latch=0x40
+        let stable=c.bus.stable_until
+        c.bus.latch=read_port(mut c.bus,pad)
+        c.bus.stable_until=stable
+        read_op(mut r,poll,c.bus.latch)
+        c.cpu=r
+        return true
+    }
     if poll!=0 {
         // Flush through the actual read clock. On a visible line $2002
         // observes sprite flags and clears the write toggle, but cannot
@@ -283,11 +301,17 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
     poll!=0
 }
 
-// Only after plan_clocks has established a quiet interval. On these boards
-// the picture can progress over several lines without changing a CPU pin.
+// For boards with passive rendering or predictable MMC3 edges, a
+// current interrupt sample lets the CPU continue across whole rows.
 @inline(always)
 fn cpu_deadline(b: Bus) -> u64 {
-    if b.video.line>=239 || b.board.pal { return b.stable_until }
+    if b.board.pal { return b.stable_until }
+    if b.video.line>=239 {
+        if b.video.line<242 || b.video.line>260 || (b.board.id>4 && b.board.id!=7) { return b.stable_until }
+        // Leave the entire pre-render line to its own pipeline.
+        let blank=b.cycles+((261-b.video.line).to_u64()*341-b.video.dot.to_u64()-1)/3
+        return std.num.min(blank,std.num.min(b.audio_due-1,b.synth.request_at))
+    }
     let end=b.audio_due-1
     if b.board.id>3 && b.board.id!=7 {
         if b.board.id!=4 || mc_acc(b.board) { return b.stable_until }
@@ -323,6 +347,14 @@ fn run_clocks(mut b: Bus, clocks: u64) {
 fn cross_lines(mut b: Bus, clocks: u64) {
     let dots=clocks.to_u16()*3
     b.cycles+=clocks
+    if b.video.line>=242 {
+        sync_video(mut b)
+        b.video.ticks+=dots.to_u64()
+        let position=b.video.dot+dots
+        b.video.line+=position/341
+        b.video.dot=position%341
+        return
+    }
     while dots>0 {
         let d=b.video.dot
         if d==1 && dots>=341 {

@@ -490,3 +490,24 @@ test "reused scanline runs keep the pipeline, A12 clock and sprite flags through
         }
     }
 }
+
+test "resuming after I/O respects DMA and interrupt boundaries through the end of vblank" {
+    let raw=board_fixture(0)
+    // Poll both pads, save the low byte and repeat. The open bus carries $40.
+    let code:[u8;13]=[0xad,0x16,0x40,0x85,1,0xad,0x17,0x40,0x85,2,0x4c,0,0x80]
+    for i in 0u64..13 { raw[16+i]=code[i] }
+    let board=cartridge(raw) ?? return assert false
+    let start=power(move board)
+    start.cpu.pc=0x8000
+    start.bus.video.mask=30
+    start.bus.serial=[0x55,0x81]
+    for phase in 0u16..17 {
+        let c=start.clone()
+        c.bus.video.line=258
+        c.bus.video.dot=311+phase
+        c.bus.synth.audible=true
+        c.bus.synth.left=1
+        c.bus.synth.request_at=c.bus.cycles+85+phase.to_u64()
+        check_wait_frame(mut c)
+    }
+}
