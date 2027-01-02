@@ -816,19 +816,25 @@ test "Color Dreams banks writable CHR RAM from the NES 2.0 size field" {
     assert b.chr[pattern(b,0x1fff)]==1
 }
 
-test "extended 1 MiB mapper 4 decodes PRG bit 6 in both switchable windows" {
-    let raw=zeros(16+1048576)
-    raw[0]=78; raw[1]=69; raw[2]=83; raw[3]=26
-    raw[4]=64; raw[6]=64; raw[7]=8; raw[11]=9
-    for i in 0u64..128 { raw[16+i*8192]=i.to_u8() }
-    let b=cartridge(raw) ?? return assert false
-    switch_bank(mut b,0x8000,6,1)
-    switch_bank(mut b,0x8001,65,2)
-    switch_bank(mut b,0x8000,7,3)
-    switch_bank(mut b,0x8001,253,4)
-    assert program(b,0x8000)==65 && program(b,0xa000)==125
-    switch_bank(mut b,0x8000,70,5)
-    assert program(b,0xc000)==65 && program(b,0x8000)==126 && program(b,0xe000)==127
+test "1 and 2 MiB mapper 4 images reach every PRG bank in both switchable windows" {
+    for units in [64u64,128u64] {
+        let raw=zeros(16+units*16384)
+        raw[0]=78; raw[1]=69; raw[2]=83; raw[3]=26
+        raw[4]=units.to_u8(); raw[6]=64; raw[7]=8; raw[11]=9
+        for i in 0u64..units*2 { raw[16+i*8192]=i.to_u8() }
+        let last=(units*2-1).to_u8()
+        let b=cartridge(raw) ?? return assert false
+        for v in 0u8..=255 {
+            switch_bank(mut b,0x8000,6,1)
+            switch_bank(mut b,0x8001,v,2)
+            switch_bank(mut b,0x8000,7,3)
+            switch_bank(mut b,0x8001,~v,4)
+            assert program(b,0x8000)==v & last && program(b,0xa000)==~v & last
+            switch_bank(mut b,0x8000,70,5)
+            assert program(b,0xc000)==v & last && program(b,0xa000)==~v & last
+            assert program(b,0x8000)==last-1 && program(b,0xe000)==last
+        }
+    }
 }
 
 fn large_fixture(id: u8, tiles: u8) -> Vec<u8> {

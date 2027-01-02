@@ -174,8 +174,9 @@ fn layout(mut b: Board) {
     if b.id==9 { banks[1]=n-3 }
     if b.mmc3 || (b.id==206 && b.sub!=1) {
         let swap: u64 = if (b.select & 64) == 0 { 0 } else { 2 }
-        // Extended mapper 4 flash boards add a seventh PRG bank line.
-        let mask:u8=if b.id==4 && n>64 { 127 } else { 63 }
+        // The chip has six PRG bank lines. Larger mapper 4 images use the
+        // whole register, and the modulo below drops what they lack.
+        let mask:u8=if b.id==4 && n>64 { 255 } else { 63 }
         banks[swap] = (b.bank[6] & mask).to_u64()
         banks[1] = (b.bank[7] & mask).to_u64()
         banks[2-swap] = if b.id==64 { b.extra_banks[2].to_u64() } else { n-2 }
