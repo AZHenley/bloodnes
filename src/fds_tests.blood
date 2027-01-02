@@ -71,9 +71,25 @@ test "FDS write leaves the other side intact and carries its CRC and phase throu
 test "the reset button of a Famicom leaves the picture running" {
     let b=test_disk() ?? return assert false
     let c=power(move b)
-    c.bus.video.line=100
-    reset_button(mut c)
-    assert c.bus.video.line==100 && c.bus.video.dot==42
+    // Compare the seven reset cycles with the same clocks on a running
+    // PPU. Include a pending mask change and the first half of a scroll.
+    for line in [100u16,241] {
+        c.bus.video.line=line
+        c.bus.video.dot=21
+        c.bus.video.control=0x80
+        c.bus.video.mask=0
+        c.bus.video.pending_mask=256+0x1e
+        c.bus.video.second=true
+        c.bus.video.nmi=line==241
+        let expected=c.clone()
+        for _ in 0..7 { clock_bus(mut expected.bus) }
+        reset_button(mut c)
+        assert c.bus.video.line==line && c.bus.video.dot==42
+        assert c.bus.video.control==expected.bus.video.control
+        assert c.bus.video.mask==expected.bus.video.mask
+        assert c.bus.video.nmi==expected.bus.video.nmi && c.bus.video.second
+        assert c.bus.video.v==expected.bus.video.v && c.bus.video.frame==expected.bus.video.frame
+    }
 }
 
 test "FDS audio gates wave RAM and preserves modulation and envelope phases" {

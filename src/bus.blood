@@ -758,16 +758,16 @@ fn reset_button(mut c: Console) {
         c.bus.board.latch=0
         mmc5_banks(mut c.bus.board)
     }
-    c.bus.video.port=0
-    c.bus.video.pending_mask=0
-    c.bus.video.mask=0
-    c.bus.video.control=0
-    c.bus.video.second=false
-    c.bus.video.nmi=false
     // On an NES-001 the button also drives the PPU reset pin. A Famicom,
     // and with it the Disk System, keeps drawing. The new picture starts
     // with a full-length frame. The address v and video memory stay.
     if c.bus.board.id!=20 {
+        c.bus.video.port=0
+        c.bus.video.pending_mask=0
+        c.bus.video.mask=0
+        c.bus.video.control=0
+        c.bus.video.second=false
+        c.bus.video.nmi=false
         c.bus.video.line=0
         c.bus.video.dot=0
         c.bus.video.odd_origin=!c.bus.board.pal && c.bus.video.frames & 1 == 0
