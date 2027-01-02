@@ -6,6 +6,7 @@ struct Video {
     // Derived scanline cache. Cleared on restore, never serialized.
     picture_revision: u64 = 1
     oam_revision: u64 = 1
+    sprite_changes: [u64;16] = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
     bands: Vec<SpriteBand> = []
     band_revision: u64 = 0
     band_height: u8 = 0
@@ -357,6 +358,7 @@ fn start_oam(mut p: Video) {
         keep_objects(mut p)
         p.kept[target>>3]=p.kept[source>>3]
         p.oam_revision+=1
+        for i in 0u64..16 { p.sprite_changes[i]=p.oam_revision }
         for i in 0u64..8 { p.oam[target+i]=p.oam[source+i] }
     }
     p.oam_row=0
@@ -440,7 +442,20 @@ fn video_read(mut p: Video, reg: u16) -> u8 {
 @overflow(wrap)
 fn put_oam(mut p: Video, v: u8) {
     let data=if p.pointer & 3 == 2 { v & 227 } else { v }
-    if p.oam[p.pointer.to_u64()]!=data { keep_objects(mut p); p.oam_revision+=1 }
+    if p.oam[p.pointer.to_u64()]!=data {
+        keep_objects(mut p)
+        p.oam_revision+=1
+        // A sprite can affect the 16-line band containing Y and the
+        // following band. Include the new position if Y itself changes.
+        let row=(p.oam[(p.pointer & 252).to_u64()]>>4).to_u64()
+        p.sprite_changes[row]=p.oam_revision
+        if row<15 { p.sprite_changes[row+1]=p.oam_revision }
+        if p.pointer & 3==0 {
+            let next=(data>>4).to_u64()
+            p.sprite_changes[next]=p.oam_revision
+            if next<15 { p.sprite_changes[next+1]=p.oam_revision }
+        }
+    }
     p.oam[p.pointer.to_u64()]=data
     p.pointer+=1
 }

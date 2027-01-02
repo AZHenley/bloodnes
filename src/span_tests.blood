@@ -478,6 +478,12 @@ test "reused scanline runs keep the pipeline, A12 clock and sprite flags through
                 fast.bus.video.dot=1
                 fast.bus.video.v=0x1234
                 fast.bus.video.flags=0
+                if i==2 || i==4 {
+                    fast.bus.video.pointer=60
+                    put_oam(mut fast.bus.video,if i==2 { 15 } else { 64 })
+                    put_oam(mut fast.bus.video,73)
+                    fast.bus.video.pointer=0
+                }
                 fast.bus.video.obj_low=i.to_u8()
                 fast.bus.video.slots[7]=i.to_u8()
                 let slow=fast.clone()
@@ -509,5 +515,75 @@ test "resuming after I/O respects DMA and interrupt boundaries through the end o
         c.bus.synth.left=1
         c.bus.synth.request_at=c.bus.cycles+85+phase.to_u64()
         check_wait_frame(mut c)
+    }
+}
+
+test "pre-render fetches replace exactly two tiles while preserving partial shifts and vertical increment" {
+    let b=cartridge(board_fixture(4)) ?? return assert false
+    let base=power(move b)
+    for i in 0u64..8192 { base.bus.board.chr[i]=(i*37+i/13).to_u8() }
+    for i in 0u64..4096 { base.bus.video.names[i]=(i*9).to_u8() }
+    for control in [0u8,16] {
+        for start in 2u16..18 {
+            for length in [1u16,7,8,16,19,23,24,57,190,257-start] {
+                let a=base.clone()
+                a.bus.video.line=261
+                a.bus.video.dot=start
+                a.bus.video.ticks=1000
+                a.bus.video.control=control
+                a.bus.video.mask=24
+                a.bus.video.v=0x73bd
+                a.bus.video.pixels=0xffeebbaa00112233
+                a.bus.video.zero=true
+                a.bus.video.halted=true
+                a.bus.video.count=6
+                a.bus.video.scan=153
+                a.bus.board.armed=true
+                a.bus.board.counter=1
+                let slow=a.clone()
+                prefetch_clocks(mut a.bus,length)
+                for _ in 0u16..length { dot(mut slow.bus.video,mut slow.bus.board) }
+                assert freeze(a)==freeze(slow)
+            }
+        }
+    }
+}
+
+test "counted RAM loops preserve branch latches and carry at every stop" {
+    check_counted([0x88u8,0xd0,253][0..])
+    check_counted([0xeau8,0xca,0xd0,252][0..])
+    check_counted([0x76u8,253,0xe8,0x88,0xd0,250][0..])
+    check_counted([0x36u8,254,0xe8,0x88,0xd0,250][0..])
+    check_counted([0x9du8,250,7,0xe8,0xe8,0xd0,249][0..])
+    check_counted([0xb5u8,250,0xc9,127,0xb0,5,0xe8,0xe8,0x88,0xd0,245][0..])
+}
+
+fn check_counted(code: [u8]) {
+    let raw=board_fixture(0)
+    for i in 0u64..code.len() { raw[16+i]=code[i] }
+    for i in code.len()..code.len()+16 { raw[16+i]=0x02 }
+    let b=cartridge(raw) ?? return assert false
+    let base=power(move b)
+    base.bus.video.line=245
+    base.bus.video.dot=0
+    base.cpu.x=244
+    base.cpu.y=6
+    base.cpu.a=0x39
+    base.cpu.p=37
+    for i in 0u64..256 { base.bus.memory[i]=(i*3+60).to_u8() }
+    for budget in 5u64..111 {
+        let a=base.clone()
+        a.cpu.pc=if budget & 1==0 { 0x8000 } else { 0x8000+code.len().to_u16()-2 }
+        let slow=a.clone()
+        a.bus.batch=true
+        plan_audio(mut a.bus)
+        let end=a.bus.cycles+budget
+        a.bus.stable_until=end
+        let _=cpu_span(mut a,end)
+        assert a.bus.cycles<=end
+        while slow.bus.cycles<a.bus.cycles { advance(mut slow) }
+        sync_video(mut a.bus)
+        sync_audio(mut a.bus)
+        assert freeze(a)==freeze(slow)
     }
 }

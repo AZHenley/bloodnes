@@ -13,10 +13,11 @@ SKIP = {
     'Board': 'pal fingerprint id sub disk eeprom v6 n163 s5b battery split_save prg nina legacy_camerica mmc3 rom_size ram_bytes code tiles name_pages'.split(),
     'Mmc5': 'ram_bytes pages backgrounds'.split(),
     # The host supplies a movie. While one is loaded, state.blood packs movie_at and movie_cycle.
-    'Bus': ['paddle', 'movie', 'recording', 'movie_at', 'movie_cycle', 'accessory', 'batch', 'queued', 'stable_until', 'audio_at', 'audio_due',
+    'Bus': ['paddle', 'movie', 'recording', 'movie_at', 'movie_cycle', 'accessory', 'batch', 'track_a12', 'queued', 'stable_until', 'audio_at', 'audio_due',
             # An /OE pulse spans adjacent cycles, normally within one instruction.
             'pad_port', 'pad_cycle', 'pad_data'],
-    'Video': ['odd_origin', 'last_line', 'tint', 'picture_revision', 'oam_revision', 'rows', 'row_objects', 'kept'],
+    'Video': ['odd_origin', 'last_line', 'tint', 'picture_revision', 'oam_revision', 'rows', 'row_objects', 'kept',
+              'bands', 'band_height', 'band_revision', 'sprite_changes'],
     'Synth': ['pal', 'pcm', 'audible'],
     'Registers': ['lxa_mask'],
 }
