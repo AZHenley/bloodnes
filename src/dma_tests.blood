@@ -112,6 +112,21 @@ test "rate written on the DMC reload clock supplies the new period" {
     assert c.bus.synth.countdown==53
 }
 
+test "a jammed CPU still lets the sample channel fetch" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.cpu.halt=true
+    wr(mut c.bus,0x4010,0x4f)
+    wr(mut c.bus,0x4011,127)
+    wr(mut c.bus,0x4012,1)
+    wr(mut c.bus,0x4015,16)
+    let slow=c.clone()
+    frame(mut c)
+    while slow.bus.video.frames==0 { advance(mut slow) }
+    // Looped zero bytes lower the level by two per bit down to one.
+    assert c.cpu.halt && c.bus.synth.dac==1 && freeze(c)==freeze(slow)
+}
+
 test "NTSC DMC get during a pad read deletes one bit and exposes the trailing one" {
     let b=cartridge(board_fixture(0)) ?? return assert false
     let c=power(move b)
