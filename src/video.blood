@@ -4,16 +4,21 @@ namespace bloodnes
 // picture is available when the vertical blank flag rises.
 struct Video {
     // Derived scanline cache. Cleared on restore, never serialized.
+    reused: [u64;4] = [0,0,0,0]
     picture_revision: u64 = 1
     pattern_revision: u64 = 1
+    pattern_changes: [u64;8] = [0,0,0,0,0,0,0,0]
+    palette_revision: u64 = 1
     name_changes: [u64;32] = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
     oam_revision: u64 = 1
-    sprite_changes: [u64;16] = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
-    bands: Vec<SpriteBand> = []
+    changed8: [u64;4] = [0,0,0,0]
+    changed16: [u64;4] = [0,0,0,0]
+    bands: Vec<u64> = []
     band_revision: u64 = 0
     band_height: u8 = 0
     rows: Vec<CachedRow> = []
     row_objects: Vec<u8> = []
+    layers: Vec<u8> = []
     last_line: u16 = 261
     line: u16 = 0
     dot: u16 = 21
@@ -117,17 +122,22 @@ fn nametable(b: Board, a: u16) -> u64 {
         return offset | (((b.m5.names>>shift) & 3).to_u64()<<10)
     }
     if b.id==207 || b.id==95 || b.id==118 || b.id==19 || vrc6(b.id) { return offset | b.name_pages[((a>>10) & 3).to_u64()] }
-    let base=match b.mirror {
-        0 => (a.to_u64()>>1) & 1024,
-        1 => a.to_u64() & 1024,
-        2 => 0, 3 => 1024,
-        _ => a.to_u64() & 3072,
-    }
+    let base=standard_page(b.mirror,a)
     if b.id==68 && b.control & 16 != 0 {
         let bank=b.bank[4+((base>>10) & 1)] | 128
         return 4096+bank.to_u64()*1024%b.chr.len()+offset
     }
     offset | base
+}
+
+@inline(always)
+fn standard_page(mirror: u8,a: u16) -> u64 {
+    match mirror {
+        0 => (a.to_u64()>>1) & 1024,
+        1 => a.to_u64() & 1024,
+        2 => 0, 3 => 1024,
+        _ => a.to_u64() & 3072,
+    }
 }
 
 fn name_read(p: Video, b: Board, a: u16) -> u8 {
@@ -360,7 +370,10 @@ fn start_oam(mut p: Video) {
         keep_objects(mut p)
         p.kept[target>>3]=p.kept[source>>3]
         p.oam_revision+=1
-        for i in 0u64..16 { p.sprite_changes[i]=p.oam_revision }
+        for i in 0u64..4 {
+            p.changed8[i]=0xffffffffffffffff
+            p.changed16[i]=0xffffffffffffffff
+        }
         for i in 0u64..8 { p.oam[target+i]=p.oam[source+i] }
     }
     p.oam_row=0
@@ -406,7 +419,12 @@ fn refill(mut p: Video, mut b: Board) {
 
 @overflow(wrap)
 fn video_read(mut p: Video, reg: u16) -> u8 {
-    if p.ticks - p.refreshed > 3000000 { p.io = 0 }
+    video_read_at(mut p,reg,p.ticks)
+}
+
+@overflow(wrap)
+fn video_read_at(mut p: Video, reg: u16, now: u64) -> u8 {
+    if now-p.refreshed>3000000 { p.io=0 }
     match reg {
         2 => {
             // M2 latches vblank at the start of a status read. The
@@ -438,6 +456,22 @@ fn video_read(mut p: Video, reg: u16) -> u8 {
     p.io
 }
 
+// Evaluation touches line Y and its first pixels appear on line Y+1.
+// Mark the union of these intervals for both heights. A row clears
+// its bits only after refreshing its cache from the current OAM.
+@inline(always)
+fn mark_sprite_rows(mut p: Video,y: u8) {
+    if y>=240 { return }
+    let word=(y>>6).to_u64()
+    let shift=y & 63
+    p.changed8[word] |= 511u64<<shift
+    p.changed16[word] |= 131071u64<<shift
+    if shift>=48 {
+        p.changed8[word+1] |= 511u64>>(64-shift)
+        p.changed16[word+1] |= 131071u64>>(64-shift)
+    }
+}
+
 // A write while the PPU is not using OAM. The attribute byte has
 // only five physical bits. Preserve any selected sprites before mutation.
 @inline(always)
@@ -447,16 +481,8 @@ fn put_oam(mut p: Video, v: u8) {
     if p.oam[p.pointer.to_u64()]!=data {
         keep_objects(mut p)
         p.oam_revision+=1
-        // A sprite can affect the 16-line band containing Y and the
-        // following band. Include the new position if Y itself changes.
-        let row=(p.oam[(p.pointer & 252).to_u64()]>>4).to_u64()
-        p.sprite_changes[row]=p.oam_revision
-        if row<15 { p.sprite_changes[row+1]=p.oam_revision }
-        if p.pointer & 3==0 {
-            let next=(data>>4).to_u64()
-            p.sprite_changes[next]=p.oam_revision
-            if next<15 { p.sprite_changes[next+1]=p.oam_revision }
-        }
+        mark_sprite_rows(mut p,p.oam[(p.pointer & 252).to_u64()])
+        if p.pointer & 3==0 { mark_sprite_rows(mut p,data) }
     }
     p.oam[p.pointer.to_u64()]=data
     p.pointer+=1
@@ -512,7 +538,7 @@ fn video_write(mut p: Video, mut b: Board, reg: u16, v: u8) {
                 // through to the nametable behind the palette either.
                 if !rendering(p) {
                     let k=color_slot(a)
-                    if p.colors[k]!=v & 63 { p.picture_revision+=1; p.pattern_revision=p.picture_revision }
+                    if p.colors[k]!=v & 63 { p.picture_revision+=1; p.palette_revision=p.picture_revision }
                     p.colors[k]=v & 63
                 }
             }
@@ -541,7 +567,11 @@ fn video_write(mut p: Video, mut b: Board, reg: u16, v: u8) {
                 let at=pattern(b,a)
                 if at>=b.chr.len() { p.names[at-b.chr.len()]=v }
                 else if at>=b.rom_size && (b.id!=93 || b.enabled) {
-                    if b.chr[at]!=v { p.picture_revision+=1; p.pattern_revision=p.picture_revision }
+                    if b.chr[at]!=v {
+                        p.picture_revision+=1
+                        p.pattern_revision=p.picture_revision
+                        p.pattern_changes[(at>>10)&7]=p.picture_revision
+                    }
                     b.chr[at]=v
                 }
             }
@@ -727,7 +757,31 @@ fn load_object(mut p: Video, slot: u8, style: u8, start: u64, high: u8) {
     sprite_pixels(mut p,p.obj_low,high,start,meta,false)
 }
 
+// Multiplication copies each bit nine places apart. The top bit of
+// each byte now holds one pixel, in left-to-right screen order.
+@inline(always)
+@overflow(wrap)
+fn plane(bits: u8) -> u64 {
+    ((bits.to_u64()*0x8040201008040201)>>7) & 0x0101010101010101
+}
+
+@overflow(wrap)
 fn sprite_pixels(mut p: Video, low: u8, high: u8, start: u64, meta: u8, short: bool) {
+    if low | high == 0 { return }
+    if !short && start<=248 {
+        let lo=low
+        let hi=high
+        if meta & 64!=0 { lo=lo.reverse_bits(); hi=hi.reverse_bits() }
+        let ink=plane(lo) | (plane(hi)<<1)
+        let opaque=(ink | (ink>>1)) & 0x0101010101010101
+        let sprite=ink | (opaque*(meta & 191).to_u64())
+        let old=std.bytes.load_u64_le(p.objects,start)
+        // Keep the first nontransparent sprite, independently per byte.
+        let top=0x8080808080808080u64
+        let used=(((old & ~top)+ ~top) | old) & top
+        p.objects.put_u64_le(start,old | (sprite & ~((used>>7)*255)))
+        return
+    }
     for j in 0u64..8 {
         let dest=if short && j==0 { 0 } else { start+j }
         if dest>=256 { break }
@@ -947,7 +1001,7 @@ fn draw_span(mut p: Video, mut b: Board, length: u16) {
     if length==256 && !p.frozen && (b.id==9 || b.id==10) && band_slots(mut p) {
         // Fetch every tile in order, including both latch triggers.
         // Only the palette lookup and sprite blending are parallel.
-        paint_latched(mut p,mut b)
+        paint_row(mut p,mut b)
         down(mut p)
         p.ticks+=256
         return
@@ -1176,6 +1230,17 @@ fn draw_hblank(mut p: Video, mut b: Board, length: u16) {
     }
     if end>321 {
         p.dot=if first<321 { 321 } else { first }
+        if first<=321 && end>=337 && (b.id<=4 || b.id==7) {
+            let v=p.v
+            let page=standard_page(b.mirror,v)
+            let base=((p.control.to_u16() & 16)<<8) | ((v>>12) & 7)
+            let attr=(attribute_address(v) & 0x3f8).to_u64()
+            let shift=((v>>4) & 4).to_u8()
+            fetch_next(mut p,mut b,mut page,mut v,attr,shift,base,false)
+            fetch_next(mut p,mut b,mut page,mut v,attr,shift,base,false)
+            p.v=v
+            p.dot=337
+        }
         while p.dot<end && p.dot<=336 {
             if p.dot & 7 == 1 && p.dot+8<=end {
                 load_tile(mut p,mut b)

@@ -83,13 +83,13 @@ fn compare(mut r: Registers, left: u8, right: u8) {
 }
 
 @overflow(wrap)
+@inline(always)
 fn add(mut r: Registers, v: u8) {
     let sum = r.a.to_u16()+v.to_u16()+(r.p & 1).to_u16()
     let low = sum.to_u8()
-    flag(mut r,64,((low ^ r.a) & (low ^ v) & 128) != 0)
-    flag(mut r,1,sum >= 256)
-    r.a = low
-    nz(mut r,low)
+    let overflow=((low ^ r.a) & (low ^ v) & 128)>>1
+    r.p=(r.p & 60) | (low & 128) | (sum>>8).to_u8() | overflow | (if low==0 { 2 } else { 0 })
+    r.a=low
 }
 
 // Addressing by low nibble within each opcode row. I=implied, A=accumulator,
@@ -129,6 +129,7 @@ fn relative(mut r: Registers, mut bus: Bus, op: u8) {
 }
 
 @overflow(wrap)
+@inline(always)
 fn shift_value(mut r: Registers, kind: u8, data: u8) -> u8 {
     let carry = r.p & 1
     let result = data

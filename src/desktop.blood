@@ -4,9 +4,9 @@ extern service Desktop {
     fn open(race: i32, pal: i32, mapper: u32) -> i32 = "bn_open"
     fn poll() -> u32 = "bn_poll"
     fn editor(ram: [u8], baseline: [u8], matches: [u16], locks: [u16]) -> u32 = "bn_editor"
-    fn packet(@ptr pix: [u8], tint: [u8], @ptr rgb: [u32], sound: [i16]) -> i32 = "bn_packet"
-    fn measure(@ptr pix: [u8], tint: [u8], @ptr rgb: [u32], hash: u32) -> u32 = "bn_measure"
-    fn show(@ptr pix: [u8], tint: [u8], @ptr rgb: [u32], sound: [i16], mode: i32, period: u32, pads: u32, frame_no: u64, history_size: u32) = "bn_show"
+    fn packet(@ptr pix: [u8], tint: [u8], @ptr rgb: [u32], @ptr reused: [u64], sound: [i16]) -> i32 = "bn_packet"
+    fn measure(@ptr pix: [u8], tint: [u8], @ptr rgb: [u32], @ptr reused: [u64], hash: u32) -> u32 = "bn_measure"
+    fn show(@ptr pix: [u8], tint: [u8], @ptr rgb: [u32], @ptr reused: [u64], sound: [i16], mode: i32, period: u32, pads: u32, frame_no: u64, history_size: u32) = "bn_show"
     fn accessory() -> u32 = "bn_accessory"
     fn flush() = "bn_flush"
     fn slot(number: u32, status: u32) = "bn_slot"
@@ -216,9 +216,9 @@ fn play(move c: Console, path: str, limit: u64, race: bool, record: str, inputs:
         let pads=c.bus.pads[0].to_u32() | (c.bus.pads[1].to_u32()<<8)
         if c.bus.board.pal {
             let displayed=pal_picture(c.bus.video)
-            Desktop.show(displayed,c.bus.video.tint,DISPLAY,c.bus.synth.pcm,mode,period,pads,c.bus.video.frames,past.used.to_u32())
+            Desktop.show(displayed,c.bus.video.tint,DISPLAY,c.bus.video.reused[0..4],c.bus.synth.pcm,mode,period,pads,c.bus.video.frames,past.used.to_u32())
         } else {
-            Desktop.show(c.bus.video.frame,c.bus.video.tint,DISPLAY,c.bus.synth.pcm,mode,period,pads,c.bus.video.frames,past.used.to_u32())
+            Desktop.show(c.bus.video.frame,c.bus.video.tint,DISPLAY,c.bus.video.reused[0..4],c.bus.synth.pcm,mode,period,pads,c.bus.video.frames,past.used.to_u32())
         }
         c.bus.synth.pcm.clear()
         shown+=1

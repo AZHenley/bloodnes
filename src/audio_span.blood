@@ -82,13 +82,23 @@ fn audio_span(mut a: Synth, first: u64, n: u16) {
         clocks=0
         // For taps 1 and 6 the first eight feedback bits are all
         // functions of the old 15-bit register.
+        // At tap 1 advancing fifteen clocks XORs the old sequence with
+        // its one-clock successor. Squaring that identity three times
+        // gives a 120-clock step with just an eight-clock successor.
+        if tap==1 {
+            while count>=120 {
+                shift ^= (shift>>8) | (((shift ^ (shift>>1)) & 255)<<7)
+                count-=120
+            }
+        }
         while count>=8 {
             shift=(shift>>8) | (((shift ^ (shift>>tap)) & 255)<<7)
             count-=8
         }
-        while count>0 {
-            count-=1
-            shift=(shift>>1) | (((shift ^ (shift>>tap)) & 1)<<14)
+        if count!=0 {
+            let n=count.to_u8()
+            let next=(shift ^ (shift>>tap)) & ((1u16<<n)-1)
+            shift=(shift>>n) | (next<<(15-n))
         }
         a.lfsr=shift
     }

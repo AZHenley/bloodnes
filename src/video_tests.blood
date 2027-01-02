@@ -1988,3 +1988,54 @@ test "MMC2 and MMC4 preserve each latch trigger and its old byte across whole ro
         }
     }
 }
+
+test "decoded rows survive fine scrolling, palette writes and new sprite priorities" {
+    let board=cartridge(board_fixture(0)) ?? return assert false
+    let fast=power(move board)
+    for i in 0u64..8192 { fast.bus.board.chr[i]=(i*19+i/7).to_u8() }
+    for i in 0u64..4096 { fast.bus.video.names[i]=(i*41+i/9).to_u8() }
+    for frame_no in 0u64..24 {
+        fast.bus.video.frames=frame_no
+        fast.bus.video.line=42
+        fast.bus.video.dot=1
+        fast.bus.video.mask=0
+        fast.bus.video.v=0x3f01
+        video_write(mut fast.bus.video,mut fast.bus.board,7,frame_no.to_u8())
+        fast.bus.video.v=0x6380 | (if frame_no<16 { 31 } else { 7 })
+        fast.bus.video.fine=(frame_no & 7).to_u8()
+        fast.bus.video.pixels=0x12345678abcd0012
+        fast.bus.video.objects[24+frame_no]=if frame_no & 1==0 { 145 } else { 49 }
+        fast.bus.video.flags=0
+        fast.bus.video.mask=if frame_no & 2==0 { 30 } else { 25 }
+        let slow=fast.clone()
+        for _ in 0..256 { dot(mut slow.bus.video,mut slow.bus.board) }
+        fast.bus.video.dot=257
+        draw_span(mut fast.bus.video,mut fast.bus.board,256)
+        assert freeze(fast)==freeze(slow)
+    }
+    let saved=freeze(fast)
+    assert fast.bus.video.layers.len()!=0
+    assert thaw(mut fast,saved)
+    assert fast.bus.video.layers.len()==0
+}
+
+test "packed sprite pixels keep the first sprite and clip at the right edge" {
+    let p=display()
+    for i in 0u16..256 {
+        let lo=i.to_u8()
+        let hi=(i*29+5).to_u8()
+        for meta in [17u8,48,84,144,240] {
+            for x in [0u64,11,248,249,255] {
+                for j in 0u64..256 { p.objects[j]=if j%3==0 { 22u8 } else { 0u8 } }
+                sprite_pixels(mut p,lo,hi,x,meta,false)
+                for j in 0u64..8 {
+                    if x+j>=256 { break }
+                    let bit=if meta & 64!=0 { j } else { 7-j }
+                    let ink=((lo>>bit.to_u8()) & 1) | (((hi>>bit.to_u8()) & 1)<<1)
+                    let expected=if (x+j)%3==0 { 22u8 } else if ink==0 { 0u8 } else { (meta & 191) | ink }
+                    assert p.objects[x+j]==expected
+                }
+            }
+        }
+    }
+}

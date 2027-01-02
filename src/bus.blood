@@ -490,20 +490,39 @@ fn dma_read(mut b: Bus, held: u16, address: u16) -> u8 {
 }
 
 // Transfer complete get/put pairs from internal RAM while OAM is idle.
-// Return to individual clocks at a scanline, audio event or DMC request.
+// In NTSC vblank these pairs can span several idle scanlines. Stop
+// before pre-render, an audio event or a DMC request.
 @overflow(wrap)
 fn sprite_copy(mut b: Bus, page: u16, first: u16) -> u16 {
     if b.video.dot>334 || b.video.port!=0 || b.video.pending_mask!=0 || b.board.id==5 { return first }
     plan_clocks(mut b,340-b.video.dot)
     if b.stable_until<b.cycles+2 { return first }
-    let count=(b.stable_until-b.cycles)>>1
+    let until=cpu_deadline(b)
+    if until<b.cycles+2 { return first }
+    let count=(until-b.cycles)>>1
     if count>256-first.to_u64() { count=256-first.to_u64() }
     sample_interrupts(mut b)
-    stable_clocks(mut b,count*2)
+    run_clocks(mut b,count*2)
     sync_video(mut b)
     let base=((page & 7)*256+first).to_u64()
     let bytes=b.memory[base..base+count]
-    for v in bytes { put_oam(mut b.video,v) }
+    // Equal bytes need no sprite cache invalidation. Compare attributes
+    // after masking the three unimplemented bits like put_oam.
+    let i=0u64
+    if b.video.pointer & 3==0 {
+        let mask=std.simd.u8x16.from_array([255,255,227,255,255,255,227,255,255,255,227,255,255,255,227,255])
+        while i+16<=count && b.video.pointer<=240 {
+            let input=std.simd.u8x16.load(bytes,i) & mask
+            let existing=std.simd.u8x16.load(b.video.oam,b.video.pointer.to_u64())
+            if std.simd.boolx16.bitmask(input!=existing)==0 {
+                b.video.pointer+=16
+            } else {
+                for j in i..i+16 { put_oam(mut b.video,bytes[j]) }
+            }
+            i+=16
+        }
+    }
+    for j in i..count { put_oam(mut b.video,bytes[j]) }
     b.latch=bytes[count-1]
     b.video.io=b.latch
     b.video.refreshed=b.video.ticks
@@ -566,6 +585,26 @@ fn transfer(mut b: Bus, held: u16) -> bool {
 fn sync_status(mut b: Bus) {
     let end=b.video.dot
     if b.video.line<240 && end<=257 {
+        // No overflow is possible until eight sprites have been selected
+        // and a ninth Y has been compared, starting at dot 66.
+        let first=end-b.queued
+        if b.board.id!=5 && ((first==1 && end<=130) || b.video.flags & 32!=0 || b.video.mask & 24==0) {
+            let ready=true
+            if b.video.flags & 64==0 && b.video.mask & 24==24 {
+                let left=(first-1).to_u64()
+                let right=(end-1).to_u64()
+                let bits=std.simd.u8x16.splat(0)
+                while left+16<=right {
+                    bits=bits | std.simd.u8x16.load(b.video.objects,left)
+                    left+=16
+                }
+                ready = !std.simd.boolx16.any(bits>=std.simd.u8x16.splat(128))
+                for i in left..right {
+                    if b.video.objects[i] & 128!=0 { ready=false; break }
+                }
+            }
+            if ready { return }
+        }
         let tail=(end-1) & 7
         if b.board.id==5 || tail==0 || tail>b.queued {
             sync_video(mut b)
@@ -590,9 +629,6 @@ fn sync_status(mut b: Bus) {
             }
         }
     }
-    // Blanking spans cannot raise either sprite flag. Account for all
-    // elapsed dots when testing the open-bus decay deadline.
-    if b.video.ticks+b.queued.to_u64()-b.video.refreshed>3000000 { b.video.io=0 }
 }
 
 fn read_port(mut b: Bus, a: u16) -> u8 {
@@ -600,7 +636,10 @@ fn read_port(mut b: Bus, a: u16) -> u8 {
     if a>=8192 && a<16384 {
         if a & 7 == 2 && b.queued!=0 { sync_status(mut b) }
         else { sync_video(mut b) }
-        b.latch=video_read(mut b.video,a & 7)
+        // A status read can keep pixels queued. Its open-bus decay
+        // clock includes them, even if a write refreshed the latch
+        // more recently than the last pixel we actually rendered.
+        b.latch=video_read_at(mut b.video,a & 7,b.video.ticks+b.queued.to_u64())
         if a & 7 == 2 && b.video.line==241 && b.video.dot<=3 { b.video.nmi=false; b.edge=false }
     } else if a == 0x4016 || a == 0x4017 {
         // NES-001 clocks a pad once per contiguous run of reads. /OE stays
@@ -820,6 +859,7 @@ fn quiet_bus(b: Bus) -> bool {
 }
 
 fn frame(mut c: Console) {
+    c.bus.video.reused=[0,0,0,0]
     let at=c.bus.video.frames
     // VRC6 and N163 can source nametables from CHR. Keep these,
     // PAL MMC5 read timeouts and instruction stepping on individual dots.
@@ -831,7 +871,7 @@ fn frame(mut c: Console) {
     while at==c.bus.video.frames {
         // Amortize entry over several instructions. A completed status
         // poll can resume here. Otherwise step the boundary instruction.
-        if direct && c.cpu.pc>=0x8000 &&
+        if direct && c.cpu.pc>=0x6000 &&
             !c.bus.edge && !c.bus.irq && !c.cpu.halt && (!c.bus.sampled || c.cpu.p & 4 != 0) {
             let end=cpu_deadline(c.bus)
             if end>=c.bus.cycles+10 && (c.bus.stable_until>=c.bus.cycles+10 || quiet_bus(c.bus)) &&

@@ -186,3 +186,18 @@ test "constant mixer output preserves every filtered sample at convergence" {
         }
     }
 }
+
+test "long noise steps match individual clocks for every register bit and tap" {
+    for setting in [0u8,128] {
+        for bit in 0u8..15 {
+            for n in [479u16,480,481,491,959,960,2093,7213] {
+                let fast=Synth {pcm:[], seq:0, lfsr:1u16<<bit}
+                fast.voices[3].period=setting.to_u16()
+                let slow=fast.clone()
+                audio_span(mut fast,1,n)
+                for i in 1u64..n.to_u64()+1 { audio_tick(mut slow,i) }
+                assert audio_bytes(fast)==audio_bytes(slow)
+            }
+        }
+    }
+}
