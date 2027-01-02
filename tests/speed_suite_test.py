@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
+import speed_report
 import speed_suite
 
 
@@ -50,6 +51,7 @@ class SpeedSuiteTests(unittest.TestCase):
             rates = list(csv.DictReader(f))
         self.assertEqual([r['game'] for r in rates], [r['game'] for r in rows] * 4)
         self.assertEqual({float(r['median_fps']) for r in rates}, {12})
+        self.assertEqual([wins for _, _, wins in speed_report.standings(output)], [0]*4)
         games[1]['trials_fps'].pop()
         path.write_text(json.dumps(pair))
         with self.assertRaisesRegex(ValueError, 'Unexpected result'):
@@ -83,6 +85,10 @@ class SpeedSuiteTests(unittest.TestCase):
             self.assertEqual(len(rows),50*len(names))
             self.assertEqual(rows[-1]['emulator'],'Lemurs 1234567')
             self.assertEqual(rows[-1][f'fps_{trials}'],f'{rates[-1]:.3f}')
+            ranking = speed_report.standings(output)
+            self.assertEqual(ranking[0][0], 'Lemurs 1234567')
+            self.assertAlmostEqual(ranking[0][1], (rates[0]+rates[-1])/2)
+            self.assertEqual([r[2] for r in ranking], [50]+[0]*(len(names)-1))
             programs[-1]['label']='core Lemurs 7654321'
             path.write_text(json.dumps(pair))
             with self.assertRaisesRegex(ValueError,'Core order or versions changed'):
@@ -91,6 +97,21 @@ class SpeedSuiteTests(unittest.TestCase):
             path.write_text(json.dumps(pair))
             with self.assertRaisesRegex(ValueError,'versioned Lemurs'):
                 speed_suite.summarize(self.root,output,'test',trials,len(names),True)
+
+    def test_report_rejects_bad_medians_and_missing_or_duplicate_games(self):
+        output = self.root / 'results.csv'
+        header = 'emulator,game,script,frames,median_fps,fps_1,fps_2\n'
+        row = 'A,The Legend of Zelda,0,1500,12.000,11.000,13.001\n'
+        output.write_text(header + row)
+        with self.assertRaisesRegex(ValueError, 'all 50 games'):
+            speed_report.standings(output)
+        output.write_text(header + row*2)
+        with self.assertRaisesRegex(ValueError, 'Unexpected entry'):
+            speed_report.standings(output)
+        for bad in ['13.003', 'nan', 'inf', '']:
+            output.write_text(header + row.replace('13.001', bad))
+            with self.assertRaisesRegex(ValueError, 'Invalid trials'):
+                speed_report.standings(output)
 
 
 if __name__ == '__main__':
