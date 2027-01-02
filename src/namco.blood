@@ -54,7 +54,9 @@ fn namco_write(mut b: Board, a: u16, data: u8) {
             b.armed=data & 128 != 0
             b.timer=(b.timer & 255) | ((data.to_u16() & 127)<<8)
         }
-        b.irq=false
+        // The line stays active while the enabled counter holds 32767.
+        // Only a write that changes one of the two clears it.
+        b.irq=b.armed && b.timer==32767
         b.running=b.armed && b.timer<32767
         return
     }
