@@ -311,23 +311,20 @@ pub fn main() {
             let c=move machine
             let pads=if args.len()==5 { std.sys.Fs.read(args[4])? } else { zeros(0) }
             if pads.len()%2!=0 { return fatal("expected two pad bytes per frame") }
-            let waiting:u64=0
+            let waiting=0u32
             for i in 0u64..n {
                 if i*2+1<pads.len() { c.bus.pads=[pads[i*2],pads[i*2+1]] } else { c.bus.pads=[0,0] }
-                frame(mut c)
-                if args[0]=="test" && c.bus.board.work[1]==222 && c.bus.board.work[2]==176 && c.bus.board.work[3]==97 {
-                    if c.bus.board.work[0]<128 { break }
-                    if c.bus.board.work[0]==129 {
-                        waiting+=1
-                        if waiting==9 { reset_button(mut c) }
-                    } else { waiting=0 }
-                }
+                if args[0]=="test" {
+                    waiting=diagnostic_frame(mut c,waiting)
+                    let status=c.bus.board.work
+                    if status[0]<128 && status[1]==222 && status[2]==176 && status[3]==97 { break }
+                } else { frame(mut c) }
             }
             if args.len()>=4 { write_picture(args[3],screenshot(c.bus.video))? }
             let status=c.bus.board.work
             if args[0]=="test" && status[0]!=0 && status[1]==222 && status[2]==176 && status[3]==97 {
                 let msg=std.bytes.Bytes.new()
-                for j in 4u64..256 {
+                for j in 4u64..std.num.min(status.len(),8192) {
                     if status[j]==0 { break }
                     msg.push_byte(status[j])
                 }

@@ -11,6 +11,35 @@ from protocol import Bloodnes, expect_error, probe
 BINARY=Path(__file__).resolve().parents[1]/'bin/bloodnes'
 
 
+def status():
+    """Check the text and the reset requests that test reads from $6000."""
+    with TemporaryDirectory() as tmp:
+        rom=Path(tmp)/'status.nes'
+
+        def test(code,frames,block=b''):
+            image=bytearray(probe())
+            image[16:16+len(code)]=code
+            image[16+4096:16+4096+len(block)]=block
+            rom.write_bytes(image)
+            r=subprocess.run([BINARY,'test',rom,frames],capture_output=True,text=True)
+            return json.loads(r.stdout)['result'],r.stderr
+
+        # Copy three pages from $9000 to $6000. The verdict ends a long text.
+        copy=bytes.fromhex('a2 00 bd 00 90 9d 00 60 bd 00 91 9d 00 61 bd 00 92 9d 00 62 e8 d0 eb f0 fe')
+        text='-'*600+' Failed #2'
+        result,shown=test(copy,'3',b'\x02\xde\xb0\x61'+text.encode())
+        assert result==2 and shown==text+'\n',f'{len(shown)-1} of {len(text)} characters'
+        # Wait some frames, then ask for reset until the last boot, counted in $10.
+        # The old request stays in place while the program waits after a reset.
+        for boots,wait in [(2,20),(3,1),(2,70),(2,85)]:
+            code=bytes.fromhex(f'a2 {wait:02x} 2c 02 20 10 fb ca d0 f8 a9 de 8d 01 60 a9 b0 8d 02 60 a9 61 8d 03 60 '
+                               f'a9 80 8d 00 60 e6 10 a5 10 c9 {boots:02x} b0 07 a9 81 8d 00 60 30 fe '
+                               'a9 00 8d 00 60 f0 fe')
+            result,_=test(code,'350')
+            assert result==0,f'result {result} after {boots-1} reset requests'
+    print('PASS long status text and repeated reset requests')
+
+
 def main():
     with TemporaryDirectory() as tmp:
         rom,pads,png=(Path(tmp)/s for s in ['poll.nes','pads.bin','end.png'])
@@ -116,3 +145,4 @@ def main():
 
 if __name__=='__main__':
     main()
+    status()
