@@ -362,6 +362,34 @@ class ControllerTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 saved_script(dict(case, route='../match130'), folder)
 
+    def test_captured_inputs(self):
+        from playthroughs import captured
+        from tempfile import TemporaryDirectory
+        data = bytes([0, 16, 0, 0, 0, 0])
+        digest = sha256(data).hexdigest()
+        case = dict(route='legacy12', source='legacy', port2='pad', stream_sha256=digest)
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            path = folder/digest/'inputs.bin'
+            path.parent.mkdir()
+            path.write_bytes(data)
+            by_frame = dict(expected={})
+            by_poll = dict(expected={'polls': 3})
+            self.assertEqual(captured(case, by_frame, folder), ('frames', data, True))
+            self.assertEqual(captured(case, by_poll, folder), ('polls', data, True))
+            self.assertEqual(captured(dict(case, source='r08'), None, folder), ('polls', data, True))
+            unplugged = dict(case, source='tasvideos', port2='empty')
+            self.assertEqual(captured(unplugged, None, folder), ('frames', data, False))
+            with self.assertRaises(ValueError):
+                captured(dict(case, stream_sha256='../other'), None, folder)
+            path.write_bytes(data[:-1])
+            with self.assertRaises(ValueError):
+                captured(case, by_frame, folder)
+            route = folder/case['route']/'inputs.bin'
+            route.parent.mkdir()
+            route.write_bytes(data)
+            self.assertEqual(captured(case, by_poll, folder), ('polls', data, True))
+
     def test_flipper_controls(self):
         import pinball
         self.assertEqual(pinball.points([9, 8, 7, 6, 5, 4, 2]), 987654)

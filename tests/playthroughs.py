@@ -103,10 +103,38 @@ def saved_script(case, folder):
     return stream
 
 
+def survey(executable, rom, mode, pad, case, folder, env, trace):
+    cmd = [executable, 'survey', rom, mode, pad, case['frames'], case['tail'], folder]
+    if case['port2'] == 'empty':
+        cmd.append('--unplugged')
+    result = subprocess.run(cmd, env=env, capture_output=True, timeout=1200)
+    trace.write_bytes(result.stdout)
+    if result.returncode != (2 if case['status'] == 'halt' else 0):
+        message = result.stderr.decode(errors='replace')[-300:]
+        raise ValueError(message or f'survey exit {result.returncode}: {result.stdout[-250:]}')
+    return [json.loads(line) for line in result.stdout.splitlines()]
+
+
+def captured(case, original, folder):
+    """A prior --output directory or an archive indexed by decoded input hash."""
+    stream = saved_script(case, folder)
+    if stream is None:
+        digest = case['stream_sha256']
+        if not re.fullmatch('[a-f0-9]{64}', digest):
+            raise ValueError('invalid controller stream digest')
+        stream = (folder/digest/'inputs.bin').read_bytes()
+        if sha256(stream).hexdigest() != digest:
+            raise ValueError('saved controller stream checksum mismatch')
+    latch = case['source'] == 'r08' or (original and 'polls' in original['expected'])
+    return ('polls' if latch else 'frames'), stream, case['port2'] != 'empty'
+
+
 def play(case, original, rom, args, work, expected, input_rom=None):
     env = dict(os.environ, BLOODNES_POWER_RAM=case['ram'], BLOODNES_REGION='ntsc',
                BLOODNES_POWER_PALETTE='measured', BLOODNES_LXA='FF')
-    if original:
+    if args.captures:
+        mode, stream, connected = captured(case, original, args.captures)
+    elif original:
         mode, stream, connected = legacy(original, args.legacy_inputs, args.fetch)
     elif case['source'] == 'script':
         cached = saved_script(case, args.reuse_scripts)
@@ -175,16 +203,12 @@ def play(case, original, rom, args, work, expected, input_rom=None):
         raise ValueError('wrong frame count')
     pad = work/'inputs.bin'
     pad.write_bytes(stream)
-    cmd = [ROOT/'bin/bloodnes', 'survey', rom, mode, pad, case['frames'], case['tail'], work]
-    if not connected:
-        cmd.append('--unplugged')
-    result = subprocess.run(cmd, env=env, capture_output=True, timeout=1200)
-    (work/'trace.jsonl').write_bytes(result.stdout)
     halt = case['status'] == 'halt'
-    if result.returncode != (2 if halt else 0):
-        message = result.stderr.decode(errors='replace')[-300:]
-        raise ValueError(message or f'survey exit {result.returncode}: {result.stdout[-250:]}')
-    rows = [json.loads(line) for line in result.stdout.splitlines()]
+    rows = survey(ROOT/'bin/bloodnes', rom, mode, pad, case, work, env, work/'trace.jsonl')
+    if args.compare_build:
+        with TemporaryDirectory() as tmp:
+            expected = survey(args.compare_build, rom, mode, pad, case, Path(tmp),
+                              env, work/'reference.jsonl')
     validate(expected, rows, halt)
     if not halt and rows[-1]['frames'] != int(case['frames']) + int(case['tail']):
         raise ValueError('unexpected run length')
@@ -192,7 +216,7 @@ def play(case, original, rom, args, work, expected, input_rom=None):
         raise ValueError('unconsumed latch input')
     # The legacy ending assertion belongs only to its original cartridge.
     # A variant has its own checkpoints and may have a different outcome.
-    if original and case['cart_sha256'] == original['cart_sha256']:
+    if not args.compare_build and original and case['cart_sha256'] == original['cart_sha256']:
         for key, value in original['expected'].items():
             if key in rows[-1] and rows[-1][key] != value:
                 raise ValueError('original ending check changed: '+key)
@@ -212,12 +236,25 @@ def main():
     p.add_argument('--output', type=Path, help='new directory for pictures, traces and failures')
     p.add_argument('--route', action='append', help='restrict to a route ID (repeatable)')
     p.add_argument('--jobs', type=int, default=4)
-    p.add_argument('--reuse-scripts', type=Path, metavar='CAPTURES',
-                   help='reuse verified script inputs from an earlier --output folder')
+    reuse = p.add_mutually_exclusive_group()
+    reuse.add_argument('--reuse-scripts', type=Path, metavar='CAPTURES',
+                       help='reuse verified script inputs from an earlier --output folder')
+    reuse.add_argument('--captures', type=Path,
+                       help='require hash-verified decoded inputs for every selected route')
+    p.add_argument('--reviewed', action='store_true',
+                   help='select recordings originally classified as ending or result')
+    p.add_argument('--compare-build', type=Path, metavar='EXE',
+                   help='check against another executable in place of historical checkpoints')
     p.add_argument('--variants', action='store_true',
                    help='use alternate cartridges with their own checkpoints')
     p.add_argument('--require-goals', action='store_true', help='require an ending or result on every route')
     args = p.parse_args()
+    if args.compare_build:
+        if args.require_goals:
+            p.error('a build comparison cannot establish a goal')
+        if not args.compare_build.is_file() or args.compare_build.samefile(ROOT/'bin/bloodnes'):
+            p.error('provide a separate reference executable')
+        args.compare_build = args.compare_build.resolve()
     with (HERE/'playthroughs.csv').open() as f:
         cases = {r['route']: r for r in csv.DictReader(f)}
     if args.variants:
@@ -230,6 +267,10 @@ def main():
         if set(args.route) - cases.keys():
             p.error('unknown route')
         cases = {key: cases[key] for key in args.route}
+    if args.reviewed:
+        cases = {key: c for key, c in cases.items() if c['status'] in ('ending', 'result')}
+        if not cases:
+            p.error('no ending or result in the selected routes')
     if args.jobs < 1:
         p.error('expected positive job count')
     index = cartridges(args.roms)
@@ -259,16 +300,22 @@ def main():
             if args.output:
                 (args.output/(key+'.error')).write_text(str(e)+'\n')
             return 0, 0
-        print('MATCH', key, case['game'], case['status'], frames, flush=True)
+        label = 'builds agree' if args.compare_build else case['status']
+        print('MATCH', key, case['game'], label, frames, flush=True)
         return points, frames
 
     with ThreadPoolExecutor(args.jobs) as pool:
-        results = list(pool.map(check, cases.values()))
+        # Schedule the longest recordings first, including the 999-maze Pac-Man run.
+        queue = sorted(cases.values(), key=lambda c: int(c['frames'])+int(c['tail']), reverse=True)
+        results = list(pool.map(check, queue))
     passed = sum(int(bool(n)) for n, _ in results)
     print(f'{passed}/{len(cases)} traces matched, {sum(n for n,_ in results)} checkpoints, '
           f'{sum(f for _,f in results)} frames')
     if passed != len(cases):
         return 1
+    if args.compare_build:
+        print('Build comparison only. Historical outcomes were not scored.')
+        return 0
     counts = Counter(c['status'] for c in cases.values())
     print(counts['ending'], 'recordings reached an ending')
     print(counts['result'], 'recordings met another goal')

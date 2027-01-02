@@ -179,6 +179,12 @@ python3 tests/game_timing.py "$GAMES" --frames 3000
 python3 tests/game_timing.py "$GAMES" --frames 10000 --odd --dot 165
 ```
 
+We also replayed [215 archived recordings](playthroughs.md#rechecking-the-recordings)
+across 158 games on both builds. All 9,273 checkpoints matched across
+15,451,296 frames, including CPU timing, controller polls, RAM, video
+and cumulative audio checksums. The longest recording cleared 999 mazes
+in Pac-Man. The checkpoints sample game state at intervals.
+
 ## Earlier 12-game study
 
 The standard release gained **5.3%** across 12 games by keeping partial

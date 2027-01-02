@@ -29,6 +29,40 @@ paths, including tool-assisted shortcuts and glitches.
   cumulative audio checks. These baselines come from Bloodnes itself.
   They help detect regressions. They cannot independently prove hardware accuracy.
 
+## Rechecking the recordings
+
+We replayed all 215 recordings marked `ending` or `result` from power-on
+with their original cartridge and input hashes. The January 2 comparison
+of [`f60cf1a`](https://github.com/AZHenley/bloodnes/tree/f60cf1a) with
+[`2ef82f1`](https://github.com/AZHenley/bloodnes/tree/2ef82f1) matched
+at every one of 9,273 checkpoints across 158 games.
+
+The older campaign used different emulation behavior. Of the 215 recordings,
+129 still matched every historical checkpoint, 63 differed only in audio
+checksums and 23 had other differences. Replaying all 86 exceptions on
+[`e05c276`](https://github.com/AZHenley/bloodnes/tree/e05c276), before
+the speed work, produced the same results as the current build.
+
+The final picture checksum matched the original on 212 recordings.
+Felix the Cat still showed the rescue and IronSword still showed the
+closing text. In Shooting Range the original Zapper inputs now return
+to the title screen and miss the recorded high score. Restoring the old
+[sensor timing](https://github.com/AZHenley/bloodnes/pull/13) and
+[pulse sweep](https://github.com/AZHenley/bloodnes/pull/23) in a test
+build reproduced that trace. The campaign totals above describe the
+original observations.
+
+To repeat the build comparison, point `CAPTURES` at a previous
+`--output` folder or an archive with `<stream_sha256>/inputs.bin`
+for each recording. The runner verifies the decoded controller bytes
+and starts each build from power-on. It reports agreement between the
+two builds separately from the historical outcome checks.
+
+```sh
+python3 tests/playthroughs.py "$GAMES" --reviewed --captures "$CAPTURES" \
+  --compare-build "$PREVIOUS_BLOODNES"
+```
+
 ## What the saved frames show
 
 We reviewed the 378 remaining recordings and five alternate-cartridge runs.
