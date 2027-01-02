@@ -780,7 +780,7 @@ fn power(move board: Board) -> Console {
     // pixel. The remaining dots output the backdrop with rendering off.
     let first=video.dot
     startup_raster(mut video,first,false)
-    Console { cpu: Registers { pc:start },bus:Bus { board, synth:Synth {pcm:[],pal,countdown:if pal { 398 } else { 428 }}, video, memory:zeros(2048) } }
+    Console { cpu: Registers { pc:start },bus:Bus { board, synth:Synth {pcm:[],pal,countdown:dmc_restart(7)}, video, memory:zeros(2048) } }
 }
 
 // Keep instruction dispatch in the frame loop so register saves and
@@ -917,6 +917,8 @@ fn reset_button(mut c: Console) {
     c.bus.synth.bits=8
     c.bus.synth.request_at=NO_DMA
     c.bus.synth.aborted=false
+    // Seven reads come before the next opcode.
+    c.bus.synth.countdown=dmc_restart(c.bus.cycles+7)+7
     c.bus.dma=256
     let _=rd(mut c.bus,c.cpu.pc)
     let _=rd(mut c.bus,c.cpu.pc)

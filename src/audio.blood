@@ -230,6 +230,11 @@ fn dmc_period(a: Synth) -> u16 {
     if a.pal { PAL_DELTA[i] } else { DELTA[i] }
 }
 
+// Reset holds the shift register that times the DMC at zero, which belongs
+// to none of its sixteen rates. The first output clock comes 1,012 cycles
+// after the first opcode if the CPU reads that on a put, or 1,015 on a get.
+fn dmc_restart(opcode: u64) -> u16 { if opcode & 1 != 0 { 1012 } else { 1015 } }
+
 @inline(always)
 fn dmc_level(dac: u8, bits: u8) -> u8 {
     if bits & 1 != 0 {

@@ -440,3 +440,35 @@ test "batched sprite DMA preserves OAM wrapping, the data bus and DMC collisions
         }
     }
 }
+
+test "power-on and reset leave the DMC timer where a 2A03 leaves it" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    for i in 0u64..b.prg.len() { b.prg[i]=0xea }
+    // Set rate 15, then start 257 bytes at $C400. LDX #$FF and INX give the
+    // values 15 and 16.
+    let code: [u8;31]=[0xa2,255,
+        0xe8,0xe8,0xe8,0xe8,0xe8,0xe8,0xe8,0xe8,0xe8,0xe8,0xe8,0xe8,0xe8,0xe8,0xe8,0xe8,
+        0x8e,16,64, 0xe8, 0x8e,18,64, 0x8e,19,64, 0x8e,21,64]
+    for i in 0u64..code.len() { b.prg[i]=code[i] }
+    let end=b.prg.len()
+    b.prg[end-4]=0
+    b.prg[end-3]=0x80
+    let c=power(move b)
+    // When the CPU goes on after each of the first four sample fetches, in
+    // cycles after the first opcode. From a gate-level simulation of the chip,
+    // https://github.com/emu-russia/breaks.
+    let put=[59u64,1395,1827,2259]
+    let get=[59u64,1399,1831,2263]
+    for press in 0u8..3 {
+        if press>0 { reset_button(mut c) }
+        // One instruction later the next opcode comes on the other half.
+        if press==2 { advance(mut c); reset_button(mut c) }
+        let first=c.bus.cycles
+        assert (first & 1 == 0)==(press==2)
+        let expected=if press==2 { get } else { put }
+        for n in 0u64..4 {
+            while c.bus.synth.left!=(256-n).to_u16() { advance(mut c) }
+            assert c.bus.cycles-first==expected[n]
+        }
+    }
+}
