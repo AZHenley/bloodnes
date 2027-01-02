@@ -359,3 +359,99 @@ test "absolute stores deliver their last clock to the device" {
         }
     }
 }
+
+test "crossing a page retires the wrong-page read and remaps the next opcode" {
+    let b=cartridge(board_fixture(2)) ?? return assert false
+    let start=power(move b)
+    start.cpu.pc=0xbffb
+    start.cpu.p=36
+    // BNE $c001 reads $bffd then $bf01, before entering fixed ROM.
+    let first=start.bus.board.code[3]
+    let second=start.bus.board.code[4]
+    start.bus.board.prg[first+4091]=0xd0
+    start.bus.board.prg[first+4092]=4
+    start.bus.board.prg[first+3841]=0x73
+    start.bus.board.prg[second+1]=0xa9
+    start.bus.board.prg[second+2]=0x92
+    // BNE $bffb, this time reading $c0fb.
+    start.bus.board.prg[second+3]=0xd0
+    start.bus.board.prg[second+4]=0xf6
+    start.bus.board.prg[second+251]=0x58
+    for budget in 5u64..71 {
+        let fast=start.clone()
+        let slow=start.clone()
+        fast.bus.batch=true
+        plan_audio(mut fast.bus)
+        let end=fast.bus.cycles+budget
+        fast.bus.stable_until=end
+        let _=cpu_span(mut fast,end)
+        if budget==5 { assert fast.bus.latch==0x73 }
+        if budget==9 { assert fast.cpu.a==0x92 }
+        if budget==11 { assert fast.bus.latch==0x58 }
+        assert fast.bus.cycles<=end && fast.bus.cycles>end-5
+        while slow.bus.cycles<fast.bus.cycles { advance(mut slow) }
+        sync_video(mut fast.bus)
+        sync_audio(mut fast.bus)
+        assert freeze(fast)==freeze(slow)
+    }
+}
+
+test "cartridge RAM spans respect indexed dummy reads and protection" {
+    for id in [1u8,4] {
+        let b=cartridge(board_fixture(id)) ?? return assert false
+        let start=power(move b)
+        start.cpu.pc=0x8000
+        start.cpu.a=0xe2
+        start.cpu.x=2
+        start.cpu.y=2
+        start.bus.memory[255]=254
+        start.bus.memory[0]=0x60
+        let base=start.bus.board.code[0]
+        for op in [0xadu8,0xbd,0xb1,0x8d,0x9d,0x91] {
+            for enabled in [true,false] {
+                for locked in [true,false] {
+                    let fast=start.clone()
+                    fast.bus.board.enabled=enabled
+                    fast.bus.board.protected=locked
+                    fast.bus.board.prg[base]=op
+                    fast.bus.board.prg[base+1]=255
+                    fast.bus.board.prg[base+2]=0x60
+                    let slow=fast.clone()
+                    fast.bus.batch=true
+                    plan_audio(mut fast.bus)
+                    let end=fast.bus.cycles+6
+                    fast.bus.stable_until=end
+                    let _=cpu_span(mut fast,end)
+                    advance(mut slow)
+                    sync_video(mut fast.bus)
+                    sync_audio(mut fast.bus)
+                    assert freeze(fast)==freeze(slow)
+                }
+            }
+        }
+    }
+}
+
+test "MMC5 direct execution excludes RAM banks and vector acknowledgements" {
+    let b=cartridge(board_fixture(5)) ?? return assert false
+    let start=power(move b)
+    start.cpu.pc=0x8000
+    let base=start.bus.board.code[0]
+    start.bus.board.prg[base]=0xad
+    start.bus.board.prg[base+1]=0xfa
+    start.bus.board.prg[base+2]=0xff
+    start.bus.board.m5.pending=true
+    let end=start.bus.cycles+6
+    start.bus.stable_until=end
+    let _=cpu_span(mut start,end)
+    assert start.bus.cycles==end-6 && start.bus.board.m5.pending
+    start.bus.board.prg[base]=0xea
+    for slot in 1u64..4 {
+        let fast=start.clone()
+        fast.bus.board.m5.pages[slot]=0
+        let _=cpu_span(mut fast,end)
+        assert fast.bus.cycles==end-6
+    }
+    let _=cpu_span(mut start,end)
+    assert start.bus.cycles==end-4
+}

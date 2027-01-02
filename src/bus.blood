@@ -816,8 +816,8 @@ fn frame(mut c: Console) {
     let id=c.bus.board.id
     c.bus.batch=id!=68 && id!=19 && id!=93 && id!=96 && id!=185 && !vrc6(id) && (id!=5 || !c.bus.board.pal)
     plan_audio(mut c.bus)
-    // MMC5 observes vector reads and can map PRG RAM. FDS uses disk RAM.
-    let direct=id!=5 && id!=20
+    // FDS executes from disk RAM. cpu_span checks MMC5 mapping and vector reads.
+    let direct=id!=20
     while at==c.bus.video.frames {
         // Amortize entry over several instructions. A completed status
         // poll can resume here. Otherwise step the boundary instruction.

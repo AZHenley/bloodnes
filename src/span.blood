@@ -1,13 +1,20 @@
 namespace bloodnes
 
-// Fetch instructions from a single 4 KiB page. Direct accesses, including
-// dummy reads, stay in ROM or internal RAM until a final status read
-// or absolute store. Use the real port and resume dispatch after I/O.
+// Fetch from the current 4 KiB page. Remap on a transfer to another
+// page and leave straddling instructions to the bus. Direct accesses
+// stay in ROM or passive RAM until a final status read or absolute store.
+// Use the real port and resume dispatch after I/O.
 // plan_clocks bounds the run before any device or interrupt can change.
 // Check the entire instruction cost before changing state.
 @inline(never)
 @overflow(wrap)
 fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
+    // MMC5 can replace any of the first three ROM banks with RAM.
+    // Reading either NMI vector byte also acknowledges a mapper IRQ.
+    let ex=c.bus.board.id==5
+    if ex && (c.bus.board.m5.pages[1] & c.bus.board.m5.pages[2] & c.bus.board.m5.pages[3] & 128)==0 {
+        return false
+    }
     let r=c.cpu
     let page=r.pc & 0xf000
     let base=c.bus.board.code[((r.pc>>12) & 7).to_u64()]
@@ -23,8 +30,16 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
     let saved=r
     let when=left
     while left>=5 {
+        if ex && r.pc>=0xfff8 { break }
         let i=(r.pc-page).to_u64()
-        if i>4093 { break }
+        if i>4093 {
+            if r.pc<32768 || r.pc & 4095>4093 { break }
+            page=r.pc & 0xf000
+            base=c.bus.board.code[((r.pc>>12) & 7).to_u64()]
+            if base+4096>c.bus.board.prg.len() { break }
+            code=c.bus.board.prg[base..base+4096]
+            i=(r.pc-page).to_u64()
+        }
         let op=code[i]
         let arg=code[i+1]
         if op & 31 == 16 {
@@ -35,10 +50,18 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
                 latch=arg
             } else {
                 let dest=next+arg.to_i8().to_i16().to_u16()
-                if (dest ^ next) & 0xff00 != 0 { break }
+                if (dest ^ next) & 0xff00 != 0 {
+                    // On a page crossing the high byte is fixed only
+                    // after a dummy read with the old high byte.
+                    let dummy=(next & 0xff00) | (dest & 255)
+                    if ex && dummy>=0xfffa { break }
+                    latch=program(c.bus.board,dummy)
+                    left-=4
+                } else {
+                    latch=code[i+2]
+                    left-=3
+                }
                 r.pc=dest
-                left-=3
-                latch=code[i+2]
                 if arg>=128 {
                     // Returning to identical state with no intervening write
                     // proves the whole lap repeats. Retire only complete laps.
@@ -72,7 +95,7 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
                 0x60 => {
                     if left<6 { break }
                     let ret=word(ram[256+(r.s+1).to_u64()],ram[256+(r.s+2).to_u64()])
-                    if ret<32768 { break }
+                    if ret<32768 || (ex && ret>=0xfffa) { break }
                     latch=program(c.bus.board,ret)
                     r.pc=ret+1
                     r.s+=2
@@ -155,6 +178,27 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
                 addr+=if mode=='b' { r.x.to_u16() } else { r.y.to_u16() }
                 if store || modify || (start ^ addr) & 0xff00 != 0 { cost+=1 }
             }
+            if ex && (start>=0xfffa || addr>=0xfffa) { break }
+            // On these boards $6000-$7fff cannot select a bank. Keep
+            // RAM protection and the bus value of an indexed dummy read
+            // even when the final read is from an unmapped address.
+            if start>=0x6000 && start<0x8000 && addr<0x8000 && !modify && c.bus.board.id<=4 {
+                if store {
+                    latch=match op & 3 { 0=>r.y, 1=>r.a, 2=>r.x, _=>r.a & r.x }
+                    work_write(mut c.bus.board,addr,latch)
+                    previous=0
+                } else {
+                    latch=(start>>8).to_u8()
+                    if (start ^ addr) & 0xff00 != 0 {
+                        latch=work_read(c.bus.board,(start & 0xff00) | (addr & 255),latch)
+                    }
+                    latch=work_read(c.bus.board,addr,latch)
+                    read_op(mut r,op,latch)
+                }
+                left-=cost
+                r.pc+=if indirect { 2 } else { 3 }
+                continue
+            }
             if store && start>=8192 && mode=='a' {
                 output=start
                 latch=match op & 3 { 0=>r.y, 1=>r.a, 2=>r.x, _=>r.a & r.x }
@@ -218,7 +262,7 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
         latch=read_port(mut c.bus,0x2002)
         c.bus.stable_until=end
         read_op(mut r,poll,latch)
-        if left>=21 && r.pc & 0xf000==page && (r.pc & 255)>=3 && (r.pc & 255)<=251 {
+        if !ex && left>=21 && r.pc & 0xf000==page && (r.pc & 255)>=3 && (r.pc & 255)<=251 {
             let step=status_loop(code[(r.pc-page).to_u64()..(r.pc-page).to_u64()+4],poll,r)
             if step!=0 {
                 let clocks=status_clocks(c.bus.video,left)
