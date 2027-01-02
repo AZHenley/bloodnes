@@ -944,6 +944,14 @@ fn draw_span(mut p: Video, mut b: Board, length: u16) {
     }
     // Only standard nametables with passive pattern reads. MMC3
     // address edges have already been delivered by the CPU scheduler.
+    if length==256 && !p.frozen && (b.id==9 || b.id==10) && band_slots(mut p) {
+        // Fetch every tile in order, including both latch triggers.
+        // Only the palette lookup and sprite blending are parallel.
+        paint_latched(mut p,mut b)
+        down(mut p)
+        p.ticks+=256
+        return
+    }
     if length==256 && !p.frozen && (b.id<=4 || b.id==7) {
         cached_line(mut p,mut b)
         p.ticks+=256
@@ -987,7 +995,7 @@ fn draw_tiles(mut p: Video, mut b: Board, count: u16) {
     let attr=(attribute_address(v) & 0x3f8).to_u64()
     for _ in 0u16..count {
         paint_tile(mut p)
-        fetch_next(mut p,b,mut page,mut v,attr,shift,bank | fine)
+        fetch_next(mut p,mut b,mut page,mut v,attr,shift,bank | fine,false)
         evaluate_tile(mut p)
     }
     p.v=v
@@ -995,12 +1003,16 @@ fn draw_tiles(mut p: Video, mut b: Board, count: u16) {
 
 @inline(always)
 @overflow(wrap)
-fn fetch_next(mut p: Video,b: Board,mut page: u64,mut v: u16,attr: u64,shift: u8,base: u16) {
+fn fetch_next(mut p: Video,mut b: Board,mut page: u64,mut v: u16,attr: u64,shift: u8,base: u16,latched: bool) {
     p.tile=p.names[page | (v & 1023).to_u64()]
     p.quad=(p.names[page | attr | ((v>>2) & 7).to_u64()]>>(shift | (v & 2).to_u8())) & 3
-    let addr=pattern(b,base | (p.tile.to_u16()<<4))
+    let a=base | (p.tile.to_u16()<<4)
+    let addr=pattern(b,a)
     p.low=b.chr[addr]
-    p.pixels=(p.pixels<<32) | tile_bits(p.low,b.chr[addr+8],p.quad)
+    // Read both planes with the old mapping. Only the high plane
+    // can trigger either latch, and it affects the following tile.
+    let high=if latched && (p.tile==253 || p.tile==254) { fetch_pattern(mut b,a+8) } else { b.chr[addr+8] }
+    p.pixels=(p.pixels<<32) | tile_bits(p.low,high,p.quad)
     if v & 31==31 {
         v ^= 0x41f
         page=nametable(b,v) & ~1023u64

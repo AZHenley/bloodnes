@@ -745,3 +745,77 @@ test "pre-render spans preserve vertical reload, A12 and the short-frame decisio
         }
     }
 }
+
+test "page crossing and RAM guarded sprite polls end at the exact read clock" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let start=power(move b)
+    start.cpu.p=37
+    start.cpu.a=64
+    start.bus.video.mask=30
+    start.bus.video.line=40
+    start.bus.video.dot=1
+    start.bus.video.ticks=2999900
+    start.bus.video.io=31
+    start.bus.video.second=true
+    start.bus.video.oam[0]=44
+    let page:[u8;5]=[0x2c,2,32,0xf0,251]
+    let guarded:[u8;10]=[0xa5,91,0xd0,6,0xad,2,32,0x0a,0x10,246]
+    for i in 0u64..5 { start.bus.board.prg[253+i]=page[i] }
+    for i in 0u64..10 { start.bus.board.prg[512+i]=guarded[i] }
+    for pc in [0x80fdu16,0x8204] {
+        for stop in [0u8,1] {
+            for clocks in [25u64,32,49,109,110,111,112,113,114,275,576] {
+                let fast=start.clone()
+                fast.cpu.pc=pc
+                fast.bus.memory[91]=stop
+                let slow=fast.clone()
+                fast.bus.batch=true
+                plan_audio(mut fast.bus)
+                fast.bus.stable_until=fast.bus.cycles+80
+                let base=fast.bus.cycles
+                let end=base+clocks
+                assert cpu_span(mut fast,end)
+                let step=if pc==0x80fd { 8u64 } else { 14u64 }
+                if pc==0x8204 && stop!=0 { assert fast.bus.cycles==base+4 }
+                else {
+                    assert (fast.bus.cycles-base-4)%step==0
+                    // OAM 0 can first contribute at dot 1 of line 45.
+                    let limit=std.num.min(end,base+568)
+                    assert fast.bus.cycles<=limit && fast.bus.cycles+step>limit
+                }
+                while slow.bus.cycles<fast.bus.cycles { advance(mut slow) }
+                sync_video(mut fast.bus)
+                sync_audio(mut fast.bus)
+                assert freeze(fast)==freeze(slow)
+            }
+        }
+    }
+}
+
+test "zero-page accumulators keep carry and overflow even after 256 laps" {
+    let raw=board_fixture(0)
+    let code:[u8;10]=[0xa5,44,0x18,0x65,115,0x85,115,0x4c,0,128]
+    for i in 0u64..10 { raw[16+i]=code[i] }
+    let b=cartridge(raw) ?? return assert false
+    let start=power(move b)
+    start.bus.video.line=40
+    start.bus.video.dot=1
+    start.cpu.pc=0x8007
+    start.bus.memory[115]=123
+    for delta in [0u8,1,123,128,255] {
+        for clocks in [17u64,18,20,31,42,180,3587,3803] {
+            let fast=start.clone()
+            fast.bus.memory[44]=delta
+            let slow=fast.clone()
+            fast.bus.batch=true
+            plan_audio(mut fast.bus)
+            let end=fast.bus.cycles+clocks
+            let _=cpu_span(mut fast,end)
+            assert fast.bus.cycles<=end && fast.bus.cycles+5>end
+            while slow.bus.cycles<fast.bus.cycles { advance(mut slow) }
+            sync_video(mut fast.bus)
+            sync_audio(mut fast.bus)
+            assert freeze(fast)==freeze(slow)
+        }
+    }
+}

@@ -630,6 +630,22 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
             let dst=word(arg,code[i+2])
             // A jump to itself only repeats the same three ROM reads.
             if dst==pc { left%=3; latch=code[i+2]; break }
+            // A zero-page accumulator with an independent addend
+            // advances by a fixed amount each lap. Run the last ADC
+            // explicitly to preserve signed overflow and carry.
+            if i>=7 && dst==pc-7 && !ex && left>=17 &&
+                code[i-7]==0xa5 && code[i-5]==0x18 && code[i-4]==0x65 && code[i-2]==0x85 &&
+                code[i-3]==code[i-1] && code[i-6]!=code[i-1] {
+                let n=(left-3)/14
+                let k=code[i-1].to_u64()
+                let delta=ram[code[i-6].to_u64()]
+                r.a=ram[k]+(n-1).to_u8()*delta
+                r.p &= 254
+                add(mut r,delta)
+                ram[k]=r.a
+                previous=0
+                left-=14*n
+            }
             pc=dst
             latch=code[i+2]
             left-=3
@@ -761,13 +777,26 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
         latch=read_port(mut c.bus,0x2002)
         c.bus.stable_until=end
         read_op(mut r,poll,latch)
-        if c.bus.video.line<240 && !ex && left>=21 && r.pc & 0xf000==page && (r.pc & 255)>=3 && (r.pc & 255)<=251 {
-            let step=status_loop(code[(r.pc-page).to_u64()..(r.pc-page).to_u64()+4],poll,r)
+        if c.bus.video.line<240 && !ex && left>=21 && r.pc & 0xf000==page && (r.pc & 255)<=251 {
+            let i=(r.pc-page).to_u64()
+            let step=status_loop(code[i..i+4],poll,r)
+            if step!=0 {
+                // The branch target is the preceding three-byte read.
+                // A page fixup costs one passive ROM read per lap.
+                if r.pc & 255<3 { step+=1 }
+            } else if poll==0xad && i>=7 && r.pc & 255>=7 &&
+                code[i]==0x0a && code[i+1]==0x10 && code[i+2]==246 && r.a & 192==0 &&
+                code[i-7]==0xa5 && code[i-5]==0xd0 && c.bus.memory[code[i-6].to_u64()]==0 {
+                // LDA zp / BNE exit guards the next LDA $2002.
+                // Nothing in this span writes RAM. Include both guard
+                // instructions and stop at the same read boundary.
+                step=14
+            }
             if step!=0 {
                 let clocks=status_clocks(c.bus.video,left)
                 if clocks>=step {
                     // ASL shifted out the previous status bit 7 (clear).
-                    if step==9 && code[(r.pc-page).to_u64()]==0x0a { r.p &= 254 }
+                    if poll==0xad && code[i]==0x0a { r.p &= 254 }
                     run_clocks(mut c.bus,(clocks/step)*step)
                     let deadline=c.bus.stable_until
                     latch=read_port(mut c.bus,0x2002)
@@ -788,10 +817,12 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
 fn cpu_deadline(b: Bus) -> u64 {
     if b.board.pal { return b.stable_until }
     if b.video.line>=239 {
-        if b.video.line<242 || (b.board.id>4 && b.board.id!=7) { return b.stable_until }
+        if b.video.line<242 || (b.board.id>4 && b.board.id!=7 && b.board.id!=9 && b.board.id!=10) {
+            return b.stable_until
+        }
         if b.video.line==261 {
             let d=b.video.dot
-            if d<2 || d>=339 || b.video.last_line!=261 { return b.stable_until }
+            if d<2 || d>=339 || b.video.last_line!=261 || b.board.id>=9 { return b.stable_until }
             let stop=339u16
             if b.board.mmc3 && b.video.mask & 24 != 0 {
                 if mc_acc(b.board) { return b.stable_until }
@@ -810,7 +841,9 @@ fn cpu_deadline(b: Bus) -> u64 {
         return std.num.min(blank,std.num.min(b.audio_due-1,b.synth.request_at))
     }
     let end=b.audio_due-1
-    if b.board.id>3 && b.board.id!=7 {
+    // MMC2 and MMC4 can change CHR on a fetch, but these reads
+    // never move the CPU's PRG banks or assert an interrupt.
+    if b.board.id>3 && b.board.id!=7 && b.board.id!=9 && b.board.id!=10 {
         if b.board.id!=4 || mc_acc(b.board) { return b.stable_until }
         if b.board.armed && !b.board.irq && b.video.mask & 24 != 0 {
             // A prior register access can qualify the first rise. Each

@@ -1936,7 +1936,7 @@ test "paired tile blending matches individual dots for every scroll, mask and sp
             p.dot=1
             p.flags=0
             let slow=p.clone()
-            paint_row(mut p,b)
+            paint_row(mut p,mut b)
             for _ in 0..256 { dot(mut slow,mut b) }
             assert p.frame==slow.frame && p.flags & 64==slow.flags & 64
             assert p.pixels==slow.pixels && p.tile==slow.tile && p.quad==slow.quad && p.low==slow.low
@@ -1952,7 +1952,39 @@ test "paired tile blending matches individual dots for every scroll, mask and sp
         p.objects=zeros(256)
         p.objects[x]=145
         for i in 0u64..8192 { b.chr[i]=255 }
-        paint_row(mut p,b)
+        paint_row(mut p,mut b)
         assert (p.flags & 64!=0)==(x==254)
+    }
+}
+
+test "MMC2 and MMC4 preserve each latch trigger and its old byte across whole rows" {
+    for id in [9u8,10] {
+        let b=cartridge(board_fixture(id)) ?? return assert false
+        let base=power(move b)
+        for i in 0u64..8192 { base.bus.board.chr[i]=(i*19+i/4096).to_u8() }
+        for i in 0u64..4096 { base.bus.video.names[i]=if i & 1 == 0 { 253 } else { 254 } }
+        switch_bank(mut base.bus.board,0xc000,1,2)
+        switch_bank(mut base.bus.board,0xe000,1,4)
+        for ctrl in [0u8,16,32,48] {
+            for fine in 0u16..8 {
+                let fast=base.clone()
+                fast.bus.video.mask=30
+                fast.bus.video.control=ctrl
+                fast.bus.video.line=54
+                fast.bus.video.dot=1
+                fast.bus.video.fine=fine.to_u8()
+                fast.bus.video.v=(fine<<12) | 31
+                fast.bus.video.t=30
+                fast.bus.video.oam[0]=54
+                fast.bus.video.oam[1]=253
+                let slow=fast.clone()
+                for _ in 0..3 {
+                    full_row(mut fast.bus)
+                    for _ in 0..341 { dot(mut slow.bus.video,mut slow.bus.board) }
+                    assert fast.bus.board.tiles==slow.bus.board.tiles
+                    assert freeze(fast)==freeze(slow)
+                }
+            }
+        }
     }
 }
