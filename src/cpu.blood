@@ -119,10 +119,10 @@ fn relative(mut r: Registers, mut bus: Bus, op: u8) {
         r.pc = start + offset.to_i8().to_i16().to_u16()
         if (r.pc ^ start) & 0xff00 != 0 {
             let _ = rd(mut bus,(start & 0xff00) | (r.pc & 255))
-            bus.sampled=sampled || bus.sampled
+            hold_sample(mut bus,sampled || bus.sampled)
         } else {
             // Without a page fixup the branch polls before the dummy read.
-            bus.sampled=sampled
+            hold_sample(mut bus,sampled)
             if !edge && bus.edge { bus.defer_nmi=true }
         }
     }

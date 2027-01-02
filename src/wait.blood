@@ -72,7 +72,7 @@ fn idle_clocks(mut c: Console, last: u16, data: u8, latch: u8) {
         clock_bus(mut c.bus)
         // A branch without page fixup polls before the final dummy read.
         if branch {
-            c.bus.sampled=sample
+            hold_sample(mut c.bus,sample)
             if !edge && c.bus.edge { c.bus.defer_nmi=true }
         }
         if polling { branch=!branch }

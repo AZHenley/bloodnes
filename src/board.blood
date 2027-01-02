@@ -11,6 +11,7 @@ struct Board {
     n163: Namco = Namco { ram:[] }
     v6: Vrc6Sound = Vrc6Sound {}
     m5: Mmc5 = Mmc5 {}
+    s5b: Sunsoft5b = Sunsoft5b {}
     sub: u8
     battery: bool
     split_save: bool = false
@@ -112,16 +113,17 @@ fn layout(mut b: Board) {
         if b.chr.len()==8192 && n<=32 && b.ram_bytes==8192 && b.bank[1] & 16 != 0 {
             b.enabled=false
         }
-        b.mirror = match b.control & 3 { 0 => 2, 1 => 3, 2 => 1, _ => 0 }
+        // Kaiser's KS-7058 hardwires CIRAM A10 as the header describes.
+        if b.sub!=7 { b.mirror = match b.control & 3 { 0 => 2, 1 => 3, 2 => 1, _ => 0 } }
     } else if b.id == 2 || b.id == 71 { first = v * 2 }
-    else if b.id==180 { second=(v & 7)*2 }
+    else if b.id==180 { second=v*2 }
     else if b.id==78 {
         first=(v & 7)*2
         pattern=(v>>4)*8
         let mirror=(b.select>>3) & 1
         b.mirror=if b.sub==3 { mirror } else { 2+mirror }
     }
-    else if b.id == 3 { pattern = v * 8 }
+    else if b.id == 3 || b.id==101 { pattern = v * 8 }
     else if b.id==9 || b.id==10 {
         first=if b.id==9 { v & 15 } else { (v & 15)*2 }
     } else if b.id == 34 {
@@ -137,8 +139,6 @@ fn layout(mut b: Board) {
         }
     } else if b.id==87 {
         pattern=((v & 1)<<4) | ((v & 2)<<2)
-    } else if b.id==101 {
-        pattern=(v & 3)*8
     } else if b.id==140 {
         first=((v>>4) & 3)*4
         second=first+2
@@ -149,11 +149,13 @@ fn layout(mut b: Board) {
         second=outer+6
     }
     else if b.id == 7 || b.id == 11 || b.id == 66 {
-        first = match b.id { 7 => v & 7, 11 => v & 3, _ => (v >> 4) & 3 } * 4
+        // AxROM bit 3 and GxROM bits 2, 3, 6 and 7 matter on oversize
+        // boards only. The modulo below drops them for standard ROMs.
+        first = match b.id { 7 => v & 15, 11 => v & 3, _ => v >> 4 } * 4
         second = first + 2
         if b.id == 7 { b.mirror = 2 + ((b.select >> 4) & 1) }
         if b.id == 11 { pattern = (v >> 4) * 8 }
-        if b.id == 66 { pattern = (v & 3) * 8 }
+        if b.id == 66 { pattern = (v & 15) * 8 }
     }
     let banks = [first, first+1, second, second+1]
     if b.id==69 {
@@ -272,21 +274,35 @@ fn unrom_windows(raw: [u8], expected: u32) -> Option<Vec<u8>> {
     .Some(prg)
 }
 
+// NES 2.0 adds four upper bits to each ROM size. All four set select
+// 2^E * (2M+1) bytes for other sizes, such as Galaxian's 8 KiB chip.
+fn rom_bytes(low: u8, high: u8, unit: u64) -> u64 {
+    if high<15 { return ((high.to_u64()<<8) | low.to_u64())*unit }
+    // A clamped exponent still exceeds any file and keeps the sums in range.
+    ((low & 3).to_u64()*2+1)<<std.num.min((low>>2).to_u64(),40)
+}
+
 fn cartridge(data: [u8]) -> Option<Board> {
     if data.len() < 16 || le32(data,0) != 0x1A53454E { return .None }
     let f = data[6]
     let v2 = data[7] & 12 == 8
-    if v2 && (data[9] != 0 || (data[8] & 15) != 0) { return .None }
+    if v2 && (data[8] & 15) != 0 { return .None }
     // Some early copier tools signed bytes 7-15. The signature may
     // itself have been partially overwritten by a later tagging tool.
-    let signed = !v2 && ((data[7]==68 && data[8]==105 && data[9]==115)
+    // iNES leaves bits 2 and 3 of byte 7 clear, so other values are text.
+    let signed = !v2 && (data[7] & 12 != 0
         || (data[7]==80 && data[8]==49 && data[9]==49 && data[10]==78 && data[11]==105))
     let id = if signed { f >> 4 } else { (f >> 4) | (data[7] & 240) }
     let at: u64 = if f & 4 != 0 { 528 } else { 16 }
-    let end = at + data[4].to_u64()*16384
+    let upper = if v2 { data[9] } else { 0 }
+    let prg_bytes=rom_bytes(data[4],upper & 15,16384)
+    let chr_bytes=rom_bytes(data[5],upper>>4,8192)
+    let end = at + prg_bytes
     let tiles=data[5]
-    let stop = end + tiles.to_u64()*8192
-    if at == end || stop > data.len() { return .None }
+    let stop = end + chr_bytes
+    // Bank switching assumes whole 8 KiB steps. The MMC2 latch would read
+    // past the end of a 1 KiB pattern chip.
+    if at == end || stop > data.len() || prg_bytes%8192 != 0 || chr_bytes%8192 != 0 { return .None }
     let fingerprint=std.hash.crc32(data[0..stop])
     let crc=if v2 { 0u32 } else { std.hash.crc32(data[at..stop]) }
     let chr_start=end
@@ -313,9 +329,9 @@ fn cartridge(data: [u8]) -> Option<Board> {
     // CNROM. Limit this fallback to the standard CNROM capacities.
     if signed && id==0 && data[4]<=2 && (tiles==2 || tiles==4) { id=3 }
     match id { 0|1|2|3|4|5|7|9|10|11|13|16|18|19|21|22|23|24|25|26|28|31|32|33|34|37|47|48|64|65|66|67|68|69|70|71|72|73|75|76|77|78|79|80|82|85|86|87|88|89|92|93|94|95|96|97|101|105|113|118|119|140|152|153|154|159|180|184|185|206|207|210|232 => (), _ => return .None }
-    if (id==9 && data[4]<2) || (id==119 && stop==end) { return .None }
+    if (id==9 && prg_bytes<32768) || (id==119 && stop==end) { return .None }
     let sub=if v2 { data[8] >> 4 } else { 0 }
-    if id==77 && tiles==0 { return .None }
+    if id==77 && stop==end { return .None }
     if id==185 {
         if sub==0 { sub=cnrom_pins(if v2 { std.hash.crc32(data[at..stop]) } else { crc }) }
         if sub!=0 && (sub<4 || sub>7) { return .None }
@@ -339,7 +355,7 @@ fn cartridge(data: [u8]) -> Option<Board> {
         if shift>7 { chr_ram=64u64<<shift }
     }
     if id==96 {
-        if tiles!=0 { return .None }
+        if stop!=end { return .None }
         chr_ram=32768
     }
     if id==28 {
@@ -380,6 +396,8 @@ fn cartridge(data: [u8]) -> Option<Board> {
         fingerprint^=0x554e524f
         unrom_windows(data[at..end],captured) ?? return .None
     } else { data[at..end].to_vec() }
+    // Every board maps at least two 8 KiB pages. A lone chip repeats.
+    if prg_bytes==8192 { for i in at..end { prg.push(data[i]) } }
     if !v2 && id==1 && at==16 {
         sub=legacy_mmc1(crc,data[4],tiles)
         // Two known legacy containers repeat both 32 KiB chips four times.
@@ -394,7 +412,8 @@ fn cartridge(data: [u8]) -> Option<Board> {
             }
         }
     }
-    if id==1 && sub==5 { fingerprint^=0x5345524f }
+    // Reject snapshots from before these boards had their fixed wiring.
+    if id==1 && (sub==5 || sub==7) { fingerprint^=0x5345524f }
     let auto_pal=false
     if !v2 {
         let pins=legacy_pins(crc,id,(prg.len()/16384).to_u8(),tiles)
@@ -452,12 +471,13 @@ fn cartridge(data: [u8]) -> Option<Board> {
         else if !v2 && crc==0xc247cc80 { ram=2048 }
     }
     if taito_x(id) { ram=if id==82 { 5120 } else { 128 } }
-    if no_prg_ram(id) || id==37 || id==47 || id==206 { ram=0 }
+    let declared=v2 || f & 2 != 0
+    if no_prg_ram(id) || (optional_prg_ram(id) && !declared) || id==37 || id==47 { ram=0 }
     let b = Board {
         pal:if v2 { data[12] & 3 == 1 } else { auto_pal || (!signed && data[9]==1 && le32(data,12)==0) },
         fingerprint, ram_bytes:ram,
         mmc3:id==48 || id==4 || id==37 || id==47 || id==64 || id==118 || id==119, rom_size:stop-chr_start,
-        nina:id==34 && (sub==1 || (sub==0 && data[5]>1)),
+        nina:id==34 && (sub==1 || (sub==0 && chr_bytes>8192)),
         legacy_camerica:id==71 && !v2,
         id, sub,
         battery: f & 2 != 0,
@@ -469,6 +489,9 @@ fn cartridge(data: [u8]) -> Option<Board> {
         b.n163.ram=zeros(128)
         b.bank=[0,1,2,3,4,5,6,7]
         if f & 1 == 0 { b.n163.names=[224,224,225,225] }
+        // Battery boards hold the chip in reset until the supply is up, which
+        // halts the sound. Otherwise it would rewrite channel phases in a save.
+        if b.battery { b.extra_banks[0] |= 64 }
     }
     if vrc6(id) {
         if sub!=0 { return .None }
@@ -543,8 +566,12 @@ fn program(b: Board, a: u16) -> u8 {
 }
 
 fn mmc6(b: Board) -> bool { b.id==4 && b.sub==1 }
+fn mc_acc(b: Board) -> bool { b.sub==3 && b.id==4 }
 
-fn no_prg_ram(id: u8) -> bool { id==65 || id==67 || taito_tc(id) || discrete(id) || namcot_variant(id) || id==28 || id==75 || id==78 || id==180 || low_register(id) }
+fn no_prg_ram(id: u8) -> bool { id==65 || taito_tc(id) || discrete(id) || namcot_variant(id) || low_register(id) }
+
+// These boards shipped without PRG RAM. Map it only if the header asks.
+fn optional_prg_ram(id: u8) -> bool { id==28 || id==67 || id==75 || id==78 || id==180 || id==206 }
 
 // These boards decode writes in the usual PRG RAM window.
 fn low_register(id: u8) -> bool { id==87 || id==101 || id==140 || id==184 }
@@ -653,8 +680,8 @@ fn switch_bank(mut b: Board, a: u16, data: u8, cycle: u64) {
         b.select=if b.id==79 { data & 15 } else { data }
     } else if b.nina {
         match a {
-            0x7ffd => { b.select=data & 1 }
-            0x7ffe | 0x7fff => { b.bank[(a & 1).to_u64()]=data & 15 }
+            0x7ffd => { b.select=data }
+            0x7ffe | 0x7fff => { b.bank[(a & 1).to_u64()]=data }
             _ => return
         }
     } else if b.id==0 || a<0x8000 { return }
@@ -686,7 +713,7 @@ fn switch_bank(mut b: Board, a: u16, data: u8, cycle: u64) {
         }
     } else if b.id==69 {
         if a<0xa000 { b.select=data & 15; return }
-        if a>=0xc000 { return }
+        if a>=0xc000 { sunsoft_5b_write(mut b.s5b,a,data); return }
         match b.select {
             8 | 9 | 10 | 11 => {
                 b.extra_banks[(b.select-8).to_u64()]=data
@@ -762,9 +789,10 @@ fn switch_bank(mut b: Board, a: u16, data: u8, cycle: u64) {
             0xC000 => { b.latch = data }
             0xC001 => {
                 b.reload=true
-                if b.id==64 { b.running=data & 1 != 0; b.divider=4 }
+                if b.id==64 { rambo_restart(mut b,data & 1 != 0,cycle) }
+                if mc_acc(b) { b.divider=0 }
             }
-            0xE000 => { b.armed = false; b.irq = false; b.irq_delay=0 }
+            0xE000 => { b.armed = false; b.irq = false }
             _ => { b.armed = true }
         }
     } else if b.id == 71 && a < 0xC000 {
@@ -776,7 +804,7 @@ fn switch_bank(mut b: Board, a: u16, data: u8, cycle: u64) {
         return
     } else {
         let conflict=b.id==78 || (b.id==180 && b.sub!=1) ||
-            (b.sub==2 && (b.id==2 || b.id==3 || b.id==7))
+            (b.sub==2 && (b.id==2 || b.id==3 || b.id==7 || b.id==11 || b.id==34))
         b.select=if conflict { data & program(b,a) } else { data }
     }
     layout(mut b)
@@ -841,13 +869,54 @@ fn unpack(move input: Vec<u8>) -> Option<Vec<u8>> {
     .Some(data)
 }
 
+// RAMBO-1 works on falling edges of M2. An edge follows the first PPU tick
+// of each CPU cycle, so the bus cycle count is also the number of edges.
+// Count the edges before a tick.
+@overflow(wrap)
+fn m2_edges(b: Board, tick: u64) -> u64 {
+    if b.pal { (tick*5+15)/16 } else { (tick+2)/3 }
+}
+
+// $C001 picks the clock and cancels a pending interrupt. With A12 already
+// low for 16 edges, the next rise is ignored. The cycle clock starts five
+// edges after the one that ends the write, or one edge after it when
+// leaving scanline mode sooner than that. While irq_delay is 2, no edge
+// has seen the rise yet. The chip still counts A12 as low, and clearing
+// irq_delay ignores that rise.
+@overflow(wrap)
+fn rambo_restart(mut b: Board, cycles: bool, edges: u64) {
+    let settled=!b.high && edges-m2_edges(b,b.low_since)>=16
+    b.divider=if !cycles { if settled { 1 } else { 0 } }
+        else if settled || b.running || b.irq_delay==2 { 6 } else { 2 }
+    b.running=cycles
+    b.irq_delay=0
+}
+
+// A rise counts after 16 edges with A12 low. Register writes before an
+// edge still count, so leave the rest to the next two edges.
+@overflow(wrap)
+fn rambo_rise(mut b: Board, tick: u64) {
+    let edges=m2_edges(b,tick)
+    if b.running || edges-m2_edges(b,b.low_since)<16 { return }
+    // On the first tick of a CPU cycle the next edge is in this cycle.
+    b.irq_delay=if m2_edges(b,tick+1)!=edges { 2 } else { 3 }
+}
+
+// The first edge after a rise clocks the counter, or uses up the rise to
+// ignore. The second pulls /IRQ low.
+fn rambo_edge(mut b: Board) {
+    if b.irq_delay==1 && !b.running {
+        if b.divider==1 { b.divider=0; b.irq_delay=0 } else { rambo_clock(mut b) }
+    } else if b.irq_delay==0 && b.armed { b.irq=true }
+}
+
+// The reload after $C001 can expire at zero. An automatic reload can't, so
+// a zero latch interrupts once.
 fn rambo_clock(mut b: Board) {
-    if b.reload {
-        b.reload=false
-        b.counter=if b.latch==0 { 0 } else { b.latch | 1 }
-    } else if b.counter==0 { b.counter=b.latch }
-    else { b.counter-=1 }
-    if b.counter==0 && b.armed && b.irq_delay==0 { b.irq_delay=if b.running { 4 } else { 2 } }
+    let automatic=b.counter==0 && !b.reload
+    if automatic || b.reload { b.counter=b.latch } else { b.counter-=1 }
+    b.reload=false
+    b.irq_delay=if b.counter==0 && !automatic { 1 } else { 0 }
 }
 
 @overflow(wrap)
@@ -855,7 +924,8 @@ fn board_tick(mut b: Board) {
     if b.id==20 { disk_tick(mut b); return }
     if b.irq_delay>0 {
         b.irq_delay-=1
-        if b.irq_delay==0 { b.irq=true }
+        if b.id==64 { rambo_edge(mut b) }
+        else if b.irq_delay==0 { b.irq=true }
     }
     if !b.running { return }
     if b.id==65 {

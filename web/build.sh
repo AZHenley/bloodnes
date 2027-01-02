@@ -22,6 +22,7 @@ elif command -v brew >/dev/null; then
   prefix=$(brew --prefix)
   export PATH="$prefix/opt/llvm/bin:$prefix/opt/lld/bin:$PATH"
 fi
-(cd "$work" && blood build bloodnes.main --release --opt 3 --target wasm32-unknown --emit cdylib -o bloodnes.wasm)
+# Blood builds the checkout that owns $BLOOD_DB, not the folder it runs in.
+(cd "$work" && unset BLOOD_DB && blood build bloodnes.main --release --opt 3 --target wasm32-unknown --emit cdylib -o bloodnes.wasm)
 mv "$work/bloodnes.wasm" bin/web/
 cp web/*.mjs web/index.html web/player.css docs/assets/bloodnes.svg bin/web/

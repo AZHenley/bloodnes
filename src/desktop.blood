@@ -33,8 +33,11 @@ fn load_file(mut c: Console, path: str) -> bool needs { std.sys.Fs } {
     thaw(mut c,file.view_of())
 }
 
-// Snapshots always carry all RAM. On ETROM and SOROM boards with
-// 8 KiB NVRAM + 8 KiB RAM only the first chip survives power loss.
+// Snapshots always carry all RAM. Boards with 8 KiB NVRAM + 8 KiB RAM keep
+// one chip through power loss. The battery powers the first chip on ETROM
+// and the second, selected while CHR bit 3 is set, on SOROM.
+fn sorom_save(b: Board) -> bool { b.split_save && b.id==1 }
+
 fn battery_bytes(b: Board) -> Vec<u8> {
     if b.id==20 {
         let file=std.bytes.Bytes.new()
@@ -44,10 +47,14 @@ fn battery_bytes(b: Board) -> Vec<u8> {
         file.push_bytes(b.disk.track)
         return file.view_of().to_vec()
     }
+    if sorom_save(b) { return b.work[8192..16384].to_vec() }
     if namco_internal_save(b) { return b.n163.ram.clone() }
     if bandai(b.id) || taito_x(b.id) || b.id==210 { return b.work[0..b.ram_bytes].to_vec() }
     if b.split_save { return b.work[0..8192].to_vec() }
-    b.work.clone()
+    let saved=b.work.clone()
+    // The battery of a Namco 163 board also keeps the chip's own 128 bytes.
+    if b.id==19 { saved.append_copy(b.n163.ram) }
+    saved
 }
 
 fn load_battery(mut b: Board, stored: [u8]) -> bool {
@@ -60,11 +67,18 @@ fn load_battery(mut b: Board, stored: [u8]) -> bool {
     if namco_internal_save(b) {
         if stored.len()!=128 { return false }
         b.n163.ram.copy_from_slice(0,stored,0,128)
+    } else if sorom_save(b) {
+        // The old combined file holds both chips. Keep its second half.
+        if stored.len()!=8192 && stored.len()!=16384 { return false }
+        b.work.copy_from_slice(8192,stored,stored.len()-8192,8192)
     } else {
         let n=if bandai(b.id) || taito_x(b.id) || b.id==210 { b.ram_bytes } else if b.split_save { 8192 } else { b.work.len() }
         // Accept the old combined file and ignore its volatile half.
-        if stored.len()!=n && stored.len()!=b.work.len() { return false }
+        // Older Namco 163 files end before the chip RAM.
+        let chip=b.id==19 && stored.len()==n+128
+        if !chip && stored.len()!=n && stored.len()!=b.work.len() { return false }
         b.work.copy_from_slice(0,stored,0,n)
+        if chip { b.n163.ram.copy_from_slice(0,stored,n,128) }
     }
     true
 }
@@ -214,6 +228,15 @@ fn play(move c: Console, path: str, limit: u64, race: bool, record: str, inputs:
         if std.sys.Fs.exists(record) ?? true { return fatal("Choose a new recording filename") }
         std.sys.Fs.write_atomic(record,captured)?
     }
+    // Save before reporting. A closed pipe or a full disk ends the process in the report.
+    let saved=true
+    if persist && (c.bus.board.id!=20 || c.bus.board.disk.dirty) {
+        let _=std.sys.Fs.write_atomic(sav,battery_bytes(c.bus.board)) ?? {
+            std.sys.Stdio.eprintln("Could not write save file ${sav}")
+            saved=false
+        }
+    }
     if race { print_result(c)? }
-    if persist && (c.bus.board.id!=20 || c.bus.board.disk.dirty) { std.sys.Fs.write_atomic(sav,battery_bytes(c.bus.board))? }
+    // The session ran, only its save is lost. Status 3 lets the Mac library say so.
+    if !saved { std.sys.Process.exit(3) }
 }

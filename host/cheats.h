@@ -166,7 +166,11 @@ uint32_t bn_editor(const uint8_t *ram,size_t bytes,const uint8_t *base,size_t ba
             if (ev.key.repeat && key!=SDL_SCANCODE_UP && key!=SDL_SCANCODE_DOWN &&
                 key!=SDL_SCANCODE_LEFT && key!=SDL_SCANCODE_RIGHT && key!=SDL_SCANCODE_BACKSPACE) continue;
         } else if (ev.type==SDL_EVENT_MOUSE_WHEEL && !ui.prompt) {
-            *pos-=(int)ev.wheel.y;
+            // Trackpads send fractions of a tick. Move a row per whole tick.
+            static float turned;
+            turned+=ev.wheel.y;
+            *pos-=(int)turned;
+            turned-=(int)turned;
         } else if (ev.type==SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button==SDL_BUTTON_LEFT) {
             float px,py;
             if (!SDL_RenderCoordinatesFromWindow(renderer,ev.button.x,ev.button.y,&px,&py) || px<256) continue;
