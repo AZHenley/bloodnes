@@ -6,6 +6,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef BN_LOAD_SDL
+#include "mac/sdl.h"
+#endif
+
 static SDL_Window *window;
 static SDL_Renderer *renderer;
 static SDL_Texture *texture;
@@ -106,6 +110,9 @@ void bn_close(void) {
 }
 
 int bn_open(int race_mode,int pal_mode,uint32_t board) {
+#ifdef BN_LOAD_SDL
+    if (!load_sdl()) return 0;
+#endif
     session_mode=race_mode;
     race=race_mode!=0;
     read_settings();
@@ -249,48 +256,21 @@ void bn_flush(void) {
     if (speaker) SDL_ClearAudioStream(speaker);
 }
 
-// All three native consumers use the same persistent output buffer.
-// Compare the indexed colors and emphasis, including changes mid-row.
-static uint32_t raster_pixels[240][256];
-static void raster(const uint8_t *pixels,const uint8_t *tint,size_t n,const uint32_t *rgb) {
-    static uint8_t previous[240][256], banks[240][256];
-    static uint32_t palette[512];
-    static bool ready, emphasized;
-    bool has_banks=n==256*240;
-    bool reuse=ready && emphasized==has_banks && !memcmp(rgb,palette,sizeof palette);
-    if (!reuse) memcpy(palette,rgb,sizeof palette);
-    ready=true;
-    emphasized=has_banks;
-    for (int y=0;y<240;y++) {
-        const uint8_t *row=pixels+256*y;
-        const uint8_t *bank=has_banks ? tint+256*y : NULL;
-        if (reuse && !memcmp(row,previous[y],256) &&
-            (!bank || !memcmp(bank,banks[y],256))) continue;
-        memcpy(previous[y],row,256);
-        if (bank) {
-            memcpy(banks[y],bank,256);
-            for (int x=0;x<256;x++) raster_pixels[y][x]=rgb[(bank[x]&7)*64+(row[x]&63)];
-        } else {
-            for (int x=0;x<256;x++) raster_pixels[y][x]=rgb[row[x]&63];
-        }
-    }
-}
+#include "raster.h"
 
 // Stream one little-endian packet per frame to tools/video.py. The sample
 // count varies with the APU clock, so retain it alongside each picture.
-int bn_packet(const uint8_t *pixels,const uint8_t *tint,size_t n,const uint32_t *rgb,
+int bn_packet(const uint8_t *pixels,const uint8_t *tint,size_t n,const uint32_t *rgb,const uint64_t *reused,
               const int16_t *pcm,size_t samples) {
     const uint32_t count=(uint32_t)samples;
-    raster(pixels,tint,n,rgb);
+    raster(pixels,tint,n,rgb,reused);
     return fwrite(&count,sizeof count,1,stdout)==1 &&
            fwrite(raster_pixels,sizeof raster_pixels,1,stdout)==1 && fwrite(pcm,2,samples,stdout)==samples;
 }
 
-uint32_t bn_measure(const uint8_t *pixels,const uint8_t *tint,size_t n,const uint32_t *rgb,uint32_t hash) {
-    raster(pixels,tint,n,rgb);
-    for (int y=0;y<240;y+=16) for (int x=0;x<256;x+=16)
-        hash=hash*33u+raster_pixels[y][x];
-    return hash;
+uint32_t bn_measure(const uint8_t *pixels,const uint8_t *tint,size_t n,const uint32_t *rgb,const uint64_t *reused,uint32_t hash) {
+    raster(pixels,tint,n,rgb,reused);
+    return raster_hash(hash);
 }
 
 // Draw the post-filter masks below the raster, keeping every NES pixel visible.
@@ -428,9 +408,9 @@ static void draw_info(int mode,uint32_t period,uint32_t pads,uint64_t frame,uint
     ink(0);
 }
 
-void bn_show(const uint8_t *pixels,const uint8_t *tint,size_t n,const uint32_t *rgb,const int16_t *pcm,size_t samples,int mode,uint32_t period,uint32_t pads,uint64_t frame,uint32_t history) {
+void bn_show(const uint8_t *pixels,const uint8_t *tint,size_t n,const uint32_t *rgb,const uint64_t *reused,const int16_t *pcm,size_t samples,int mode,uint32_t period,uint32_t pads,uint64_t frame,uint32_t history) {
     int fast=mode==FAST || (mode==PLAY && !speeds[rate]);
-    raster(pixels,tint,n,rgb);
+    raster(pixels,tint,n,rgb,reused);
     SDL_UpdateTexture(texture,NULL,raster_pixels,sizeof raster_pixels[0]);
     SDL_RenderClear(renderer);
     SDL_FRect picture={0,0,256,240};

@@ -4,42 +4,66 @@ namespace bloodnes
 // A partial render or a restored snapshot breaks the chain. The bus
 // still handles every CPU-visible event and every mapper interrupt.
 struct CachedRow {
-    run: u16 = 0
-    sprite_low: u8 = 0
     next: u64 = 0
+    incoming: bool = false
     picture_revision: u64 = 0
     oam_revision: u64 = 0
-    pixels: u64 = 0
+    run: u16 = 0
     v: u16 = 0
+    hit: u8 = 0
+    overflow: u8 = 0
+    count: u8 = 0
+    sprite_low: u8 = 0
+    slots: [u8;8] = [0,0,0,0,0,0,0,0]
+    pixels: u64 = 0
     control: u8 = 0
     mask: u8 = 0
     fine: u8 = 0
     pointer: u8 = 0
     mirror: u8 = 0
+    colors: [u64;4] = [0,0,0,0]
     tiles: [u64;8] = [0,0,0,0,0,0,0,0]
     after_pixels: u64 = 0
     after_v: u16 = 0
     tile: u8 = 0
     quad: u8 = 0
     low: u8 = 0
-    hit: u8 = 0
-    overflow: u8 = 0
     scan: u64 = 0
-    count: u8 = 0
     skip: u8 = 0
     zero: bool = false
-    slots: [u8;8] = [0,0,0,0,0,0,0,0]
+}
+
+// Palette writes can restore the original colors before this scanline.
+@inline(always)
+fn same_colors(p: Video,r: CachedRow) -> bool {
+    if r.picture_revision>=p.palette_revision { return true }
+    for i in 0u64..4 {
+        if r.colors[i]!=std.bytes.load_u64_le(p.colors,i*8) { return false }
+    }
+    true
+}
+
+// A changed sprite pattern need not invalidate the background. Larger
+// physical memories may collide in this table, conservatively redrawing.
+fn same_patterns(p: Video,r: CachedRow) -> bool {
+    if r.picture_revision>=p.pattern_revision { return true }
+    let first=if r.control & 16==0 { 0u64 } else { 4u64 }
+    for i in first..first+4 {
+        if r.picture_revision<p.pattern_changes[(r.tiles[i]>>10)&7] { return false }
+    }
+    true
 }
 
 @inline(always)
 fn same_tiles(p: Video,r: CachedRow) -> bool {
     r.picture_revision==p.picture_revision ||
-        (r.picture_revision>=p.palette_revision && r.picture_revision>=p.pattern_revision && r.picture_revision>=p.name_changes[((r.v>>5)&31).to_u64()])
+        (same_colors(p,r) && r.picture_revision>=p.name_changes[((r.v>>5)&31).to_u64()] &&
+         (r.picture_revision>=p.pattern_revision || (!r.incoming && r.count==0 && same_patterns(p,r))))
 }
 
 fn same_background(p: Video,b: Board,r: CachedRow) -> bool {
     r.next==p.frames && r.v==p.v && r.pixels==p.pixels &&
-        r.picture_revision>=p.pattern_revision &&
+        same_patterns(p,r) &&
         r.picture_revision>=p.name_changes[((r.v>>5)&31).to_u64()] &&
         (r.control ^ p.control) & 16==0 && r.mirror==b.mirror && r.tiles==b.tiles
 }
@@ -47,7 +71,7 @@ fn same_background(p: Video,b: Board,r: CachedRow) -> bool {
 @inline(always)
 fn matches_line(p: Video,b: Board,r: CachedRow) -> bool {
     let base=p.line.to_u64()*256
-    r.picture_revision>=p.palette_revision && r.fine==p.fine && r.mask==p.mask &&
+    same_colors(p,r) && r.fine==p.fine && r.mask==p.mask &&
         same_background(p,b,r) && p.row_objects[base..base+256]==p.objects[0..256]
 }
 
@@ -67,6 +91,7 @@ fn cached_line(mut p: Video, mut b: Board) {
     let evaluation=p.rows[k].next==p.frames && p.rows[k].pointer==p.pointer &&
         p.rows[k].control==p.control && (p.rows[k].oam_revision==p.oam_revision ||
         (p.rows[k].oam_revision!=0 && p.pointer==0 && sprites_unchanged(p,p.rows[k],k)))
+    p.rows[k].incoming=p.count!=0
     let flags=p.flags
     p.flags &= 159
     if evaluation {
@@ -91,6 +116,9 @@ fn cached_line(mut p: Video, mut b: Board) {
         p.rows[k].zero=p.zero
         p.rows[k].slots=p.slots
     }
+    let bit=1u64<<(k & 63).to_u8()
+    p.changed8[k>>6] &= ~bit
+    p.changed16[k>>6] &= ~bit
     p.rows[k].control=p.control
     if !layer {
         p.rows[k].v=p.v
@@ -112,8 +140,10 @@ fn cached_line(mut p: Video, mut b: Board) {
         p.low=p.rows[k].low
     }
     if picture {
+        p.reused[k>>6] |= 1u64<<(k & 63).to_u8()
         p.flags |= p.rows[k].hit
     } else {
+        for i in 0u64..4 { p.rows[k].colors[i]=std.bytes.load_u64_le(p.colors,i*8) }
         p.rows[k].picture_revision=p.picture_revision
         p.rows[k].mask=p.mask
         p.rows[k].fine=p.fine
@@ -182,7 +212,7 @@ fn paint_row(mut p: Video,mut b: Board) {
 @overflow(wrap)
 fn decode_background(mut p: Video,mut b: Board,latched: bool) {
     let v=p.v
-    let page=nametable(b,v) & ~1023u64
+    let page=standard_page(b.mirror,v)
     let fine=(v>>12) & 7
     let bank=(p.control.to_u16() & 16)<<8
     let shift=((v>>4) & 4).to_u8()
@@ -203,7 +233,7 @@ fn decode_background(mut p: Video,mut b: Board,latched: bool) {
         std.bytes.store_u64_le_slice(mut layer,16+i*8,packed)
         if v & 31==31 {
             v ^= 0x41f
-            page=nametable(b,v) & ~1023u64
+            page=standard_page(b.mirror,v)
         } else { v+=1 }
     }
     fetch_next(mut p,mut b,mut page,mut v,attr,shift,bank | fine,latched)

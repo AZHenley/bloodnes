@@ -75,7 +75,10 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
             0x15 => { latch=ram[(arg+r.x).to_u64()]; read_op(mut r,0x15,latch); pc+=2; left-=4; continue }
             0x16 => { if left<6 { break }; latch=shift_value(mut r,0,ram[(arg+r.x).to_u64()]); ram[(arg+r.x).to_u64()]=latch; previous=0; pc+=2; left-=6; continue }
             0x17 => { if left<6 { break }; latch=shift_value(mut r,0,ram[(arg+r.x).to_u64()]); ram[(arg+r.x).to_u64()]=latch; previous=0; read_op(mut r,0x17,latch); pc+=2; left-=6; continue }
-            0x18 => { register_op(mut r,0x18); latch=arg; pc+=1; left-=2; continue }
+            0x18 => {
+                if !ex && carry_from_zero(mut r,code,i,mut pc,mut left,mut latch) { continue }
+                register_op(mut r,0x18); latch=arg; pc+=1; left-=2; continue
+            }
             0x19 => {
                 let base=word(arg,code[i+2]); let addr=base+r.y.to_u16()
                 if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {
@@ -96,7 +99,10 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
             0x25 => { latch=ram[arg.to_u64()]; read_op(mut r,0x25,latch); pc+=2; left-=3; continue }
             0x26 => { latch=shift_value(mut r,1,ram[arg.to_u64()]); if ram[arg.to_u64()]!=latch { ram[arg.to_u64()]=latch; previous=0 }; pc+=2; left-=5; continue }
             0x27 => { latch=shift_value(mut r,1,ram[arg.to_u64()]); ram[arg.to_u64()]=latch; previous=0; read_op(mut r,0x27,latch); pc+=2; left-=5; continue }
-            0x29 => { latch=arg; read_op(mut r,0x29,arg); pc+=2; left-=2; continue }
+            0x29 => {
+                if !ex && masked_xor(mut r,code,i,mut pc,mut left,mut latch,mut ram,mut previous) { continue }
+                latch=arg; read_op(mut r,0x29,arg); pc+=2; left-=2; continue
+            }
             0x2a => { register_op(mut r,0x2a); latch=arg; pc+=1; left-=2; continue }
             0x2b => { latch=arg; read_op(mut r,0x2b,arg); pc+=2; left-=2; continue }
             0x2c => {
@@ -115,7 +121,10 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
             }
             0x34 => { latch=ram[(arg+r.x).to_u64()]; read_op(mut r,0x34,latch); pc+=2; left-=4; continue }
             0x35 => { latch=ram[(arg+r.x).to_u64()]; read_op(mut r,0x35,latch); pc+=2; left-=4; continue }
-            0x36 => { if left<6 { break }; latch=shift_value(mut r,1,ram[(arg+r.x).to_u64()]); ram[(arg+r.x).to_u64()]=latch; previous=0; pc+=2; left-=6; continue }
+            0x36 => {
+                if !ex && rotate_indexed(mut r,code,i,mut pc,mut left,mut latch,mut ram,mut previous) { continue }
+                if left<6 { break }; latch=shift_value(mut r,1,ram[(arg+r.x).to_u64()]); ram[(arg+r.x).to_u64()]=latch; previous=0; pc+=2; left-=6; continue
+            }
             0x37 => { if left<6 { break }; latch=shift_value(mut r,1,ram[(arg+r.x).to_u64()]); ram[(arg+r.x).to_u64()]=latch; previous=0; read_op(mut r,0x37,latch); pc+=2; left-=6; continue }
             0x38 => { register_op(mut r,0x38); latch=arg; pc+=1; left-=2; continue }
             0x39 => {
@@ -170,7 +179,10 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
             }
             0x64 => { latch=ram[arg.to_u64()]; read_op(mut r,0x64,latch); pc+=2; left-=3; continue }
             0x65 => { latch=ram[arg.to_u64()]; read_op(mut r,0x65,latch); pc+=2; left-=3; continue }
-            0x66 => { latch=shift_value(mut r,3,ram[arg.to_u64()]); if ram[arg.to_u64()]!=latch { ram[arg.to_u64()]=latch; previous=0 }; pc+=2; left-=5; continue }
+            0x66 => {
+                if !ex && rotate_word(mut r,code,i,mut pc,mut left,mut latch,mut ram,mut previous) { continue }
+                latch=shift_value(mut r,3,ram[arg.to_u64()]); if ram[arg.to_u64()]!=latch { ram[arg.to_u64()]=latch; previous=0 }; pc+=2; left-=5; continue
+            }
             0x67 => { latch=shift_value(mut r,3,ram[arg.to_u64()]); ram[arg.to_u64()]=latch; previous=0; read_op(mut r,0x67,latch); pc+=2; left-=5; continue }
             0x69 => { latch=arg; read_op(mut r,0x69,arg); pc+=2; left-=2; continue }
             0x6a => { register_op(mut r,0x6a); latch=arg; pc+=1; left-=2; continue }
@@ -184,7 +196,10 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
             }
             0x74 => { latch=ram[(arg+r.x).to_u64()]; read_op(mut r,0x74,latch); pc+=2; left-=4; continue }
             0x75 => { latch=ram[(arg+r.x).to_u64()]; read_op(mut r,0x75,latch); pc+=2; left-=4; continue }
-            0x76 => { if left<6 { break }; latch=shift_value(mut r,3,ram[(arg+r.x).to_u64()]); ram[(arg+r.x).to_u64()]=latch; previous=0; pc+=2; left-=6; continue }
+            0x76 => {
+                if !ex && rotate_indexed(mut r,code,i,mut pc,mut left,mut latch,mut ram,mut previous) { continue }
+                if left<6 { break }; latch=shift_value(mut r,3,ram[(arg+r.x).to_u64()]); ram[(arg+r.x).to_u64()]=latch; previous=0; pc+=2; left-=6; continue
+            }
             0x77 => { if left<6 { break }; latch=shift_value(mut r,3,ram[(arg+r.x).to_u64()]); ram[(arg+r.x).to_u64()]=latch; previous=0; read_op(mut r,0x77,latch); pc+=2; left-=6; continue }
             0x79 => {
                 let base=word(arg,code[i+2]); let addr=base+r.y.to_u16()
@@ -485,31 +500,6 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
                             continue
                         }
                     }
-                    if arg==250 && (head==0x76 || head==0x36) && code[j+2]==0xe8 && code[j+3]==0x88 {
-                        // Rotate a zero-page byte through carry, INX, DEY.
-                        let n=std.num.min((r.y-1).to_u64(),left/13)
-                        if n==0 { continue }
-                        let carry=r.p & 1
-                        let index=code[j+1]+r.x
-                        for _ in 0u64..n {
-                            let data=ram[index.to_u64()]
-                            if head==0x76 {
-                                ram[index.to_u64()]=(data>>1) | (carry<<7)
-                                carry=data & 1
-                            } else {
-                                ram[index.to_u64()]=(data<<1) | carry
-                                carry=data>>7
-                            }
-                            index+=1
-                        }
-                        r.p=(r.p & 254) | carry
-                        r.x+=n.to_u8()
-                        r.y-=n.to_u8()
-                        nz(mut r,r.y)
-                        left-=n*13
-                        previous=0
-                        continue
-                    }
                     if arg==251 && head==0x91 && code[i-1]==0x88 {
                         // Descending indirect stores. Stop before the base
                         // pointer can change and leave the exit to the CPU.
@@ -527,37 +517,28 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
                             continue
                         }
                     }
-                    if head==0x99 && arg<=250 && arg>=247 && code[j+2]<31 {
-                        let stride=251u8-arg
-                        let ok=true
-                        for k in 0u64..stride.to_u64() { if code[j+3+k]!=0xc8 { ok=false } }
+                    if (head==0x99 || head==0x9d) && arg<=250 && arg>=247 && code[j+2]<31 {
+                        // Indexed fill with one to four INX/INY or DEX/DEY.
+                        let times=251u8-arg
+                        let inc=if head==0x99 { 0xc8u8 } else { 0xe8u8 }
+                        let dec=if head==0x99 { 0x88u8 } else { 0xcau8 }
+                        let instruction=code[i-1]
+                        let ok=instruction==inc || instruction==dec
+                        for k in 0u64..times.to_u64() { if code[j+3+k]!=instruction { ok=false } }
                         if ok {
+                            let stride=if instruction==inc { times } else { 0u8-times }
                             let base=word(code[j+1],code[j+2])
-                            let cost=8+stride.to_u64()*2
-                            while left>=cost && r.y+stride!=0 {
-                                ram[((base+r.y.to_u16()) & 2047).to_u64()]=r.a
-                                r.y+=stride
+                            let cost=8+times.to_u64()*2
+                            let ix=if head==0x99 { r.y } else { r.x }
+                            while left>=cost && ix+stride!=0 {
+                                ram[((base+ix.to_u16()) & 2047).to_u64()]=r.a
+                                ix+=stride
                                 left-=cost
                             }
-                            if initial!=left { nz(mut r,r.y) }
-                            previous=0
-                            continue
-                        }
-                    }
-                    if head==0x9d && arg<=250 && arg>=247 && code[j+2]<31 {
-                        // STA abs,X followed by one to four increments.
-                        let stride=251u8-arg
-                        let ok=true
-                        for k in 0u64..stride.to_u64() { if code[j+3+k]!=0xe8 { ok=false } }
-                        if ok {
-                            let base=word(code[j+1],code[j+2])
-                            let cost=8+stride.to_u64()*2
-                            while left>=cost && r.x+stride!=0 {
-                                ram[((base+r.x.to_u16()) & 2047).to_u64()]=r.a
-                                r.x+=stride
-                                left-=cost
+                            if initial!=left {
+                                if head==0x99 { r.y=ix } else { r.x=ix }
+                                nz(mut r,ix)
                             }
-                            if initial!=left { nz(mut r,r.x) }
                             previous=0
                             continue
                         }
@@ -702,6 +683,27 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
                 previous=0
                 left-=12*n
             }
+            // An increment/add chain may scramble the result with
+            // EOR before it is stored. Only ADC affects carry and overflow.
+            if i>=11 && dst==pc-11 && !ex && left>=25 && code[i-11]==0xe6 &&
+                code[i-9]==0x18 && code[i-8]==0xa5 && code[i-6]==0x65 && code[i-4]==0x45 &&
+                code[i-2]==0x85 && code[i-10]==code[i-7] && code[i-7]==code[i-1] &&
+                code[i-5]!=code[i-1] && code[i-3]!=code[i-1] {
+                let n=(left-3)/22
+                let k=code[i-1].to_u64()
+                let delta=ram[code[i-5].to_u64()]
+                let mask=ram[code[i-3].to_u64()]
+                let value=ram[k]
+                for _ in 1u64..n { value=(value+1+delta)^mask }
+                r.a=value+1
+                r.p &= 254
+                add(mut r,delta)
+                r.a ^= mask
+                nz(mut r,r.a)
+                ram[k]=r.a
+                previous=0
+                left-=22*n
+            }
             // Increment a byte then add a constant zero-page addend.
             if i>=9 && dst==pc-9 && !ex && left>=22 && code[i-9]==0xe6 &&
                 code[i-7]==0x18 && code[i-6]==0xa5 && code[i-4]==0x65 && code[i-2]==0x85 &&
@@ -786,12 +788,7 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
                 code=c.bus.board.prg[base..base+4096]
                 continue
             }
-            // During NTSC vblank there are no rendering fetches, status
-            // changes or dot-specific effects on OAM, scroll or VRAM writes.
-            if c.bus.video.pending_mask==0 && c.bus.video.port==0 &&
-                start>=0x2003 && start<=0x2007 && c.bus.video.line>=242 &&
-                c.bus.video.line<=260 && !c.bus.board.pal && (c.bus.board.id<=4 || c.bus.board.id==7) &&
-                (!c.bus.board.mmc3 || !c.bus.board.armed || c.bus.board.irq) {
+            if blank_store(c.bus.video,c.bus.board,start,latch) {
                 // The write lands on the first dot of the fourth cycle.
                 // Deliver the real address edge, then let run_clocks move
                 // the beam once for the entire interval, including its queue.
@@ -878,20 +875,26 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
         return true
     }
     if poll!=0 {
-        // Flush through the actual read clock. On a visible line $2002
-        // observes sprite flags and clears the write toggle, but cannot
-        // suppress vblank or change the deadline. Repeated reads can share a deadline.
+        // Flush through the actual read clock. A deadline never spans
+        // the vblank transition or the pre-render clear. On lines 242
+        // through 260 the first read clears vblank and the sprite flags
+        // stay fixed. On visible lines stop before a possible hit.
         let end=c.bus.stable_until
         latch=read_port(mut c.bus,0x2002)
         c.bus.stable_until=end
         read_op(mut r,poll,latch)
-        if c.bus.video.line<240 && !ex && left>=21 && r.pc & 0xf000==page && (r.pc & 255)<=251 {
+        if !ex && left>=21 && r.pc & 0xf000==page && (r.pc & 255)<=251 {
             let i=(r.pc-page).to_u64()
             let step=status_loop(code[i..i+4],poll,r)
             if step!=0 {
                 // The branch target is the preceding three-byte read.
                 // A page fixup costs one passive ROM read per lap.
                 if r.pc & 255<3 { step+=1 }
+            } else if poll==0x2c && code[i]==0x30 && r.p & 128==0 &&
+                (code[i+2]==0x50 || code[i+2]==0x70) && code[i+3]==249 && branch_taken(r.p,code[i+2]) {
+                // BIT, BMI exit, BVC/BVS back to BIT. Bit 7 cannot rise
+                // before the next deadline. Include any page fixup.
+                step=if r.pc & 255<3 { 10u64 } else { 9u64 }
             } else if poll==0xad && i>=7 && r.pc & 255>=7 &&
                 code[i]==0x0a && code[i+1]==0x10 && code[i+2]==246 && r.a & 192==0 &&
                 code[i-7]==0xa5 && code[i-5]==0xd0 && c.bus.memory[code[i-6].to_u64()]==0 {
@@ -901,7 +904,7 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
                 step=14
             }
             if step!=0 {
-                let clocks=status_clocks(c.bus.video,left)
+                let clocks=if c.bus.video.line>=242 { left } else { status_clocks(c.bus.video,left) }
                 if clocks>=step {
                     // ASL shifted out the previous status bit 7 (clear).
                     if poll==0xad && code[i]==0x0a { r.p &= 254 }
@@ -919,13 +922,32 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
     poll!=0
 }
 
+// NTSC vblank has no rendering fetches. During forced blank on visible
+// lines the beam still displays the addressed palette color. Never batch
+// a palette access or an address change into or out of that range.
+@inline(always)
+fn blank_store(p: Video,b: Board,addr: u16,value: u8) -> bool {
+    if addr<0x2000 || addr>0x2007 || p.pending_mask!=0 || p.port!=0 ||
+        b.pal || (b.id>4 && b.id!=7) ||
+        (b.mmc3 && b.armed && !b.irq) { return false }
+    // Keep mask transitions, NMI edges and delayed control bits on the bus.
+    if addr<0x2003 && (addr!=0x2000 || (p.control ^ value) & 0xb8!=0) { return false }
+    if p.line>=240 { return p.line>=242 && p.line<=260 }
+    if p.mask & 24!=0 { return false }
+    if addr<=0x2005 { return true }
+    // A data access can advance by 32 bytes. The high address latch
+    // determines whether the next low address byte selects palette RAM.
+    p.v & 0x3fff<0x3ee0 && (addr==0x2007 || p.t & 0x3f00!=0x3f00)
+}
+
 // For boards with passive rendering or predictable MMC3 edges, a
 // current interrupt sample lets the CPU continue across whole rows.
 @inline(always)
 fn cpu_deadline(b: Bus) -> u64 {
     if b.board.pal { return b.stable_until }
-    if b.video.line>=239 {
-        if b.video.line<242 || (b.board.id>4 && b.board.id!=7 && b.board.id!=9 && b.board.id!=10) {
+    if b.video.line>=240 {
+        if b.video.line==240 || (b.video.line==241 && b.video.dot<2) ||
+            (b.board.id>4 && b.board.id!=7 && b.board.id!=9 && b.board.id!=10) {
             return b.stable_until
         }
         if b.video.line==261 {
@@ -986,7 +1008,7 @@ fn cross_lines(mut b: Bus, clocks: u64) {
     let dots=clocks.to_u16()*3
     b.cycles+=clocks
     if b.video.line==261 { pre_render_span(mut b,dots); return }
-    if b.video.line>=242 {
+    if b.video.line>=241 {
         sync_video(mut b)
         b.video.ticks+=dots.to_u64()
         let position=b.video.dot+dots
@@ -994,11 +1016,32 @@ fn cross_lines(mut b: Bus, clocks: u64) {
         b.video.dot=position%341
         return
     }
+    // A previous clock group may already have scheduled the leading
+    // pixels. Include them in a complete row if the only delivered
+    // edge is the initial fall, which is idempotent.
+    if b.queued!=0 && b.video.dot==1+b.queued && b.video.dot<=257 &&
+        dots+b.queued>=341 && (!b.board.mmc3 || b.video.control & 16==0 || b.queued<=4) {
+        dots+=b.queued
+        b.queued=0
+        b.video.dot=1
+    }
     while dots>0 {
         let d=b.video.dot
         if d==1 && dots>=341 {
             let count=dots/341
-            if count>=3 && b.video.mask & 24 != 0 && b.video.mask<32 && b.video.tint.len()==0 &&
+            if b.video.mask & 24==0 && b.video.mask<32 && b.video.tint.len()==0 {
+                let p=b.video.v
+                let slot=if p & 0x3f00==0x3f00 { color_slot(p) } else { 0u64 }
+                let color=b.video.colors[slot] & if b.video.mask & 1==0 { 63 } else { 48 }
+                let base=b.video.line.to_u64()<<8
+                let pixels=count.to_u64()<<8
+                let out=b.video.frame.items.slice_mut(base,base+pixels)
+                for j in 0u64..pixels { out[j]=color }
+                b.video.ticks+=count.to_u64()*341
+                b.video.line+=count
+                b.video.halted=true
+                dots-=341*count
+            } else if count>=3 && b.video.mask & 24 != 0 && b.video.mask<32 && b.video.tint.len()==0 &&
                 !b.video.frozen && b.video.oam_row==0 && b.video.pointer==0 &&
                 (b.board.id<=4 || b.board.id==7) {
                 stable_rows(mut b,count)
@@ -1009,7 +1052,17 @@ fn cross_lines(mut b: Bus, clocks: u64) {
             }
         } else if d==257 || d==340 || d==0 {
             sync_video(mut b)
-            dot(mut b.video,mut b.board)
+            if b.board.id==5 { dot(mut b.video,mut b.board) }
+            else {
+                if d==257 && b.video.mask & 24 != 0 {
+                    b.video.v=(b.video.v & ~0x41f) | (b.video.t & 0x41f)
+                    b.video.pointer=0
+                    address_line(mut b.board,0x2000,b.video.ticks)
+                }
+                b.video.ticks+=1
+                b.video.dot=d+1
+                if d==340 { b.video.line+=1; b.video.dot=0 }
+            }
             dots-=1
         } else {
             let limit=if d<257 { 257u16 } else { 340u16 }
@@ -1121,16 +1174,18 @@ fn status_loop(code: [u8], op: u8, r: Registers) -> u64 {
 
 fn status_clocks(p: Video, budget: u64) -> u64 {
     if p.flags & 64!=0 || p.mask & 24!=24 { return budget }
-    if p.dot==0 || p.dot>257 { return 0 }
-    // A previous read has already resolved all earlier pixels. Only
-    // a nontransparent sprite-zero pixel ahead of the beam can hit.
-    let objects=p.objects[0..256]
-    let x=p.dot.to_u64()-1
-    let bits=std.simd.u8x16.splat(0)
-    for i in x/16..16 { bits=bits | std.simd.u8x16.load(objects,i*16) }
-    if std.simd.boolx16.any(bits>=std.simd.u8x16.splat(128)) {
-        for i in x..255 {
-            if objects[i] & 128!=0 { return std.num.min(budget,(i-x)/3) }
+    if p.dot==0 { return 0 }
+    if p.dot<=257 {
+        // A previous read has already resolved all earlier pixels. Only
+        // a nontransparent sprite-zero pixel ahead of the beam can hit.
+        let objects=p.objects[0..256]
+        let x=p.dot.to_u64()-1
+        let bits=std.simd.u8x16.splat(0)
+        for i in x/16..16 { bits=bits | std.simd.u8x16.load(objects,i*16) }
+        if std.simd.boolx16.any(bits>=std.simd.u8x16.splat(128)) {
+            for i in x..255 {
+                if objects[i] & 128!=0 { return std.num.min(budget,(i-x)/3) }
+            }
         }
     }
     // Initial evaluation can use an unaligned OAM address, or sprites
@@ -1180,12 +1235,18 @@ fn reusable(p: Video, b: Board, r: CachedRow) -> bool {
 fn repeat_rows(mut b: Bus, prior: u16, run: u16, end: u16) {
     let k=b.video.line.to_u64()
     let last=k
+    let first=k
     let t=b.video.ticks
+    let variable=b.board.mmc3 && b.video.control & 32!=0
+    // With 8x8 sprites, only the first line depends on the incoming
+    // A12 level. Tall sprites select a table independently per slot.
+    if b.board.mmc3 && !variable { row_edges(mut b,t) }
     // A nonzero run identifies adjacent rows produced without an
     // intervening register access in the preceding frame. The two
     // runs may start and end at different lines.
     while k<end.to_u64() && b.video.rows[k].run==prior && b.video.rows[k].next==b.video.frames &&
         same_tiles(b.video,b.video.rows[k]) && sprites_unchanged(b.video,b.video.rows[k],k) {
+        b.video.reused[k>>6] |= 1u64<<(k & 63).to_u8()
         b.video.rows[k].next=b.video.frames+1
         b.video.rows[k].run=run
         b.video.flags |= b.video.rows[k].overflow | b.video.rows[k].hit
@@ -1194,13 +1255,20 @@ fn repeat_rows(mut b: Bus, prior: u16, run: u16, end: u16) {
             b.video.obj_low=b.video.rows[k].sprite_low
             for i in 0u64..count.to_u64() { b.video.slots[i]=b.video.rows[k].slots[i] }
         }
-        if b.board.mmc3 {
+        if variable {
             b.video.count=count
             row_edges(mut b,t)
         }
         t+=341
         last=k
         k+=1
+    }
+    if b.board.mmc3 && !variable && k>first+1 {
+        // For the remaining lines, the last fall is at dot 321 or
+        // 337. Consecutive high-table runs never get twelve low dots.
+        let tables=b.video.control & 24
+        if tables!=0 { b.board.low_since=t-if tables==8 { 21u64 } else { 5u64 } }
+        if tables==8 || tables==16 { many_edges(mut b.board,k-first-1) }
     }
     // Rebuild the outgoing shifters and object pixels only once.
     // At dot 257 the two prefetched tiles will replace all 64 bits.
@@ -1264,7 +1332,9 @@ fn prefetch_clocks(mut b: Bus, dots: u16) {
 fn sprites_unchanged(p: Video,r: CachedRow,k: u64) -> bool {
     // After eight matches the overflow bug can inspect any OAM byte.
     // In that case only a completely unchanged OAM is safe.
-    r.oam_revision==p.oam_revision || (r.count<8 && p.sprite_changes[k>>4]<=r.oam_revision)
+    if r.oam_revision==p.oam_revision { return true }
+    let bits=if p.control & 32==0 { p.changed8[k>>6] } else { p.changed16[k>>6] }
+    r.count<8 && bits & (1u64<<(k & 63).to_u8())==0
 }
 
 // Stop before dot 339 so the short-frame decision and the first
@@ -1287,4 +1357,122 @@ fn pre_render_span(mut b: Bus, dots: u16) {
     }
     b.video.dot=end
     draw_hblank(mut b.video,mut b.board,end-start)
+}
+
+// Eight adjacent zero-page RORs are a big-endian shift through carry.
+// Match all operands before touching RAM. The last byte determines N/Z
+// and the final bus value. A straddling or wrapping run stays scalar.
+@inline(always)
+fn adjacent_rotates(code: [u8],i: u64,arg: u8) -> bool {
+    let key=(0x66u64 | (arg.to_u64()<<8))*0x0001000100010001
+    std.bytes.load_u64_le(code,i)==key+0x0300020001000000 &&
+        std.bytes.load_u64_le(code,i+8)==key+0x0700060005000400
+}
+
+@inline(always)
+@overflow(wrap)
+fn carry_from_zero(mut r: Registers,code: [u8],i: u64,mut pc: u16,mut left: u64,mut latch: u8) -> bool {
+    // Convert the zero flag to carry without a page crossing.
+    if left>=6 && pc & 255<252 && code[i+1]==0xf0 && code[i+2]==1 && code[i+3]==0x38 {
+        if r.p & 2!=0 { r.p &= 254; latch=0x38; left-=5 }
+        else { r.p |= 1; latch=code[i+4]; left-=6 }
+        pc+=4
+        return true
+    }
+    false
+}
+
+@inline(always)
+@overflow(wrap)
+fn masked_xor(mut r: Registers,code: [u8],i: u64,mut pc: u16,mut left: u64,mut latch: u8,
+        mut ram: [u8],mut previous: u16) -> bool {
+    let arg=code[i+1]
+    // Mask two source values and XOR via a zero-page temporary.
+    if left>=13 && i<=4086 && code[i+2]==0x85 && code[i+4]==0xa5 &&
+        code[i+6]==0x29 && code[i+8]==0x45 {
+        ram[code[i+3].to_u64()]=r.a & arg
+        latch=ram[code[i+9].to_u64()]
+        r.a=(ram[code[i+5].to_u64()] & code[i+7]) ^ latch
+        nz(mut r,r.a)
+        pc+=10
+        previous=0
+        left-=13
+        return true
+    }
+    false
+}
+
+@inline(always)
+@overflow(wrap)
+fn rotate_word(mut r: Registers,code: [u8],i: u64,mut pc: u16,mut left: u64,mut latch: u8,
+        mut ram: [u8],mut previous: u16) -> bool {
+    let arg=code[i+1]
+    if i<=4080 && arg<=248 && left>=40 && code[i+2]==0x66 && adjacent_rotates(code,i,arg) {
+        let data=std.bytes.load_u64_le(ram,arg.to_u64()).swap_bytes()
+        let out=(data>>1) | ((r.p & 1).to_u64()<<63)
+        std.bytes.store_u64_le_slice(mut ram,arg.to_u64(),out.swap_bytes())
+        r.p=(r.p & 254) | (data & 1).to_u8()
+        latch=out.to_u8()
+        nz(mut r,latch)
+        previous=0
+        left-=40
+        pc+=16
+        return true
+    }
+    false
+}
+
+@inline(always)
+@overflow(wrap)
+fn rotate_indexed(mut r: Registers,code: [u8],i: u64,mut pc: u16,mut left: u64,mut latch: u8,
+        mut ram: [u8],mut previous: u16) -> bool {
+    let arg=code[i+1]
+    // Rotate indexed bytes through carry, INX, DEY, BNE back.
+    // A taken branch reads the byte after its operand. The exit
+    // takes one fewer clock and leaves the offset on the bus.
+    if left>=13 && pc & 255<250 && std.bytes.load_u32_le(code,i+2)==0xfad088e8 {
+        let full=if r.y==0 { 256u64 } else { r.y.to_u64() }
+        let n=if left+1>=13*full { full } else { left/13 }
+        let carry=r.p & 1
+        let index=arg+r.x
+        for _ in 0u64..n {
+            let data=ram[index.to_u64()]
+            if code[i]==0x76 {
+                ram[index.to_u64()]=(data>>1) | (carry<<7)
+                carry=data & 1
+            } else {
+                ram[index.to_u64()]=(data<<1) | carry
+                carry=data>>7
+            }
+            index+=1
+        }
+        r.p=(r.p & 254) | carry
+        r.x+=n.to_u8()
+        r.y-=n.to_u8()
+        nz(mut r,r.y)
+        if r.y==0 { pc+=6; latch=250; left+=1 }
+        else { latch=code[i+6] }
+        left-=n*13
+        previous=0
+        return true
+    }
+    false
+}
+
+// One qualified rise per row with opposite pattern tables. For the
+// first row and any run near an IRQ retain the scalar counter rule.
+fn many_edges(mut b: Board,n: u64) {
+    if !b.armed || b.irq {
+        let count=if b.reload { 0u64 } else { b.counter.to_u64() }
+        b.reload=false
+        if count>=n { b.counter=(count-n).to_u8() }
+        else {
+            let period=b.latch.to_u64()+1
+            b.counter=(b.latch.to_u64()-(n-count-1)%period).to_u8()
+        }
+    } else if !b.reload && b.counter.to_u64()>n {
+        b.counter-=n.to_u8()
+    } else {
+        for _ in 0u64..n { clock_counter(mut b) }
+    }
 }

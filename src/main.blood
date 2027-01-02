@@ -256,9 +256,9 @@ pub fn main() {
                 frame(mut machine)
                 let ok=if machine.bus.board.pal {
                     let picture=pal_picture(machine.bus.video)
-                    Desktop.packet(picture,machine.bus.video.tint,DISPLAY,machine.bus.synth.pcm)
+                    Desktop.packet(picture,machine.bus.video.tint,DISPLAY,machine.bus.video.reused[0..4],machine.bus.synth.pcm)
                 } else {
-                    Desktop.packet(machine.bus.video.frame,machine.bus.video.tint,DISPLAY,machine.bus.synth.pcm)
+                    Desktop.packet(machine.bus.video.frame,machine.bus.video.tint,DISPLAY,machine.bus.video.reused[0..4],machine.bus.synth.pcm)
                 }
                 if ok==0 { return fatal("Video stream write failed") }
                 machine.bus.synth.pcm.clear()
@@ -279,7 +279,7 @@ pub fn main() {
                 c.bus.pads=[pads[i*2],pads[i*2+1]]
                 frame(mut c)
                 if c.cpu.halt { return fatal("CPU halted during benchmark") }
-                hash=Desktop.measure(c.bus.video.frame,c.bus.video.tint,DISPLAY,hash)
+                hash=Desktop.measure(c.bus.video.frame,c.bus.video.tint,DISPLAY,c.bus.video.reused[0..4],hash)
                 if check_pcm { audio=pcm_hash(c.bus.synth.pcm,audio) }
                 samples+=c.bus.synth.pcm.len()
                 c.bus.synth.pcm.clear()
