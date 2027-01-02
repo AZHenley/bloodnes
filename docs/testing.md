@@ -43,8 +43,9 @@ python3 tests/app_bundle.py
 
 The checks exercise slot compatibility and previews, resume failures,
 remapping, filtering, volume, speed and race pacing. The audio check
-runs the player against a virtual 48 kHz device and fails on any gap in
-the sound or on more than 65 ms of delay. The virtual pads
+runs the player against virtual 48 kHz devices that take 256 or 1,024
+samples at a time. It fails on any gap in the sound, or on more than
+31 ms of delay with the 256 that the player asks for. The virtual pads
 send all 256 masks and change inputs during playback to verify isolation.
 The export test checks NTSC and PAL frame counts, codecs and stream
 durations, then forces an encoder failure and a full disk and retries from
