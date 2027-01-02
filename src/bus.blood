@@ -378,16 +378,16 @@ fn dma_rd(mut b: Bus, a: u16) -> u8 {
         clock_bus(mut b)
         return read_port(mut b,a)
     }
-    transfer(mut b,a)
-    if a==0x4015 {
-        clock_bus(mut b)
-        b.resume_cycle=b.cycles
-        // Bit 5 floats at the level the fetch left on the internal data
-        // bus. The sample buffer received the same byte.
-        return (b.synth.byte & 32) | read_status(mut b)
-    }
+    // The sample interrupt rises on the put after the last get. That put is
+    // the resumed read, whose own poll looks at the cycle before it.
+    let rising=transfer(mut b,a)
+    if rising { b.synth.dmc_irq=false }
     b.resume_cycle=b.cycles+1
     clock_bus(mut b)
+    if rising { b.synth.dmc_irq=true; b.stable_until=0 }
+    // Bit 5 floats at the level the fetch left on the internal data
+    // bus. The sample buffer received the same byte.
+    if a==0x4015 { return (b.synth.byte & 32) | read_status(mut b) }
     read_port(mut b,a)
 }
 
@@ -431,13 +431,15 @@ fn dma_read(mut b: Bus, held: u16, address: u16) -> u8 {
 
 // Both DMA units can halt, align and advance concurrently. Only a DMC get
 // steals a bus cycle from OAM. Its paired put then has no byte to send.
-fn transfer(mut b: Bus, held: u16) {
+// Returns whether the final cycle was a get that ended a sample with an IRQ.
+fn transfer(mut b: Bus, held: u16) -> bool {
     let page=b.dma
     b.dma=256
     let index:u16=if page<256 { 0 } else { 256 }
     let pending=false
     let byte:u8=0
     let initial=true
+    let ended=false
     let delay:u8=0
     while index<256 || sample_due(b) {
         let get=b.cycles & 1 == 0
@@ -463,7 +465,9 @@ fn transfer(mut b: Bus, held: u16) {
             index+=1
         } else { let _=read_port(mut b,held) }
         initial=false
+        ended=fetch && b.synth.dmc_irq
     }
+    ended
 }
 
 // A status poll only needs sprite hit and overflow from queued pixels.
@@ -698,7 +702,7 @@ fn advance(mut c: Console) {
     // The PAL 2A07 synchronizes DMC stalls to opcode fetches. A pad
     // read in the middle of an instruction must not shift twice.
     if c.bus.board.pal && c.bus.dma==256 && sample_due(c.bus) {
-        transfer(mut c.bus,c.cpu.pc)
+        let _=transfer(mut c.bus,c.cpu.pc)
     }
     if (c.bus.edge && !c.bus.defer_nmi) || c.bus.irq {
         let nmi=take_edge(mut c.bus)
