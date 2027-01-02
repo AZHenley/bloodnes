@@ -219,6 +219,25 @@ fn gain(v: Voice) -> u8 {
     if v.length==0 { 0 } else if v.config & 16 != 0 { v.config & 15 } else { v.volume }
 }
 
+@inline(always)
+fn pulse_gain(v: Voice, first: bool) -> u8 {
+    if v.period<8 || (v.sweep & 8 == 0 && destination(v,first)>=2048) { 0 } else { gain(v) }
+}
+
+@inline(always)
+fn dmc_period(a: Synth) -> u16 {
+    let i=(a.rate & 15).to_u64()
+    if a.pal { PAL_DELTA[i] } else { DELTA[i] }
+}
+
+@inline(always)
+fn dmc_level(dac: u8, bits: u8) -> u8 {
+    if bits & 1 != 0 {
+        if dac<126 { return dac+2 }
+    } else if dac>=2 { return dac-2 }
+    dac
+}
+
 fn sample_audio(mut a: Synth) { mix_audio(mut a,0.0,1.0) }
 
 @inline(always)
@@ -226,14 +245,18 @@ fn mix_level(a: Synth) -> f64 {
     let pulses:u8=0
     for i in 0u64..2 {
         let v=a.voices[i]
-        if v.period>=8 && (v.sweep & 8 != 0 || destination(v,i==0)<2048) &&
-            (DUTY[(v.config>>6).to_u64()]>>v.phase) & 1 != 0 { pulses+=gain(v) }
+        if (DUTY[(v.config>>6).to_u64()]>>v.phase) & 1 != 0 { pulses+=pulse_gain(v,i==0) }
     }
     let pos=a.voices[2].phase
     let tri=if pos>=16 { pos-16 } else { 15-pos }
     let noise=if a.lfsr & 1 == 0 { gain(a.voices[3]) } else { 0 }
+    channel_mix(pulses,tri,noise,a.dac)
+}
+
+@inline(always)
+fn channel_mix(pulses: u8, tri: u8, noise: u8, dac: u8) -> f64 {
     let p=pulses.to_f64()
-    let t=tri.to_f64()/8227.0+noise.to_f64()/12241.0+a.dac.to_f64()/22638.0
+    let t=tri.to_f64()/8227.0+noise.to_f64()/12241.0+dac.to_f64()/22638.0
     95.88*p/(8128.0+100.0*p)+159.79*t/(1.0+100.0*t)
 }
 
@@ -300,13 +323,8 @@ fn mixed_tick(mut a: Synth, cycle: u64, expansion: f64, scale: f64) {
     } else { a.voices[3].divider-=1 }
     a.countdown-=1
     if a.countdown==0 {
-        let i=(a.rate & 15).to_u64()
-        a.countdown=if a.pal { PAL_DELTA[i] } else { DELTA[i] }
-        if !a.quiet {
-            if a.shift & 1 != 0 {
-                if a.dac<126 { a.dac+=2 }
-            } else if a.dac>=2 { a.dac-=2 }
-        }
+        a.countdown=dmc_period(a)
+        if !a.quiet { a.dac=dmc_level(a.dac,a.shift) }
         a.shift >>= 1
         a.bits-=1
         if a.bits==0 {

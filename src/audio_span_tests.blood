@@ -113,14 +113,17 @@ test "long silent DMC intervals preserve timer, waveform and each filtered sampl
     }
 }
 
-test "DMC playback, buffered bytes and outstanding reads bound audio spans" {
+test "an active DMC bounds audio spans at the next byte reload" {
     let a=Synth {pcm:[], countdown:3}
     for i in 0u8..4 {
         a.quiet=i!=0
         a.buffered=i==1
         a.left=if i==2 { 1 } else { 0 }
         a.request_at=if i==3 { 30 } else { NO_DMA }
+        assert audio_distance(a,false)==3+7*DELTA[0]
+        a.bits=1
         assert audio_distance(a,false)==3
+        a.bits=8
     }
 }
 
@@ -137,4 +140,35 @@ test "writing the rate on a silent DMC tick only changes future reloads" {
     }
     sync_audio(mut fast.bus)
     assert audio_bytes(fast.bus.synth)==audio_bytes(slow.bus.synth)
+}
+
+// Different starting offsets include a PCM sample coincident with a timer
+// edge, and the clocks immediately before and after that edge.
+test "batched channels match each sample and divider through active DMC bytes" {
+    for pal in [false,true] {
+        for first in [1u64,2u64] {
+            for rate in 0u8..16 {
+                for pattern in 0u8..64 {
+                    let bits=1+(pattern & 7)
+                    let offset=pattern.to_u16()*5
+                    let a=Synth {pcm:[], pal, audible:true, rate, bits, seq:0, quiet:false, buffered:true,
+                        byte:0xf0, shift:if pattern & 8 == 0 { 0x83 } else { 0x7c },
+                        dac:if pattern & 16 == 0 { pattern & 3 } else { 127-(pattern & 3) },
+                        countdown:2+offset, linear:4, lfsr:0x5249}
+                    a.phase=sample_clock(a)-48001+((pattern%3).to_u32())
+                    a.voices[0]=Voice {period:8+offset, divider:offset, phase:7, config:0xdf, length:7}
+                    a.voices[1]=Voice {period:1023+offset, divider:0, config:0x5f, length:3}
+                    a.voices[2]=Voice {period:pattern.to_u16()%19, divider:offset, length:5, phase:31}
+                    a.voices[3]=Voice {period:rate.to_u16()+((pattern & 32).to_u16()<<2), divider:1,
+                        config:0x1f, length:5}
+                    let n=audio_distance(a,false)-1
+                    let slow=a.clone()
+                    render_audio_span(mut a,first,n)
+                    audio_tick(mut a,first+n.to_u64())
+                    for i in 0u64..n.to_u64()+1 { audio_tick(mut slow,first+i) }
+                    assert a.pcm==slow.pcm && audio_bytes(a)==audio_bytes(slow)
+                }
+            }
+        }
+    }
 }

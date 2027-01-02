@@ -12,9 +12,13 @@ fn audio_distance(a: Synth, expansion: bool) -> u16 {
     let next=if seq<q1 { q1 } else if seq<half { half } else if seq<q3 { q3 }
         else if a.five { five_end(a) } else { four_irq(a) }
     let until=if seq<next { next-seq } else { 1u16 }
-    // Only an empty, idle DMC can cross a timer tick without affecting
-    // its DAC, consuming a byte or requesting a CPU stall.
-    if a.countdown<until && (!a.quiet || a.buffered || a.left!=0 || a.request_at!=NO_DMA) { until=a.countdown }
+    // Intermediate DMC bits change the mix, but only a byte boundary
+    // can refill the shifter or trigger DMA.
+    if a.countdown<until && (!a.quiet || a.buffered || a.left!=0 || a.request_at!=NO_DMA) {
+        let period=dmc_period(a)
+        let boundary=a.countdown+(a.bits.to_u16()-1)*period
+        if boundary<until { until=boundary }
+    }
     if a.audible && expansion {
         let sample=((sample_clock(a)+47999-a.phase)/48000).to_u16()
         if sample<until { until=sample }
@@ -29,18 +33,21 @@ fn audio_span(mut a: Synth, first: u64, n: u16) {
     a.seq+=n
     if n<a.countdown { a.countdown-=n }
     else {
-        // A silent DMC without samples still clocks the divider and
-        // reloads its shift register at each eight-bit boundary.
-        let i=(a.rate & 15).to_u64()
-        let period=if a.pal { PAL_DELTA[i] } else { DELTA[i] }
+        let period=dmc_period(a)
         let after=n-a.countdown
         let ticks=1+after/period
         a.countdown=period-after%period
         if ticks>=a.bits.to_u16() {
+            // Only an empty, silent shifter may cross a byte boundary.
             let tail=((ticks-a.bits.to_u16()) & 7).to_u8()
             a.bits=8-tail
             a.shift=a.byte>>tail
         } else {
+            if !a.quiet {
+                for bit in 0u8..ticks.to_u8() {
+                    a.dac=dmc_level(a.dac,a.shift>>bit)
+                }
+            }
             a.bits-=ticks.to_u8()
             a.shift>>=ticks.to_u8()
         }
@@ -95,18 +102,77 @@ fn plan_audio(mut b: Bus) {
     b.audio_due=b.cycles+audio_distance(b.synth,vrc6(b.board.id) || b.board.id==19 || b.board.id==20 || b.board.s5b.used).to_u64()
 }
 
-// Number of clocks before the next audible channel can change.
-@inline(always)
+// Track the five outputs locally between register writes and frame
+// sequencer events. The sample clock advances by 48000 units per CPU
+// cycle. Each "next" is the end of the last cycle BEFORE a transition,
+// so a sample exactly there still sees the old output.
 @overflow(wrap)
-fn steady_level_clocks(a: Synth, first: u64, length: u16) -> u16 {
-    let n=length
-    for i in 0u64..2 {
-        let d=a.voices[i].divider*2+(first & 1).to_u16()
-        if d<n && a.voices[i].period>=8 && gain(a.voices[i])!=0 { n=d }
+fn mix_span(mut a: Synth, first: u64, n: u16, clock: u32) {
+    let step=48000u32
+    let stop=n.to_u32()*step
+    let point=clock-a.phase
+    let p=a.voices[0]
+    let q=a.voices[1]
+    let t=a.voices[2]
+    let noise=a.voices[3]
+    let vol0=pulse_gain(p,true)
+    let vol1=pulse_gain(q,false)
+    let vol3=gain(noise)
+    let mask0=DUTY[(p.config>>6).to_u64()]
+    let mask1=DUTY[(q.config>>6).to_u64()]
+    let pos0=p.phase
+    let pos1=q.phase
+    let pos2=t.phase
+    let shift=a.lfsr
+    let bits=a.shift
+    let dac=a.dac
+    let odd=(first & 1).to_u32()
+    let never=stop+1
+    // Pulses tick on even cycles. Triangle, noise and DMC tick every cycle.
+    let next0=if vol0!=0 && p.divider<n { (p.divider.to_u32()*2+odd)*step } else { never }
+    let next1=if vol1!=0 && q.divider<n { (q.divider.to_u32()*2+odd)*step } else { never }
+    let next2=if a.linear!=0 && t.length!=0 && t.period>1 { t.divider.to_u32()*step } else { never }
+    let next3=if vol3!=0 { noise.divider.to_u32()*step } else { never }
+    let next4=if !a.quiet { (a.countdown.to_u32()-1)*step } else { never }
+    let span0=(p.period.to_u32()+1)*2*step
+    let span1=(q.period.to_u32()+1)*2*step
+    let span2=(t.period.to_u32()+1)*step
+    let span3=noise_period(a,noise.period).to_u32()*step
+    let tap=if noise.period & 128 != 0 { 6u16 } else { 1u16 }
+    let span4=dmc_period(a).to_u32()*step
+    while point<=stop {
+        while next0<point { next0+=span0; pos0=(pos0+1)&7 }
+        while next1<point { next1+=span1; pos1=(pos1+1)&7 }
+        if next2<point {
+            let count=1+(point-1-next2)/span2
+            next2+=span2*count
+            pos2=(pos2+count.to_u8())&31
+        }
+        while next3<point {
+            next3+=span3
+            shift=(shift>>1) | (((shift ^ (shift>>tap)) & 1)<<14)
+        }
+        // Even the fastest DMC setting is slower than the sample rate.
+        if next4<point {
+            next4+=span4
+            dac=dmc_level(dac,bits)
+            bits>>=1
+        }
+        let pulses=vol0*((mask0>>pos0)&1)+vol1*((mask1>>pos1)&1)
+        let tri=if pos2>=16 { pos2-16 } else { 15-pos2 }
+        let hiss=if shift & 1 == 0 { vol3 } else { 0 }
+        let mix=channel_mix(pulses,tri,hiss,dac)
+        let until=std.num.min(std.num.min(next0,next1),std.num.min(next2,std.num.min(next3,next4)))
+        emit_sample(mut a,mix)
+        point+=clock
+        while point<=until && point<=stop {
+            emit_sample(mut a,mix)
+            point+=clock
+        }
     }
-    if a.voices[2].divider<n && a.linear!=0 && a.voices[2].length!=0 && a.voices[2].period>1 { n=a.voices[2].divider }
-    if a.voices[3].divider<n && gain(a.voices[3])!=0 { n=a.voices[3].divider }
-    n
+    // Commit the hardware state once, including muted oscillators.
+    audio_span(mut a,first,n)
+    a.phase=stop+clock-point
 }
 
 // An internal PCM sample cannot change anything the CPU can observe.
@@ -115,29 +181,17 @@ fn steady_level_clocks(a: Synth, first: u64, length: u16) -> u16 {
 // sample clocks because the cartridge contributes to the mixer there.
 @overflow(wrap)
 fn render_audio_span(mut a: Synth, start: u64, length: u16) {
-    let first=start
-    let n=length
-    if a.audible {
-        let clock=sample_clock(a)
-        while a.phase+48000*n.to_u32()>=clock {
-            let step=((clock+47999-a.phase)/48000).to_u16()
-            // The first sample may cross a transition. Extend past
-            // it only when the entire interval has the same mix.
-            if n>step+38 {
-                let hold=steady_level_clocks(a,first,n)
-                if hold>step { step=hold }
-            }
-            audio_span(mut a,first,step)
-            let mix=mix_level(a)
-            while a.phase>=clock {
-                a.phase-=clock
-                emit_sample(mut a,mix)
-            }
-            first+=step.to_u64()
-            n-=step
-        }
-    }
-    if n!=0 { audio_span(mut a,first,n) }
+    if !a.audible { audio_span(mut a,start,length); return }
+    let clock=sample_clock(a)
+    let end=a.phase+48000*length.to_u32()
+    if end>=2*clock { mix_span(mut a,start,length,clock); return }
+    if end<clock { audio_span(mut a,start,length); return }
+    // A short interval with one sample needs no transition schedule.
+    let step=((clock+47999-a.phase)/48000).to_u16()
+    audio_span(mut a,start,step)
+    a.phase-=clock
+    sample_audio(mut a)
+    if length>step { audio_span(mut a,start+step.to_u64(),length-step) }
 }
 
 // Flush an incomplete interval before interacting with the APU or
