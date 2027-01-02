@@ -271,7 +271,7 @@ The [native table](../README.md#speed-and-compatibility) and
 [Chrome comparison](web.md#speed) use the same [50 NES games](../tests/speed_games.csv)
 and [controller inputs](../tests/gameplay.py). The selection spans eight
 cartridge mapper IDs. We ran the suites separately on an Apple M5 Max
-plugged into AC power, with the standard Bloodnes builds from `1bbb0a9`
+plugged into AC power, with the standard Bloodnes builds from `1fb0938`
 (Blood 0.0.25). The speed sample covers selected games only. See the
 [licensed catalog](compatibility.md) for broader replay coverage.
 
