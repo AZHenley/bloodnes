@@ -88,6 +88,34 @@ test "MMC5 missing SRAM chip floats the bus and ignores writes in all RAM window
     }
 }
 
+test "a 16 KiB MMC5 work RAM is one chip with two pages unless the header splits it" {
+    // Byte 10 holds the battery-backed size above the volatile one.
+    // $77 is ETROM, whose two 8 KiB chips answer to bit 2 alone.
+    for sizes in [0x08u8,0x80u8,0x77u8] {
+        let image=board_fixture(5)
+        image[7] |= 8
+        image[10]=sizes
+        let b=cartridge(image) ?? return assert false
+        let p=display()
+        mmc5_write(mut b,mut p,0x5102,2)
+        mmc5_write(mut b,mut p,0x5103,1)
+        for window in 0u16..4 {
+            let reg=0x5113+window
+            let address=0x7ff5+window*8192
+            for page in 0u8..8 {
+                mmc5_write(mut b,mut p,reg,page)
+                mmc5_write(mut b,mut p,address,page)
+            }
+            for page in 0u8..8 {
+                mmc5_write(mut b,mut p,reg,page)
+                // Aliases return the last page that reached the same byte.
+                let kept=if sizes==0x77 { page | 3 } else if page<4 { page | 2 } else { 43 }
+                assert mmc5_peek(b,p,address,43)==kept
+            }
+        }
+    }
+}
+
 test "ETROM snapshots keep both chips while battery saves retain the first" {
     let image=board_fixture(5)
     image[6] |= 2
