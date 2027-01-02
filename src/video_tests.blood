@@ -1882,3 +1882,38 @@ test "sprite bands agree with every OAM search on sparse rows and defer overflow
     p.pointer=4
     assert !band_slots(mut p)
 }
+
+test "paired sprite planes preserve priority, flips and the last low byte at every slot boundary" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    for i in 0u64..8192 { b.chr[i]=(i*37+i/17).to_u8() }
+    let base=display()
+    base.line=49
+    base.mask=30
+    base.zero=true
+    base.obj_low=23
+    for i in 0u64..8 {
+        let k=i*4
+        base.slots[i]=k.to_u8()
+        base.oam[k]=46-(i*2).to_u8()
+        base.oam[k+1]=(248+i).to_u8()
+        base.oam[k+2]=((i<<5) | (i & 3)).to_u8()
+        base.oam[k+3]=if i==6 { 253 } else { (i*3).to_u8() }
+    }
+    for control in [0u8,8,32] {
+        for count in 1u8..9 {
+            let end=256+8*count.to_u16()
+            for stop in [end-1,end,end+1,340u16] {
+                let slow=base.clone()
+                slow.control=control
+                slow.count=count
+                slow.dot=258
+                let fast=slow.clone()
+                while slow.dot<stop { dot(mut slow,mut b) }
+                fast.dot=stop
+                draw_hblank(mut fast,mut b,stop-258)
+                assert fast.obj_low==slow.obj_low && fast.patterns==slow.patterns
+                assert fast.objects==slow.objects && fast.ticks==slow.ticks
+            }
+        }
+    }
+}

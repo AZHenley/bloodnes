@@ -682,6 +682,11 @@ fn object_cycle(mut p: Video, mut b: Board, latch: u16) {
     // The board sees the read of a row outside the sprite. No pixel loads.
     if !in_range(p,y) { return }
     let start=if shifted { fetch_byte(p,slot.to_u64()*4+3).to_u64() } else { p.oam[(k+3) & 255].to_u64() }
+    load_object(mut p,slot,style,start,high)
+}
+
+@inline(always)
+fn load_object(mut p: Video, slot: u8, style: u8, start: u64, high: u8) {
     let tag:u8=16 | (style & 32) | ((style & 3)<<2) | if slot==0 && p.zero { 128 } else { 0 }
     let meta=tag | (style & 64)
     p.patterns[slot.to_u64()]=p.obj_low.to_u32() | (high.to_u32()<<8) | (start.to_u32()<<16) | (meta.to_u32()<<24)
@@ -1061,6 +1066,23 @@ fn load_tile(mut p: Video, mut b: Board) {
     across(mut p)
 }
 
+// Both planes of each sprite are in the same 1 KiB page. The scheduler
+// already applied address edges. Only use this when all slots are intact
+// and both fetches complete before the next register access.
+@overflow(wrap)
+fn fetch_sprite_row(mut p: Video, b: Board) {
+    for slot in 0u64..p.count.to_u64() {
+        let k=p.slots[slot].to_u64()
+        let y=p.oam[k]
+        let index=p.oam[(k+1)&255].to_u16()
+        let style=p.oam[(k+2)&255]
+        let start=p.oam[(k+3)&255].to_u64()
+        let at=pattern(b,sprite_address(p,y,index,style))
+        p.obj_low=b.chr[at]
+        if in_range(p,y) { load_object(mut p,slot.to_u8(),style,start,b.chr[at+8]) }
+    }
+}
+
 // Dots 258..339 of visible rows, with A12 already handled by the
 // scheduler. Flush before video I/O or a change to the CHR mapping.
 // Only pattern data phases update the sprite pipeline here.
@@ -1091,13 +1113,20 @@ fn draw_hblank(mut p: Video, mut b: Board, length: u16) {
     }
     if first<=264 && end>264 { start_patterns(mut p) }
     let limit=256+object_slots(p,b).to_u16()*8
-    let at=(first & ~7u16)+6
-    if first & 7 == 0 { at=first }
-    else if first & 7 == 7 { at+=2 }
-    while at<end && at<=limit {
-        p.dot=at
-        object_cycle(mut p,mut b,NO_LATCH)
-        at+=if at & 7 == 0 { 6 } else { 2 }
+    // A size change can make one rejected sprite visible after evaluation.
+    // Keep that extra slot and partial fetches on their original dot path.
+    if first<=262 && end>limit && (b.id<=4 || b.id==7) && !p.frozen && p.oam_row==0 &&
+        p.kept.len()==0 && limit==256+p.count.to_u16()*8 {
+        fetch_sprite_row(mut p,b)
+    } else {
+        let at=(first & ~7u16)+6
+        if first & 7 == 0 { at=first }
+        else if first & 7 == 7 { at+=2 }
+        while at<end && at<=limit {
+            p.dot=at
+            object_cycle(mut p,mut b,NO_LATCH)
+            at+=if at & 7 == 0 { 6 } else { 2 }
+        }
     }
     if end>321 {
         p.dot=if first<321 { 321 } else { first }
