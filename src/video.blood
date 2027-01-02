@@ -7,10 +7,12 @@ struct Video {
     reused: [u64;4] = [0,0,0,0]
     picture_revision: u64 = 1
     pattern_revision: u64 = 1
+    pattern_changes: [u64;8] = [0,0,0,0,0,0,0,0]
     palette_revision: u64 = 1
     name_changes: [u64;32] = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
     oam_revision: u64 = 1
-    sprite_changes: [u64;16] = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+    changed8: [u64;4] = [0,0,0,0]
+    changed16: [u64;4] = [0,0,0,0]
     bands: Vec<u64> = []
     band_revision: u64 = 0
     band_height: u8 = 0
@@ -363,7 +365,10 @@ fn start_oam(mut p: Video) {
         keep_objects(mut p)
         p.kept[target>>3]=p.kept[source>>3]
         p.oam_revision+=1
-        for i in 0u64..16 { p.sprite_changes[i]=p.oam_revision }
+        for i in 0u64..4 {
+            p.changed8[i]=0xffffffffffffffff
+            p.changed16[i]=0xffffffffffffffff
+        }
         for i in 0u64..8 { p.oam[target+i]=p.oam[source+i] }
     }
     p.oam_row=0
@@ -441,6 +446,22 @@ fn video_read(mut p: Video, reg: u16) -> u8 {
     p.io
 }
 
+// Evaluation touches line Y and its first pixels appear on line Y+1.
+// Mark the union of these intervals for both heights. A row clears
+// its bits only after refreshing its cache from the current OAM.
+@inline(always)
+fn mark_sprite_rows(mut p: Video,y: u8) {
+    if y>=240 { return }
+    let word=(y>>6).to_u64()
+    let shift=y & 63
+    p.changed8[word] |= 511u64<<shift
+    p.changed16[word] |= 131071u64<<shift
+    if shift>=48 {
+        p.changed8[word+1] |= 511u64>>(64-shift)
+        p.changed16[word+1] |= 131071u64>>(64-shift)
+    }
+}
+
 // A write while the PPU is not using OAM. The attribute byte has
 // only five physical bits. Preserve any selected sprites before mutation.
 @inline(always)
@@ -450,16 +471,8 @@ fn put_oam(mut p: Video, v: u8) {
     if p.oam[p.pointer.to_u64()]!=data {
         keep_objects(mut p)
         p.oam_revision+=1
-        // A sprite can affect the 16-line band containing Y and the
-        // following band. Include the new position if Y itself changes.
-        let row=(p.oam[(p.pointer & 252).to_u64()]>>4).to_u64()
-        p.sprite_changes[row]=p.oam_revision
-        if row<15 { p.sprite_changes[row+1]=p.oam_revision }
-        if p.pointer & 3==0 {
-            let next=(data>>4).to_u64()
-            p.sprite_changes[next]=p.oam_revision
-            if next<15 { p.sprite_changes[next+1]=p.oam_revision }
-        }
+        mark_sprite_rows(mut p,p.oam[(p.pointer & 252).to_u64()])
+        if p.pointer & 3==0 { mark_sprite_rows(mut p,data) }
     }
     p.oam[p.pointer.to_u64()]=data
     p.pointer+=1
@@ -544,7 +557,11 @@ fn video_write(mut p: Video, mut b: Board, reg: u16, v: u8) {
                 let at=pattern(b,a)
                 if at>=b.chr.len() { p.names[at-b.chr.len()]=v }
                 else if at>=b.rom_size && (b.id!=93 || b.enabled) {
-                    if b.chr[at]!=v { p.picture_revision+=1; p.pattern_revision=p.picture_revision }
+                    if b.chr[at]!=v {
+                        p.picture_revision+=1
+                        p.pattern_revision=p.picture_revision
+                        p.pattern_changes[(at>>10)&7]=p.picture_revision
+                    }
                     b.chr[at]=v
                 }
             }

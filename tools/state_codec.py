@@ -17,7 +17,7 @@ SKIP = {
             # An /OE pulse spans adjacent cycles, normally within one instruction.
             'pad_port', 'pad_cycle', 'pad_data'],
     'Video': ['odd_origin', 'last_line', 'tint', 'picture_revision', 'oam_revision', 'rows', 'row_objects', 'layers', 'palette_revision', 'reused', 'kept',
-              'bands', 'band_height', 'band_revision', 'sprite_changes', 'pattern_revision', 'name_changes'],
+              'bands', 'band_height', 'band_revision', 'changed8', 'changed16', 'pattern_revision', 'pattern_changes', 'name_changes'],
     'Synth': ['pal', 'pcm', 'audible'],
     'Registers': ['lxa_mask'],
 }

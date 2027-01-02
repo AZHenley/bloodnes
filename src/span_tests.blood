@@ -1015,3 +1015,94 @@ test "vblank polls clear bit seven once and take both branch exits on time" {
         }
     }
 }
+
+test "sprite damage marks both positions through the last visible pixel" {
+    for a in [0u8,1,47,48,55,56,63,64,127,128,191,220,239,240,255] {
+        let p=display()
+        p.oam[0]=a
+        let next=255u8-a
+        let row=CachedRow { oam_revision:p.oam_revision }
+        put_oam(mut p,next)
+        for height in [8u64,16] {
+            p.control=if height==8 { 0 } else { 32 }
+            for k in 0u64..240 {
+                let before=a.to_u64()
+                let after=next.to_u64()
+                let changed=(before<=k && k<=before+height) || (after<=k && k<=after+height)
+                assert sprites_unchanged(p,row,k)!=changed
+            }
+        }
+    }
+}
+
+test "restored palettes and banked CHR updates preserve every rendered byte" {
+    let b=cartridge(board_fixture(1)) ?? return assert false
+    let fast=power(move b)
+    for i in 0u64..64 { fast.bus.video.oam[i*4]=255 }
+    fast.bus.video.oam[0]=25
+    fast.bus.video.oam[1]=5
+    fast.bus.video.oam[3]=12
+    for i in 0u64..32 { fast.bus.video.colors[i]=i.to_u8() }
+    for i in 0u64..8192 { fast.bus.board.chr[i]=(i/8+37*i).to_u8() }
+    for ctrl in [8u8,16,32,48] {
+        fast.bus.video.control=ctrl
+        for frame_id in 0u64..9 {
+            fast.bus.video.line=243
+            fast.bus.video.mask=0
+            fast.bus.video.v=0x3f01
+            video_write(mut fast.bus.video,mut fast.bus.board,7,23)
+            fast.bus.video.v=0x3f01
+            video_write(mut fast.bus.video,mut fast.bus.board,7,if frame_id==6 { 2 } else { 1 })
+            if frame_id>=2 {
+                fast.bus.video.v=if frame_id & 1==0 { 0x1050 } else { 0 }
+                video_write(mut fast.bus.video,mut fast.bus.board,7,(frame_id*89).to_u8())
+            }
+            if frame_id==7 {
+                let base=fast.bus.board.tiles[0]
+                fast.bus.board.tiles[0]=fast.bus.board.tiles[4]
+                fast.bus.board.tiles[4]=base
+            }
+            fast.bus.video.mask=30
+            fast.bus.video.flags=0
+            fast.bus.video.frames+=1
+            fast.bus.video.line=0
+            fast.bus.video.dot=1
+            fast.bus.video.v=0
+            fast.bus.video.reused=[0,0,0,0]
+            let slow=fast.clone()
+            slow.bus.video.rows=[]
+            slow.bus.video.bands=[]
+            for length in [17u16,14,41] {
+                stable_rows(mut fast.bus,length)
+                for _ in 0u16..length { full_row(mut slow.bus) }
+                assert freeze(fast)==freeze(slow)
+            }
+            if frame_id==1 { assert fast.bus.video.reused[0] & 0x200!=0 }
+        }
+    }
+}
+
+test "MMC3 row counter batches match individual edges across reloads and zero" {
+    let b=cartridge(board_fixture(4)) ?? return assert false
+    for variant in [0u8,4] {
+        b.sub=variant
+        for latch in [0u8,1,7,255] {
+            b.latch=latch
+            for counter in [0u8,1,8,239,255] {
+                for mode in 0u8..8 {
+                    b.reload=mode & 1!=0
+                    b.armed=mode & 2!=0
+                    b.irq=mode & 4!=0
+                    b.counter=counter
+                    for n in [1u64,2,7,8,9,63,239] {
+                        let fast=b.clone()
+                        let slow=b.clone()
+                        many_edges(mut fast,n)
+                        for _ in 0u64..n { clock_counter(mut slow) }
+                        assert fast.counter==slow.counter && fast.irq==slow.irq && fast.reload==slow.reload
+                    }
+                }
+            }
+        }
+    }
+}

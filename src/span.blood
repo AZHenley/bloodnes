@@ -1017,7 +1017,17 @@ fn cross_lines(mut b: Bus, clocks: u64) {
             }
         } else if d==257 || d==340 || d==0 {
             sync_video(mut b)
-            dot(mut b.video,mut b.board)
+            if b.board.id==5 { dot(mut b.video,mut b.board) }
+            else {
+                if d==257 && b.video.mask & 24 != 0 {
+                    b.video.v=(b.video.v & ~0x41f) | (b.video.t & 0x41f)
+                    b.video.pointer=0
+                    address_line(mut b.board,0x2000,b.video.ticks)
+                }
+                b.video.ticks+=1
+                b.video.dot=d+1
+                if d==340 { b.video.line+=1; b.video.dot=0 }
+            }
             dots-=1
         } else {
             let limit=if d<257 { 257u16 } else { 340u16 }
@@ -1188,7 +1198,12 @@ fn reusable(p: Video, b: Board, r: CachedRow) -> bool {
 fn repeat_rows(mut b: Bus, prior: u16, run: u16, end: u16) {
     let k=b.video.line.to_u64()
     let last=k
+    let first=k
     let t=b.video.ticks
+    let variable=b.board.mmc3 && b.video.control & 32!=0
+    // With 8x8 sprites, only the first line depends on the incoming
+    // A12 level. Tall sprites select a table independently per slot.
+    if b.board.mmc3 && !variable { row_edges(mut b,t) }
     // A nonzero run identifies adjacent rows produced without an
     // intervening register access in the preceding frame. The two
     // runs may start and end at different lines.
@@ -1203,13 +1218,20 @@ fn repeat_rows(mut b: Bus, prior: u16, run: u16, end: u16) {
             b.video.obj_low=b.video.rows[k].sprite_low
             for i in 0u64..count.to_u64() { b.video.slots[i]=b.video.rows[k].slots[i] }
         }
-        if b.board.mmc3 {
+        if variable {
             b.video.count=count
             row_edges(mut b,t)
         }
         t+=341
         last=k
         k+=1
+    }
+    if b.board.mmc3 && !variable && k>first+1 {
+        // For the remaining lines, the last fall is at dot 321 or
+        // 337. Consecutive high-table runs never get twelve low dots.
+        let tables=b.video.control & 24
+        if tables!=0 { b.board.low_since=t-if tables==8 { 21u64 } else { 5u64 } }
+        if tables==8 || tables==16 { many_edges(mut b.board,k-first-1) }
     }
     // Rebuild the outgoing shifters and object pixels only once.
     // At dot 257 the two prefetched tiles will replace all 64 bits.
@@ -1273,7 +1295,9 @@ fn prefetch_clocks(mut b: Bus, dots: u16) {
 fn sprites_unchanged(p: Video,r: CachedRow,k: u64) -> bool {
     // After eight matches the overflow bug can inspect any OAM byte.
     // In that case only a completely unchanged OAM is safe.
-    r.oam_revision==p.oam_revision || (r.count<8 && p.sprite_changes[k>>4]<=r.oam_revision)
+    if r.oam_revision==p.oam_revision { return true }
+    let bits=if p.control & 32==0 { p.changed8[k>>6] } else { p.changed16[k>>6] }
+    r.count<8 && bits & (1u64<<(k & 63).to_u8())==0
 }
 
 // Stop before dot 339 so the short-frame decision and the first
@@ -1396,4 +1420,22 @@ fn rotate_indexed(mut r: Registers,code: [u8],i: u64,mut pc: u16,mut left: u64,m
         return true
     }
     false
+}
+
+// One qualified rise per row with opposite pattern tables. For the
+// first row and any run near an IRQ retain the scalar counter rule.
+fn many_edges(mut b: Board,n: u64) {
+    if !b.armed || b.irq {
+        let count=if b.reload { 0u64 } else { b.counter.to_u64() }
+        b.reload=false
+        if count>=n { b.counter=(count-n).to_u8() }
+        else {
+            let period=b.latch.to_u64()+1
+            b.counter=(b.latch.to_u64()-(n-count-1)%period).to_u8()
+        }
+    } else if !b.reload && b.counter.to_u64()>n {
+        b.counter-=n.to_u8()
+    } else {
+        for _ in 0u64..n { clock_counter(mut b) }
+    }
 }
