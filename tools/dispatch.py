@@ -30,12 +30,17 @@ def generate(cpu):
             pos = {'z':'arg','x':'(arg+r.x)','y':'(arg+r.y)'}[mode]
             loc = f'ram[{pos}.to_u64()]'
             cost = 3 + (mode!='z')
+            # A polling loop can repeatedly store the same value. Preserve
+            # the saved registers only when the zero-page byte is unchanged.
+            write = f'{loc}=latch; previous=0'
+            if mode=='z' and (op in (0x84,0x85,0x86) or op & 3 == 2):
+                write = f'if {loc}!=latch {{ {write} }}'
             if kind==4:
-                body = f'latch={store}; {loc}=latch; previous=0'
+                body = f'latch={store}; {write}'
             elif op&2 and kind!=5:
                 cost += 2
                 body = 'if left<6 { break }; ' if cost==6 else ''
-                body += f'latch=shift_value(mut r,{kind},{loc}); {loc}=latch; previous=0'
+                body += f'latch=shift_value(mut r,{kind},{loc}); {write}'
                 if op&1:
                     body += f'; read_op(mut r,{key},latch)'
             else:
@@ -52,7 +57,7 @@ def generate(cpu):
                 yield '                }'
             else:
                 yield '                if base<8192 && addr<8192 || base>=32768 && addr>=32768 && !ex {'
-                yield '                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { program(c.bus.board,addr) }'
+                yield '                    latch=if addr<8192 { ram[(addr & 2047).to_u64()] } else { mapped_program(c.bus.board,addr) }'
                 if index:
                     yield '                    if (base^addr) & 0xff00 != 0 { left-=1 }'
                 yield f'                    read_op(mut r,{key},latch); left-=4; pc+=3; continue'

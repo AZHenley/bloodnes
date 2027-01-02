@@ -560,6 +560,8 @@ test "counted RAM loops preserve branch latches and carry at every stop" {
     check_counted([0xeau8,0xca,0xd0,252][0..])
     check_counted([0x76u8,253,0xe8,0x88,0xd0,250][0..])
     check_counted([0x36u8,254,0xe8,0x88,0xd0,250][0..])
+    check_counted([0x99u8,250,7,0xc8,0xc8,0xd0,249][0..])
+    check_counted([0x91u8,255,0x88,0xd0,251][0..])
     check_counted([0x9du8,250,7,0xe8,0xe8,0xd0,249][0..])
     check_counted([0xb5u8,250,0xc9,127,0xb0,5,0xe8,0xe8,0x88,0xd0,245][0..])
 }
@@ -577,6 +579,7 @@ fn check_counted(code: [u8]) {
     base.cpu.a=0x39
     base.cpu.p=37
     for i in 0u64..256 { base.bus.memory[i]=(i*3+60).to_u8() }
+    if code[0]==0x91 { base.bus.memory[255]=0x72; base.bus.memory[0]=0x0d }
     for budget in 5u64..111 {
         let a=base.clone()
         if code.len()==15 { a.cpu.p=36 }
@@ -617,8 +620,6 @@ test "indirect RAM jumps wrap on the same page and indexed reads consume one con
         plan_audio(mut fast.bus)
         let end=fast.bus.cycles+24
         fast.bus.stable_until=end
-        assert cpu_span(mut fast,end)
-        assert fast.cpu.pc==0x8007
         assert cpu_span(mut fast,end)
         assert fast.cpu.pc==0x800c && !fast.bus.video.second
         for _ in 0..4 { advance(mut slow) }
@@ -818,4 +819,89 @@ test "zero-page accumulators keep carry and overflow even after 256 laps" {
             assert freeze(fast)==freeze(slow)
         }
     }
+}
+
+// Compare the complete hardware state, including the CPU data latch,
+// sprite memory, IRQ inputs and the address of the last bus access.
+fn check_span_stop(start: Console, clocks: u64) {
+    let fast=start.clone()
+    let slow=start.clone()
+    fast.bus.batch=true
+    plan_audio(mut fast.bus)
+    let end=fast.bus.cycles+clocks
+    let _=cpu_span(mut fast,end)
+    assert fast.bus.cycles>start.bus.cycles && fast.bus.cycles<=end
+    while slow.bus.cycles<fast.bus.cycles { advance(mut slow) }
+    sync_video(mut fast.bus)
+    sync_audio(mut fast.bus)
+    assert freeze(fast)==freeze(slow)
+    assert fast.bus.pad_port==slow.bus.pad_port && fast.bus.pad_cycle==slow.bus.pad_cycle
+    assert fast.bus.pad_data==slow.bus.pad_data
+}
+
+test "backward jumps, idempotent writes and changing carry stop at instruction boundaries" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let start=power(move b)
+    start.bus.video.line=40
+    start.bus.video.dot=1
+    start.cpu.pc=0x8000
+    let carry:[u8;9]=[0xa5,44,0x65,115,0x85,115,0x4c,0,128]
+    let inc:[u8;12]=[0xe6,115,0x18,0xa5,115,0x65,44,0x85,115,0x4c,0,128]
+    let poll:[u8;13]=[0xa0,3,0x88,0xd0,253,0x86,1,0x46,44,0xea,0x4c,0,128]
+    for mode in 0..3 {
+        if mode==0 { start.bus.board.prg.copy_from_slice(0,carry[0..],0,9) }
+        if mode==1 { start.bus.board.prg.copy_from_slice(0,inc[0..],0,12) }
+        if mode==2 { start.bus.board.prg.copy_from_slice(0,poll[0..],0,13) }
+        for delta in [0u8,1,127,128,255] {
+            start.bus.memory[44]=delta
+            start.bus.memory[115]=127
+            start.cpu.p=36 | (delta & 1)
+            for clocks in [5u64,11,12,14,15,16,18,19,21,22,23,25,42,177,3122,5001] {
+                check_span_stop(start,clocks)
+            }
+        }
+    }
+}
+
+test "direct controller and blanking accesses keep exact latch and MMC3 edge times" {
+    let b=cartridge(board_fixture(4)) ?? return assert false
+    let start=power(move b)
+    start.cpu.pc=0x8000
+    let code:[u8;26]=[0xbd,0x15,64,0x8d,3,32,0x8d,4,32,0x8d,5,32,0x8d,6,32,
+        0xad,0x17,64,0x8d,7,32,0xca,0xd0,232,0xea,2]
+    let base=start.bus.board.code[0]
+    start.bus.board.prg.copy_from_slice(base,code[0..],0,code.len())
+    start.bus.video.line=245
+    start.bus.video.dot=322
+    start.bus.video.ticks=1000
+    start.bus.video.v=0x0fff
+    start.cpu.x=2
+    start.bus.pads=[1,0]
+    start.bus.serial=[0x55,0xaa]
+    for high in [false,true] {
+        start.bus.polling=high
+        start.bus.strobe=high
+        start.bus.board.high=high
+        start.bus.video.second=high
+        for clocks in 5u64..88 { check_span_stop(start,clocks) }
+    }
+}
+
+test "executing cartridge RAM stops before a self-modifying store" {
+    let b=cartridge(board_fixture(1)) ?? return assert false
+    let start=power(move b)
+    start.bus.board.enabled=true
+    start.cpu.pc=0x7100
+    start.bus.video.line=245
+    let code:[u8;9]=[0xa9,19,0x85,3,0x8d,0,0x71,0xea,2]
+    start.bus.board.work.copy_from_slice(0x1100,code[0..],0,9)
+    for clocks in 5u64..20 { check_span_stop(start,clocks) }
+    start.bus.batch=true
+    plan_audio(mut start.bus)
+    let end=start.bus.cycles+45
+    let _=cpu_span(mut start,end)
+    assert start.cpu.pc==0x7104 && start.bus.memory[3]==19 && start.bus.board.work[0x1100]==0xa9
+    start.bus.board.enabled=false
+    assert !cpu_span(mut start,end)
+    assert start.cpu.pc==0x7104
 }
