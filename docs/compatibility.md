@@ -1,13 +1,51 @@
 # Licensed NES compatibility
 
-The December 31, 2026 audit covered **674 of 1,127 catalog configurations**.
-Each available case completed a deterministic input and save-state replay.
-**453 configurations were unavailable**. These counts measure test coverage.
-They cannot establish that every level, peripheral, timing edge or ending works.
+On January 2, 2027, Bloodnes replayed **691 of 1,127 catalog configurations**.
+That includes at least one revision of **666 of 675 US retail titles**.
+The [nine remaining titles](cartridge-search.md#us-retail-titles-without-a-replay)
+were unavailable. Seventeen more US titles were available than in December.
 
-## Latest additions
+The native and WebAssembly builds of [`f60cf1a`](https://github.com/AZHenley/bloodnes/tree/f60cf1a)
+produced identical reports for all 691 configurations. The earlier native
+build [`2ef82f1`](https://github.com/AZHenley/bloodnes/tree/2ef82f1) matched
+them all. We replayed inputs
+from an early save state and again from a later one. A title screen can
+pass. These checks do not establish whether every level or peripheral works.
 
-The latest audit repeated the short checks for the entire library. Extended
+## January picture comparison
+
+We sampled each configuration at frame 540 and every five nominal
+seconds for the next minute. This gave us **8,983 pictures** from 691
+controller sequences. We compared the locations of color changes
+between adjacent pixels within two frames of the sample. This can miss
+palette errors. Solid screens never earn a match.
+
+| Timing | Pictures | First reference | Nestopia | Either reference | Both references |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| NTSC | 8,697 | 6,618 Mesen 2 | 6,499 | 7,017 | 6,100 |
+| PAL | 286 | 182 FCEUmm | 217 | 220 | 179 |
+
+In 379 configurations, at least one reference matched at every sample.
+In 299, both matched all 13. In 13, neither matched at any sample.
+The [checklist](catalog-replays.csv) lists each configuration and the
+frames where at least one reference matched.
+
+We flagged 168 pictures across 48 configurations where the reference
+cores agreed with each other and both differed from Bloodnes on more
+than 15% of the combined edge map. Giving both references input one
+frame earlier matched 79 of those pictures. Using the verified cartridge
+chips from files with extra copier data matched six more in Chubby Cherub
+and WWF WrestleMania Challenge. **83 pictures across 31 configurations**
+remain flagged after those checks. The table retains the original scores.
+Input timing alone can put two emulators in different scenes.
+
+To find the outstanding frames for a game in the checklist, start with
+`review_frames` and remove the frame numbers in `earlier_matches` and
+`chip_matches`. Each row represents one cartridge configuration.
+
+## December 31 comparison
+
+The December audit repeated the short checks for the entire library. Extended
 replay and two-core figures combine 665 earlier cases, six US additions
 tested on `600c937` and three more on `10b88ba`. All nine reproduced the final save state.
 The table counts sampled pictures whose color boundaries matched within
@@ -54,15 +92,15 @@ For its second case the runner builds a temporary header for the other board.
 
 | Measurement | Result |
 | --- | ---: |
-| Distinct payloads replayed | 652 / 1,105 |
-| NTSC configurations replayed | 652 / 749 |
+| Distinct payloads replayed | 669 / 1,105 |
+| NTSC configurations replayed | 669 / 749 |
 | PAL configurations replayed | 22 / 378 |
-| US title labels with at least one revision replayed | 649 / 677 |
+| US retail titles with at least one revision replayed | 666 / 675 |
+| US labels including prototype and competition entries | 666 / 677 |
 | Cartridge mapper IDs exercised with catalog games | 17 / 18 |
-| Configurations with a separate two-core comparison | 674 / 674 |
 | Original ending recordings matched | 33 / 33 across 24 games |
 
-Of 738 local files, 637 matched directly, six repeated identical chips and
+Of 755 local files, 654 matched directly, six repeated identical chips and
 ten contained extra copier data. The latter ten include Donkey Kong
 Classics, which supplies both an NTSC and a PAL case. The recovered chip data
 must match the catalog hash. We also replayed each original file
@@ -71,8 +109,8 @@ cartridge information and run signatures. The other 85 files receive no
 NES catalog credit. Of 22 PAL cases, 21 used timing overrides on shared data.
 The PAL three-game cartridge declares its timing in the NES 2.0 header.
 
-The missing cases comprise **97 NTSC and 356 PAL configurations** covering
-453 distinct payloads. Mappers 37, 47 and 105 passed synthetic bank-switching
+The missing cases comprise **80 NTSC and 356 PAL configurations** covering
+436 distinct payloads. Mappers 37, 47 and 105 passed synthetic bank-switching
 checks. Only mapper 105 lacks a matching local release. Reference cores disagreed on
 some registers for 37 and 105. Hardware measurements are needed to resolve them.
 
@@ -83,18 +121,18 @@ fixed upper banks and the recovered program chip. The original archives
 are never modified.
 
 The [metadata inventory](catalog-triage.md) classifies the remaining files.
-Across the 85 unmatched archives, 19 have at least one complete program
-or graphics region matching a chip in 21 missing cases. Shared graphics
+Across the 85 unmatched archives, 11 have at least one complete program
+or graphics region matching a chip in 13 missing cases. Shared graphics
 can occur in distinct games or regions. These partial matches receive no
 release credit. The [cartridge search](cartridge-search.md) identifies all
-28 uncovered US labels, including 26 retail titles.
+11 uncovered US labels, including nine retail titles.
 
 ## Hardware and regional coverage
 
 `tests/catalog_boards.py` generates original 6502 diagnostics for the
 136 distinct configurations of mapper, submapper, timing, memory sizes
 and mirroring in this inventory. All 83 NTSC and 53 PAL profiles passed.
-The 453 missing cases involve 96 profiles. Of these, 53 currently have
+The 436 missing cases involve 92 profiles. Of these, 50 currently have
 no matching local game. Tests check such behavior as bank changes,
 name table wiring, RAM selection, graphics memory reads and frame duration.
 They cannot exercise missing game logic, cartridge quirks or peripherals.
@@ -125,28 +163,29 @@ saves the machine, waits 360 frames, restores, applies a controller sequence
 and repeats the active path. Both the end report and the entire serialized
 state must repeat byte for byte.
 
-It compares video and CPU RAM with the idle branch. For 111 cases that
+It compares video and CPU RAM with the idle branch. For 113 cases that
 needed a longer check, the runner predicted alternate controller paths and
 compared a light gun trigger pull with a released gun. It verifies chosen
-predictions against actual execution. 557 cases changed the video and 117
+predictions against actual execution. 571 cases changed the video and 120
 changed RAM alone. A RAM change can be just a controller value stored by
 the game. A response does not establish that the game reached a playable level.
 
 The optional extended run added 3,600 NTSC or 3,000 PAL frames per case,
-**2,413,200 frames** in total before retries. All 674 cases reproduced
+**2,474,400 frames** in total before retries. All 691 cases reproduced
 the final ten nominal seconds from a late snapshot, including the full
 serialized machine state. The script uses ordinary controllers. It can
 leave a game paused, on a menu or waiting for a peripheral.
 
 In 27 cases the last six pictures taken five seconds apart were identical.
-RAM changed in every one. Replaying these paths in two reference cores gave
-exact edge matches against both at the middle and end in all 27. A separate
-Power Pad run finished the Stadium Events 100 m race. The Zapper test hit
+RAM changed in every one. Both references matched at the middle and end
+of all 27 sequences. A separate Power Pad run finished the Stadium Events
+100 m race. The Zapper test hit
 10 of 10 targets in Duck Hunt. The Arkanoid test checked paddle movement,
 launch, prediction and rewind. Paddle conversion time remains approximate.
 
-All 738 local files completed save-state migration checks. All 738
-short and 87 extended input movies replayed exactly. The
+All 755 local files completed save-state migration checks. The two
+builds also agreed on the 3,602-frame startup report for every file.
+An earlier test replayed 738 short and 87 extended input movies exactly. The
 [seeded fuzzers](fuzzing.md) also test state and timing equivalence.
 The original [reviewed end scenes](../RESUME.md#reviewed-game-endings)
 covered 1,792,228 frames. Another Super Mario Bros. 3 recording still
@@ -155,10 +194,9 @@ recordings, individual milestones, misses and unresolved cases separately.
 
 ## Visual disagreements
 
-The following counts use only licensed cases. They measure exact agreement
-on the locations of neighboring pixel color changes within a two-frame
-window. The comparison is insensitive to some palette errors. Solid screens
-stay in the denominator and never earn exact matches.
+The December comparison sampled the 674 cases available then. It used
+the same color boundaries and two-frame window as the January comparison,
+with different inputs and three samples per game.
 
 | Timing | Samples | First reference | Nestopia | Between references |
 | --- | ---: | ---: | ---: | ---: |
@@ -275,7 +313,7 @@ option downloads only the pinned XML and checks its SHA-256. Choose fresh
 output paths for each run.
 
 ```sh
-D=.cache/my-run
+D="$PWD/.cache/my-run"
 mkdir -p "$D"
 python3 tests/compatibility_test.py
 python3 tests/compatibility.py "$GAMES" --fetch --output "$D/base.json" --jobs 8
@@ -285,10 +323,45 @@ python3 tests/catalog_boards.py --report "$D/base.json" --output "$D/boards.json
 python3 tests/compatibility.py "$GAMES" --scope famicom --soak --output "$D/japan.json"
 ```
 
-For independent comparisons use trusted libretro cores, their header
-directory and a movie set from [the agent explorer](agents.md#explore-a-library-with-bots).
-Keep the binary fixed for all steps. The phase option runs the extra
-input experiment without replacing the primary score.
+### January audit
+
+Use the [Libretro cores and headers](testing.md#headless-performance-comparison)
+from the speed comparison. Keep the binary fixed for all steps. The
+commands below export the same two-controller sequence for every game
+in each region. They compare the original images, the alternate Gauntlet
+board and the verified chips from files with extra copier data.
+
+```sh
+python3 tests/compatibility.py "$GAMES" --soak --output "$D/soak.json"
+python3 tests/wasm_suite.py compatibility.py "$GAMES" --soak --output "$D/web.json"
+for region in ntsc pal; do
+  python3 tests/soak_movies.py "$D/soak.json" --region "$region" --output "$D/$region.jsonl"
+done
+
+compare_soak() {
+  local name=$1 region=$2 first=$3
+  shift 3
+  uv run tests/differential.py "$GAMES" "$D/$region.jsonl" --include "$HEADERS" \
+    --core "$first" --core "$NESTOPIA" --cases "$D/soak.json" --every-step \
+    --check-input-phase --output "$D/$name-edges.jsonl" "$@"
+}
+compare_soak ntsc ntsc "$MESEN2"
+compare_soak pal pal "$FCEUMM" --pal
+compare_soak alternate ntsc "$MESEN2" --alternate-boards
+compare_soak chips ntsc "$MESEN2" --verify-overdumps
+compare_soak palchips pal "$FCEUMM" --pal --verify-overdumps
+python3 tests/compatibility.py "$GAMES" --soak --compare "$D/soak.json" --require-comparisons \
+  --references "$D/ntsc-edges.jsonl" --references "$D/pal-edges.jsonl" \
+  --references "$D/alternate-edges.jsonl" --references "$D/chips-edges.jsonl" \
+  --references "$D/palchips-edges.jsonl" --output "$D/january.json" --csv "$D/january.csv"
+```
+
+### December audit
+
+The earlier comparisons used a movie set from
+[the agent explorer](agents.md#explore-a-library-with-bots).
+The phase option runs the extra input experiment without replacing the
+primary score.
 
 ```sh
 python3 tests/outer_banks.py --include "$HEADERS" --core "$MESEN2" --core "$NESTOPIA" --core "$FCEUMM"
@@ -327,7 +400,7 @@ core versions, frontend and time window when comparing builds.
 
 For duplicate archives, `--compare` prefers the prior archive within
 the same match category. This keeps the recorded input path stable.
-In the latest run two ZIPs of Wheel of Fortune Family Edition contained
+In the December run two ZIPs of Wheel of Fortune Family Edition contained
 identical iNES bytes. Their independently generated test movies differed.
 The runner compared the original movie again and retained the new one
 as a separate replay. Use `--soak` when the baseline includes it.

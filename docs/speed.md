@@ -81,17 +81,23 @@ An [independent two-engine run](lemurs-rates.csv) used eight trials per
 game. Bloodnes won **35/50** with 66,247 FPS against 54,474 FPS for Lemurs.
 Bloodnes won all eight corresponding trials on 30 games.
 On 29 games the slowest Bloodnes trial beat the fastest Lemurs trial.
-Bloodnes led in both runs on **31 games**.
 
-The winner changed on four games. The percentages compare Bloodnes FPS
-with Lemurs FPS. Positive values favor Bloodnes and negative values favor Lemurs.
+We repeated the comparison against [Lemurs `3b5ccdc`](https://github.com/alkemdotdev/lemurs/tree/3b5ccdcb905fac226c13f4fc3bfe5642526020d6/Lemurs/NES/crates/accelerator)
+after its save-state and Libretro changes. In [20 trials per game](lemurs-3b5ccdc.csv),
+Bloodnes won **34/50** with 65,677 FPS against 53,925 FPS, a 21.8% lead.
+On 30 games its slowest trial beat the fastest Lemurs trial. Both engines
+passed [all 191 checks](lemurs-3b5ccdc-diagnostics.txt).
 
-| Game | Five engines, ten trials | Two engines, eight trials |
-| --- | ---: | ---: |
-| The Legend of Zelda | -0.3% | +1.1% |
-| Dragon Warrior | -1.3% | +0.7% |
-| Excitebike | -0.2% | +1.3% |
-| Metal Gear | -0.2% | +1.4% |
+Bloodnes led on **31 games in all three runs**. The winner changed on
+four games. Positive percentages favor Bloodnes. Each difference is
+relative to Lemurs FPS.
+
+| Game | Five engines, 10 trials | Two engines, 8 trials | Newer Lemurs, 20 trials |
+| --- | ---: | ---: | ---: |
+| The Legend of Zelda | -0.3% | +1.1% | +0.8% |
+| Dragon Warrior | -1.3% | +0.7% | -0.5% |
+| Excitebike | -0.2% | +1.3% | +0.8% |
+| Metal Gear | -0.2% | +1.4% | +1.4% |
 
 We built the Rust accelerator with rustc 1.101.0, optimization level 3,
 one codegen unit and full LTO. The [host](../tests/lemurs_host.rs) uses

@@ -80,16 +80,17 @@ The initial Apple M5 Max run used Chrome 159 and Node 24.24.0. The same
 Wasm module ran in both. The library and diagnostic sweeps ran in Node.
 Chrome exercised the actual player controls and replayed the two Mario
 movies through the browser module with video and audio generation.
-The library totals include a follow-up Node run for three more US cartridges.
+We repeated the library, ending and save-state tests in Node on January 2,
+2027 using the [build from the speed comparison](testing.md#readme-comparison).
 
 | Check | Result |
 | --- | --- |
 | [Super Mario Bros. recordings](top-ten.md) in Chrome | Warpless rescue in 67,566 frames across 32 stages and warp rescue in 18,317 frames. Both matched the full eight-byte-per-frame RAM trace and final reference checksums. |
 | [Reviewed endings](../tests/endings.json) | 33/33 matched, including the maximum-score Mario rescue |
-| [Native comparison](../tests/wasm_library.py) | 1,308 matching 360-frame runs and nine shared rejections across 1,317 local files |
-| Game library startup | 738/738 reached 3,602 frames |
-| Checkpoint migration and replay | 738/738 games across 23 mapper IDs, plus 42 generated board fixtures |
-| [Licensed cartridge configurations](compatibility.md) | 652 NTSC and 22 PAL cases replayed. 453 catalog cases were unavailable. |
+| [Native comparison](../tests/wasm_library.py) | 1,328 matching 360-frame runs and six shared rejections across 1,334 local files |
+| Game library startup | 755/755 files reached 3,602 frames with matching reports |
+| Checkpoint migration and replay | 755/755 files across 23 mapper IDs, plus 73 generated board fixtures |
+| [Licensed cartridge configurations](compatibility.md) | 669 NTSC and 22 PAL cases replayed. 436 catalog cases were unavailable. |
 | Regional gameplay | 25/25 PAL and 4/4 NTSC action checks |
 | AccuracyCoin | 147/147, plus 143/143 standalone tests |
 | Cartridge memory and Konami chips | 35/35 Holy Mapperel and 9/9 VRC tests |
@@ -97,7 +98,7 @@ The library totals include a follow-up Node run for three more US cartridges.
 
 The 360-frame comparison checks the PC, cycle count, RAM and picture
 checksums, PNG output, test status and halt flag. Both builds rejected
-three VRC7 audio probes and six MMC5 RAM-size probes. Three MMC3 revision
+six MMC5 RAM-size probes. Three MMC3 revision
 tests require the same explicit board selection as the native runner.
 The split and combined diagnostic counts overlap. A short run, or agreement
 with native Bloodnes, does not establish full-game or physical-console accuracy.
@@ -153,7 +154,7 @@ uv run tests/wasm_browser.py "$GAMES"
 python3 tests/wasm_library.py "$BLOODNES_ROMS"
 python3 tests/cartridges.py "$GAMES" --frames 1800 --start --require-all --exe tests/wasm.mjs
 python3 tests/states.py "$GAMES" --reference tests/wasm.mjs
-python3 tests/wasm_suite.py compatibility.py "$GAMES" --output "$PWD/.cache/web-cases.json"
+python3 tests/wasm_suite.py compatibility.py "$GAMES" --soak --output "$PWD/.cache/web-cases.json"
 python3 tests/wasm_suite.py protocol.py
 python3 tests/wasm_suite.py states.py "$GAMES"
 python3 tests/wasm_suite.py diagnostics.py --extended

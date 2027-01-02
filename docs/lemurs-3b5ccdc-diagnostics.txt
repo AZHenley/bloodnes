@@ -1,0 +1,9 @@
+Bloodnes SCORE 147/147
+lemurs-new a2011a87ba3b14eebb3d0db74d61638b9e7f643c77785cd4687aca30cf964c3e
+core Lemurs 3b5ccdc 5400 147/147
+lemurs-new a2011a87ba3b14eebb3d0db74d61638b9e7f643c77785cd4687aca30cf964c3e
+Bloodnes 35/35 board reports, screens and state replays matched
+Lemurs 35/35 board reports matched
+lemurs-new a2011a87ba3b14eebb3d0db74d61638b9e7f643c77785cd4687aca30cf964c3e
+Bloodnes 9/9 exact board reports
+Lemurs 9/9 exact board reports

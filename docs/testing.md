@@ -273,14 +273,15 @@ and [controller inputs](../tests/gameplay.py). The selection spans eight
 mapper IDs. We used the standard release builds from
 [`f60cf1a`](https://github.com/AZHenley/bloodnes/tree/f60cf1a) with
 Blood 0.0.25 on an Apple M5 Max connected to AC power. We ran the
-five-engine comparison, the two-engine check and Chrome one at a time.
+five-engine comparison, the two-engine checks and Chrome one at a time.
 
 Each native engine gets a 120-frame warmup per game. The
 [2,500 timed trials](head-to-head.csv) each start a fresh process and
 include startup, 1,500 frames of 256×240 video and audio, and teardown.
 We rotate launch order, then reverse the rotation. Each engine runs twice
-in each position. The [two-engine check](lemurs-rates.csv) uses eight
-trials per game. We count a speed win by comparing each game's median
+in each position. The [first two-engine check](lemurs-rates.csv) uses eight
+trials per game. The [second](lemurs-3b5ccdc.csv) uses 20 with a newer
+Lemurs build. We count a speed win by comparing each game's median
 FPS. The geometric mean gives each game equal weight in the overall rate.
 
 To verify the published FPS and win counts without any ROMs, run the
@@ -290,6 +291,7 @@ the recorded median and the 50-game manifest. A tie awards no win.
 ```sh
 python3 tests/speed_report.py
 python3 tests/speed_report.py docs/lemurs-rates.csv
+python3 tests/speed_report.py docs/lemurs-3b5ccdc.csv
 ```
 
 The harness checks that each engine repeats its video checksum and audio
@@ -336,6 +338,12 @@ python3 tests/coin_compare.py "$@"
 python3 tests/mapperel.py --dir "$HOLY_MAPPEREL" "$@"
 python3 tests/vrc.py --dir "$VRC_TESTS" "$@"
 ```
+
+To reproduce the [second head-to-head run](speed.md#lemurs), use a clean
+checkout of Lemurs `3b5ccdcb905fac226c13f4fc3bfe5642526020d6` for
+`LEMURS`. Rebuild the host and repeat the two-engine command with
+`--rounds 10` and a fresh output path. Repeat the diagnostics with
+`--lemurs .cache/lemurs-host` in place of `"$@"`.
 
 FCEUmm's AccuracyCoin run still had 66 unresolved checks after 16,200
 frames, with 75 passes and six failures. We mark that run incomplete.

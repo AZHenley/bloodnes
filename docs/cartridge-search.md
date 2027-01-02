@@ -1,20 +1,20 @@
 # Missing cartridges and revisions
 
-The December 31, 2026 [audit](compatibility.md) left **453 NES configurations**
+The January 2, 2027 [audit](compatibility.md) left **436 NES configurations**
 unavailable. A catalog match identifies which cartridge to look for. Only a
 successful replay can add test coverage.
 
 | Missing NES cases | NTSC | PAL | Total |
 | --- | ---: | ---: | ---: |
-| Retail | 79 | 350 | 429 |
+| Retail | 62 | 350 | 412 |
 | Prototype only | 17 | 6 | 23 |
 | Competition | 1 | 0 | 1 |
-| All | 97 | 356 | 453 |
+| All | 80 | 356 | 436 |
 
 We classified a case as retail when at least one eligible cartridge lacks
 both the prototype flag and the competition subclass. This is a proxy for
-retail status in the pinned 2016 catalog. US retail labels have 649 of 675
-represented. The broader 649 of 677 includes two additional targets,
+retail status in the pinned 2016 catalog. We replayed 666 of 675 US retail
+titles. The broader count of 666 out of 677 includes two additional targets,
 [Virus](https://arcade.vastheman.com/minimaws/softwarelist/nes/virus) and
 [Nintendo World Championships 1990](https://arcade.vastheman.com/minimaws/softwarelist/nes/nwc90).
 
@@ -36,37 +36,20 @@ selection on both cartridges.
 
 ## US retail titles without a replay
 
-These 26 titles account for 30 configurations. Four have two missing
-revisions each. The table links checksums to cartridge records. CRC32 helps
-with quick identification. Verify the full headerless SHA-1 in the CSV.
+These nine titles account for 11 missing configurations. Jeopardy! and
+Wheel of Fortune each have two revisions. CRC32 helps with quick
+identification. Verify the full headerless SHA-1 in the CSV.
 
 | Title | US cartridge | CRC32 by version |
 | --- | --- | --- |
 | Jeopardy! | NES-JP-USA | [`B5D10D5C`](https://arcade.vastheman.com/minimaws/softwarelist/nes/jeopardy1), [Rev A `2A662AC7`](https://arcade.vastheman.com/minimaws/softwarelist/nes/jeopardy) |
-| Joust | NES-JU-USA | [`BE387AF0`](https://arcade.vastheman.com/minimaws/softwarelist/nes/joust) |
 | Karnov | NES-KV-USA | [`548A2C3C`](https://arcade.vastheman.com/minimaws/softwarelist/nes/karnov) |
-| Kung-Fu Heroes | NES-CE-USA | [`AA74A4D8`](https://arcade.vastheman.com/minimaws/softwarelist/nes/kungfuh) |
-| M.U.S.C.L.E.: Tag Team Match | NES-MS-USA | [`8FF31896`](https://arcade.vastheman.com/minimaws/softwarelist/nes/muscle) |
-| Magic Johnson's Fast Break | NES-JF-USA | [`C6C2EDB5`](https://arcade.vastheman.com/minimaws/softwarelist/nes/magicjfb) |
-| Mighty Bomb Jack | NES-BJ-USA | [`AAC2E75E`](https://arcade.vastheman.com/minimaws/softwarelist/nes/mightybju) |
-| Miracle Piano Teaching System, The | NES-9M-USA | [`92C138E4`](https://arcade.vastheman.com/minimaws/softwarelist/nes/miraclep) |
 | Punch-Out!! | NES-QP-USA | [`B95E9E7F`](https://arcade.vastheman.com/minimaws/softwarelist/nes/punchoutu) |
-| RoboCop 2 | NES-2C-USA | [`B4CDF95F`](https://arcade.vastheman.com/minimaws/softwarelist/nes/robocop2ua), [Rev A `990985C0`](https://arcade.vastheman.com/minimaws/softwarelist/nes/robocop2u) |
-| Rollergames | NES-U5-USA | [`AA4997C1`](https://arcade.vastheman.com/minimaws/softwarelist/nes/rollergu) |
-| Sesame Street Countdown | NES-85-USA | [`5CF6A82E`](https://arcade.vastheman.com/minimaws/softwarelist/nes/sesame) |
 | Simpsons, The: Bart vs. The World | NES-Y9-USA | [`7416903F`](https://arcade.vastheman.com/minimaws/softwarelist/nes/bartvswu) |
 | Sky Kid | NES-SY-USA | [`3322105A`](https://arcade.vastheman.com/minimaws/softwarelist/nes/skykid) |
-| Snow Brothers | NES-7L-USA | [`1DAC6208`](https://arcade.vastheman.com/minimaws/softwarelist/nes/snowbrosu) |
 | Soccer | NES-SC-USA | [`657F7875`](https://arcade.vastheman.com/minimaws/softwarelist/nes/soccer1) |
-| Spelunker | NES-SU-USA | [`99D15A91`](https://arcade.vastheman.com/minimaws/softwarelist/nes/spelunkr) |
-| Spider-Man: Return of the Sinister Six | NES-RX-USA | [`D679627A`](https://arcade.vastheman.com/minimaws/softwarelist/nes/spidermnu) |
 | Spy Hunter | NES-HU-USA | [`C7197FB1`](https://arcade.vastheman.com/minimaws/softwarelist/nes/spyhunt) |
 | Spy vs. Spy | NES-SP-USA | [`C4A02712`](https://arcade.vastheman.com/minimaws/softwarelist/nes/spyvsspyu) |
-| Star Voyager | NES-SV-USA | [`B1723338`](https://arcade.vastheman.com/minimaws/softwarelist/nes/starvoyg) |
-| T2: Terminator 2: Judgment Day | NES-62-USA | [`EA27B477`](https://arcade.vastheman.com/minimaws/softwarelist/nes/term2u) |
-| Thunder & Lightning | NES-4T-USA | [`D80B44BC`](https://arcade.vastheman.com/minimaws/softwarelist/nes/thndlght) |
-| Tiger-Heli | NES-TI-USA | [`C3C7A568`](https://arcade.vastheman.com/minimaws/softwarelist/nes/tigerhelu) |
-| Top Gun | NES-TG-USA | [`4E22368D`](https://arcade.vastheman.com/minimaws/softwarelist/nes/topgunua), [Rev A `CF6D0D7A`](https://arcade.vastheman.com/minimaws/softwarelist/nes/topgunu) |
 | Wheel of Fortune | NES-WF-USA | [`FBF8A785`](https://arcade.vastheman.com/minimaws/softwarelist/nes/wheelfora), [Rev A `3368F7FB`](https://arcade.vastheman.com/minimaws/softwarelist/nes/wheelfor) |
 
 ## Reproduce the search
@@ -80,8 +63,8 @@ python3 tests/catalog_search.py --report "$D/japan.json" --csv "$D/famicom-searc
 ```
 
 [No-Intro](catalog-triage.md) matched the combined chip size and SHA-1 of
-431 NES cases. [MAME](https://github.com/mamedev/mame/blob/f8e4e45120768779b55cdfd682e505f26216baf3/hash/nes.xml)
-matched ordered program and graphics chips for those 431 and 19 more.
+414 NES cases. [MAME](https://github.com/mamedev/mame/blob/f8e4e45120768779b55cdfd682e505f26216baf3/hash/nes.xml)
+matched ordered program and graphics chips for those 414 and 19 more.
 Repeated mappings of the same chip count once. Region, timing and board
 come from the audit. Identical chips may appear under other names or markets.
 MAME credits BootGod for cartridge data, so these sources overlap.

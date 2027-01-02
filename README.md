@@ -43,11 +43,12 @@ We tested on an Apple M5 Max with video and audio enabled. Each speed win
 goes to the highest median FPS for that game. We report the geometric mean
 of those medians across [50 games](docs/speed.md), with ten native trials
 and four browser trials of 1,500 frames per game.
+All 31 native wins held up in [two further runs against Lemurs](docs/speed.md#lemurs).
 
-**All 649 US retail games we tested** loaded and passed save-state replay
-on desktop and WebAssembly. That covers [649 of 675 titles in our catalog](docs/cartridge-search.md).
-In [longer tests across 493 games](docs/playthroughs.md), **114 games reached
-a reviewed ending** and **44 more met a match, race or score goal**.
+**All 666 US retail games we tested** loaded and passed save-state replay
+on desktop and WebAssembly. That covers [666 of 675 titles in our catalog](docs/cartridge-search.md).
+In our [earlier playthroughs across 493 games](docs/playthroughs.md),
+**114 games reached a reviewed ending** and **44 more met a match, race or score goal**.
 
 [Builds and test method](docs/testing.md#readme-comparison) · [Results by game](docs/speed.md) · [Game replay coverage](docs/compatibility.md)
 
