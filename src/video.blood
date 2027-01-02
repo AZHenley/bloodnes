@@ -6,6 +6,9 @@ struct Video {
     // Derived scanline cache. Cleared on restore, never serialized.
     picture_revision: u64 = 1
     oam_revision: u64 = 1
+    bands: Vec<SpriteBand> = []
+    band_revision: u64 = 0
+    band_height: u8 = 0
     rows: Vec<CachedRow> = []
     row_objects: Vec<u8> = []
     last_line: u16 = 261
@@ -930,6 +933,12 @@ fn draw_span(mut p: Video, mut b: Board, length: u16) {
 
 @overflow(wrap)
 fn draw_tiles(mut p: Video, mut b: Board, count: u16) {
+    tile_run(mut p,mut b,count,true)
+}
+
+@inline(always)
+@overflow(wrap)
+fn tile_run(mut p: Video, mut b: Board, count: u16, evaluate_sprites: bool) {
     // MMC5 has its own fetch sequence. MMC2/4 reads can change CHR banks.
     if count<3 || b.id==5 || b.id==9 || b.id==10 {
         for _ in 0u16..count { draw_tile(mut p,mut b) }
@@ -954,7 +963,7 @@ fn draw_tiles(mut p: Video, mut b: Board, count: u16) {
             v ^= 0x41f
             page=nametable(b,v) & ~1023u64
         } else { v+=1 }
-        evaluate_tile(mut p)
+        if evaluate_sprites { evaluate_tile(mut p) } else { p.dot+=8 }
     }
     p.v=v
 }

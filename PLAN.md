@@ -52,8 +52,8 @@ as the CLI. The first versions below have [desktop tests](docs/testing.md#deskto
 2. Profile [Bloodnes](docs/performance.md) against Lemurs, QuickNES and
    FCEUmm. With [CPU and tile batching](docs/performance.md#running-to-the-next-device-event)
    in place, measure how much time remains in sprite evaluation, background
-   drawing and RGB conversion. Try converting only changed rows to RGB and
-   reusing painted tiles. Measure each change independently.
+   drawing and RGB conversion after [longer runs and RGB row reuse](docs/performance.md#extending-cpu-runs-across-scanlines).
+   Try caching painted tiles and measuring the cost of audio mixing independently.
 3. Check frame output, audio, interrupt timing and machine state against
    the unoptimized path. Rerun the 50-game suite, diagnostics and timing
    fuzz tests before keeping a speedup.

@@ -48,6 +48,35 @@ The [regression tests](../src/span_tests.blood) compare all 256 opcodes
 with single stepping, exercise polling loops with and without writes, and
 place an MMC3 interrupt at each of the three dots within a CPU clock.
 
+## Extending CPU runs across scanlines
+
+The biggest single change in [Lemurs PR 97](https://github.com/alkemdotdev/lemurs/pull/97)
+was letting devices wait until the CPU could observe them. Bloodnes already
+ran instructions between events, but reaching the end of a row still sent
+the CPU back to individual clocks. The [longer runs](../src/span.blood) now
+cross visible scanlines on NTSC mappers 0–3 and 7, and on standard MMC3
+when no new mapper interrupt can fire. The PPU catches up at scroll reloads
+and line boundaries. MMC3 still receives the pattern address transitions
+that determine the next counter value.
+
+Three other ideas from the [Lemurs accelerator](https://github.com/alkemdotdev/lemurs/blob/67eac2b623e78584ebd124d7573349315bdfecd1/Lemurs/NES/crates/accelerator/README.md)
+and [color conversion](https://github.com/alkemdotdev/lemurs/pull/86) help
+at different points in a frame.
+
+- During NTSC blanking, [sprite DMA](../src/bus.blood) moves pairs of
+  reads and writes from internal RAM together. A pending audio fetch,
+  a register conflict or a scanline boundary can split the transfer.
+- [Sprite evaluation](../src/row.blood) records the sprites covering each
+  row until sprite memory or sprite height changes. A nonzero OAM address
+  or eight candidates sends the row through hardware-style evaluation so
+  the overflow bug still occurs. Save states omit the derived lists.
+- The [native display and capture code](../host/desktop.c) compares the
+  indexed pixels and emphasis values with the last converted image. It
+  converts only changed rows, and refreshes the entire image if the
+  palette changes. The SDL display, video packets and native speed test
+  all use the same conversion. External frontends that accept indexed
+  pixels and do their own conversion bypass this optimization.
+
 ## How the 50-game build saves work
 
 - **Keep the cartridge signals on time.** The [video scheduler](../src/bus.blood)

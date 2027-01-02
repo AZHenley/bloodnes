@@ -1851,3 +1851,34 @@ test "another OAM write after resumed evaluation protects newly selected sprites
     assert p.oam[3]==99 && p.oam[83]==77 && secondary(p,0,3)==10
     assert secondary(p,1,3)==10
 }
+
+test "sprite bands agree with every OAM search on sparse rows and defer overflow" {
+    let p=display()
+    p.mask=30
+    for i in 0u64..64 { p.oam[i*4]=((i*11)%256).to_u8() }
+    for height in [0u8,32,0] {
+        p.control=height
+        for line in 0u16..240 {
+            p.line=line
+            p.dot=65
+            let slow=p.clone()
+            for _ in 0..24 { evaluate_tile(mut slow) }
+            assert band_slots(mut p)==(slow.count<8)
+            if slow.count<8 {
+                assert p.scan==slow.scan && p.skip==slow.skip
+                assert p.count==slow.count && p.zero==slow.zero
+                assert p.slots==slow.slots && p.flags==slow.flags
+            }
+        }
+    }
+    p.line=10
+    for i in 0u64..8 {
+        p.pointer=(i*4).to_u8()
+        put_oam(mut p,10)
+    }
+    p.pointer=0
+    assert !band_slots(mut p)
+    p.line=230
+    p.pointer=4
+    assert !band_slots(mut p)
+}

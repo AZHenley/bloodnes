@@ -67,8 +67,11 @@ fn cached_line(mut p: Video, mut b: Board) {
             for i in 0u64..p.count.to_u64() { p.slots[i]=p.rows[k].slots[i] }
             p.dot=257
         } else {
-            p.dot=65
-            for _ in 0..24 { evaluate_tile(mut p) }
+            if band_slots(mut p) { p.dot=257 }
+            else {
+                p.dot=65
+                for _ in 0..24 { evaluate_tile(mut p) }
+            }
         }
     } else {
         p.rows[k].picture_revision=p.picture_revision
@@ -80,7 +83,8 @@ fn cached_line(mut p: Video, mut b: Board) {
         p.rows[k].mirror=b.mirror
         p.rows[k].tiles=b.tiles
         p.row_objects.copy_from_slice(k*256,p.objects,0,256)
-        draw_tiles(mut p,mut b,32)
+        if band_slots(mut p) { tile_run(mut p,mut b,32,false) }
+        else { draw_tiles(mut p,mut b,32) }
         down(mut p)
         p.rows[k].after_pixels=p.pixels
         p.rows[k].after_v=p.v
@@ -101,4 +105,46 @@ fn cached_line(mut p: Video, mut b: Board) {
     }
     p.rows[k].next=p.frames+1
     p.flags |= flags
+}
+
+struct SpriteBand {
+    count: u8 = 0
+    slots: [u8;8] = [0,0,0,0,0,0,0,0]
+}
+
+// Retain candidate offsets over the vertical range of each sprite.
+// Eight or more need the hardware overflow scan, including its diagonal bug.
+fn band_slots(mut p: Video) -> bool {
+    if p.pointer!=0 { return false }
+    let height=if p.control & 32 == 0 { 8u8 } else { 16u8 }
+    if p.bands.len()==0 || p.band_revision!=p.oam_revision || p.band_height!=height {
+        if p.bands.len()==0 { p.bands=Vec.filled(240,SpriteBand {}) }
+        for i in 0u64..240 { p.bands[i].count=0 }
+        for i in 0u64..64 {
+            let y=p.oam[i*4].to_u64()
+            let end=y+height.to_u64()
+            if y>=240 { continue }
+            if end>240 { end=240 }
+            for j in y..end {
+                let n=p.bands[j].count
+                if n<8 {
+                    p.bands[j].slots[n.to_u64()]=(i*4).to_u8()
+                    p.bands[j].count=n+1
+                }
+            }
+        }
+        p.band_revision=p.oam_revision
+        p.band_height=height
+    }
+    let band=p.bands[p.line.to_u64()]
+    if band.count==8 { return false }
+    p.count=band.count
+    p.zero=band.count!=0 && band.slots[0]==0
+    for i in 0u64..band.count.to_u64() { p.slots[i]=band.slots[i] }
+    p.kept.clear()
+    p.skip=0
+    // 96 reads, one per candidate and three extra per match. Terminal
+    // reads after the primary OAM wrap still advance the cursor by four.
+    p.scan=256+(32-3*band.count.to_u64())*4
+    true
 }
