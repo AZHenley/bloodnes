@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
-from compare import core_hosts
+from compare import core_hosts, core_arguments, core_names
 from diagnostics import library
 from protocol import Bloodnes
 
@@ -101,8 +101,7 @@ def main():
     parser.add_argument('--dir',type=Path,default=library()/'HolyMapperel')
     parser.add_argument('--exe',type=Path,default=Path('bin/bloodnes'))
     parser.add_argument('--jobs',type=int,default=6)
-    parser.add_argument('--core',type=Path,action='append',default=[])
-    parser.add_argument('--include',type=Path)
+    core_arguments(parser)
     args=parser.parse_args()
     if args.core and not args.include:
         parser.error('--include required with --core')
@@ -114,7 +113,7 @@ def main():
         pads=folder/'idle.bin'
         pads.write_bytes(bytes(450*2))
         hosts=[None]+[(cmd,env,pads) for cmd,env in core_hosts(args,folder)]
-        names=['Bloodnes']+[p.name for p in args.core]
+        names=['Bloodnes']+core_names(args)
         local_failed=False
         for label,host in zip(names,hosts):
             failed=0

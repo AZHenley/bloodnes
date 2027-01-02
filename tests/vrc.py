@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
-from compare import core_hosts
+from compare import core_hosts, core_arguments, core_names
 from diagnostics import library
 from protocol import Bloodnes
 
@@ -35,8 +35,7 @@ EXPECTED={DIGESTS[f'vrctest{tag}.nes']:expected(tag) for tag in PINS}
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--dir',type=Path,default=library()/'Hardware/vrctest')
-    parser.add_argument('--core',type=Path,action='append',default=[])
-    parser.add_argument('--include',type=Path)
+    core_arguments(parser)
     args=parser.parse_args()
     if args.core and not args.include:
         parser.error('--include required with --core')
@@ -46,7 +45,7 @@ def main():
         pads=folder/'idle.bin'
         pads.write_bytes(bytes(2*frames))
         hosts=list(core_hosts(args,folder))
-        names=['Bloodnes']+[p.name for p in args.core]
+        names=['Bloodnes']+core_names(args)
         passed=[0]*len(names)
         for tag in PINS:
             rom=folder/f'vrctest{tag}.nes'
