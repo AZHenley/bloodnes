@@ -122,17 +122,22 @@ fn nametable(b: Board, a: u16) -> u64 {
         return offset | (((b.m5.names>>shift) & 3).to_u64()<<10)
     }
     if b.id==207 || b.id==95 || b.id==118 || b.id==19 || vrc6(b.id) { return offset | b.name_pages[((a>>10) & 3).to_u64()] }
-    let base=match b.mirror {
-        0 => (a.to_u64()>>1) & 1024,
-        1 => a.to_u64() & 1024,
-        2 => 0, 3 => 1024,
-        _ => a.to_u64() & 3072,
-    }
+    let base=standard_page(b.mirror,a)
     if b.id==68 && b.control & 16 != 0 {
         let bank=b.bank[4+((base>>10) & 1)] | 128
         return 4096+bank.to_u64()*1024%b.chr.len()+offset
     }
     offset | base
+}
+
+@inline(always)
+fn standard_page(mirror: u8,a: u16) -> u64 {
+    match mirror {
+        0 => (a.to_u64()>>1) & 1024,
+        1 => a.to_u64() & 1024,
+        2 => 0, 3 => 1024,
+        _ => a.to_u64() & 3072,
+    }
 }
 
 fn name_read(p: Video, b: Board, a: u16) -> u8 {
@@ -414,7 +419,12 @@ fn refill(mut p: Video, mut b: Board) {
 
 @overflow(wrap)
 fn video_read(mut p: Video, reg: u16) -> u8 {
-    if p.ticks - p.refreshed > 3000000 { p.io = 0 }
+    video_read_at(mut p,reg,p.ticks)
+}
+
+@overflow(wrap)
+fn video_read_at(mut p: Video, reg: u16, now: u64) -> u8 {
+    if now-p.refreshed>3000000 { p.io=0 }
     match reg {
         2 => {
             // M2 latches vblank at the start of a status read. The
@@ -1220,6 +1230,17 @@ fn draw_hblank(mut p: Video, mut b: Board, length: u16) {
     }
     if end>321 {
         p.dot=if first<321 { 321 } else { first }
+        if first<=321 && end>=337 && (b.id<=4 || b.id==7) {
+            let v=p.v
+            let page=standard_page(b.mirror,v)
+            let base=((p.control.to_u16() & 16)<<8) | ((v>>12) & 7)
+            let attr=(attribute_address(v) & 0x3f8).to_u64()
+            let shift=((v>>4) & 4).to_u8()
+            fetch_next(mut p,mut b,mut page,mut v,attr,shift,base,false)
+            fetch_next(mut p,mut b,mut page,mut v,attr,shift,base,false)
+            p.v=v
+            p.dot=337
+        }
         while p.dot<end && p.dot<=336 {
             if p.dot & 7 == 1 && p.dot+8<=end {
                 load_tile(mut p,mut b)

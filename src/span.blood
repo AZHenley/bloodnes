@@ -788,12 +788,7 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
                 code=c.bus.board.prg[base..base+4096]
                 continue
             }
-            // During NTSC vblank there are no rendering fetches, status
-            // changes or dot-specific effects on OAM, scroll or VRAM writes.
-            if c.bus.video.pending_mask==0 && c.bus.video.port==0 &&
-                start>=0x2003 && start<=0x2007 && c.bus.video.line>=242 &&
-                c.bus.video.line<=260 && !c.bus.board.pal && (c.bus.board.id<=4 || c.bus.board.id==7) &&
-                (!c.bus.board.mmc3 || !c.bus.board.armed || c.bus.board.irq) {
+            if blank_store(c.bus.video,c.bus.board,start,latch) {
                 // The write lands on the first dot of the fourth cycle.
                 // Deliver the real address edge, then let run_clocks move
                 // the beam once for the entire interval, including its queue.
@@ -927,13 +922,32 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
     poll!=0
 }
 
+// NTSC vblank has no rendering fetches. During forced blank on visible
+// lines the beam still displays the addressed palette color. Never batch
+// a palette access or an address change into or out of that range.
+@inline(always)
+fn blank_store(p: Video,b: Board,addr: u16,value: u8) -> bool {
+    if addr<0x2000 || addr>0x2007 || p.pending_mask!=0 || p.port!=0 ||
+        b.pal || (b.id>4 && b.id!=7) ||
+        (b.mmc3 && b.armed && !b.irq) { return false }
+    // Keep mask transitions, NMI edges and delayed control bits on the bus.
+    if addr<0x2003 && (addr!=0x2000 || (p.control ^ value) & 0xb8!=0) { return false }
+    if p.line>=240 { return p.line>=242 && p.line<=260 }
+    if p.mask & 24!=0 { return false }
+    if addr<=0x2005 { return true }
+    // A data access can advance by 32 bytes. The high address latch
+    // determines whether the next low address byte selects palette RAM.
+    p.v & 0x3fff<0x3ee0 && (addr==0x2007 || p.t & 0x3f00!=0x3f00)
+}
+
 // For boards with passive rendering or predictable MMC3 edges, a
 // current interrupt sample lets the CPU continue across whole rows.
 @inline(always)
 fn cpu_deadline(b: Bus) -> u64 {
     if b.board.pal { return b.stable_until }
-    if b.video.line>=239 {
-        if b.video.line<242 || (b.board.id>4 && b.board.id!=7 && b.board.id!=9 && b.board.id!=10) {
+    if b.video.line>=240 {
+        if b.video.line==240 || (b.video.line==241 && b.video.dot<2) ||
+            (b.board.id>4 && b.board.id!=7 && b.board.id!=9 && b.board.id!=10) {
             return b.stable_until
         }
         if b.video.line==261 {
@@ -994,7 +1008,7 @@ fn cross_lines(mut b: Bus, clocks: u64) {
     let dots=clocks.to_u16()*3
     b.cycles+=clocks
     if b.video.line==261 { pre_render_span(mut b,dots); return }
-    if b.video.line>=242 {
+    if b.video.line>=241 {
         sync_video(mut b)
         b.video.ticks+=dots.to_u64()
         let position=b.video.dot+dots
@@ -1002,11 +1016,32 @@ fn cross_lines(mut b: Bus, clocks: u64) {
         b.video.dot=position%341
         return
     }
+    // A previous clock group may already have scheduled the leading
+    // pixels. Include them in a complete row if the only delivered
+    // edge is the initial fall, which is idempotent.
+    if b.queued!=0 && b.video.dot==1+b.queued && b.video.dot<=257 &&
+        dots+b.queued>=341 && (!b.board.mmc3 || b.video.control & 16==0 || b.queued<=4) {
+        dots+=b.queued
+        b.queued=0
+        b.video.dot=1
+    }
     while dots>0 {
         let d=b.video.dot
         if d==1 && dots>=341 {
             let count=dots/341
-            if count>=3 && b.video.mask & 24 != 0 && b.video.mask<32 && b.video.tint.len()==0 &&
+            if b.video.mask & 24==0 && b.video.mask<32 && b.video.tint.len()==0 {
+                let p=b.video.v
+                let slot=if p & 0x3f00==0x3f00 { color_slot(p) } else { 0u64 }
+                let color=b.video.colors[slot] & if b.video.mask & 1==0 { 63 } else { 48 }
+                let base=b.video.line.to_u64()<<8
+                let pixels=count.to_u64()<<8
+                let out=b.video.frame.items.slice_mut(base,base+pixels)
+                for j in 0u64..pixels { out[j]=color }
+                b.video.ticks+=count.to_u64()*341
+                b.video.line+=count
+                b.video.halted=true
+                dots-=341*count
+            } else if count>=3 && b.video.mask & 24 != 0 && b.video.mask<32 && b.video.tint.len()==0 &&
                 !b.video.frozen && b.video.oam_row==0 && b.video.pointer==0 &&
                 (b.board.id<=4 || b.board.id==7) {
                 stable_rows(mut b,count)
@@ -1139,16 +1174,18 @@ fn status_loop(code: [u8], op: u8, r: Registers) -> u64 {
 
 fn status_clocks(p: Video, budget: u64) -> u64 {
     if p.flags & 64!=0 || p.mask & 24!=24 { return budget }
-    if p.dot==0 || p.dot>257 { return 0 }
-    // A previous read has already resolved all earlier pixels. Only
-    // a nontransparent sprite-zero pixel ahead of the beam can hit.
-    let objects=p.objects[0..256]
-    let x=p.dot.to_u64()-1
-    let bits=std.simd.u8x16.splat(0)
-    for i in x/16..16 { bits=bits | std.simd.u8x16.load(objects,i*16) }
-    if std.simd.boolx16.any(bits>=std.simd.u8x16.splat(128)) {
-        for i in x..255 {
-            if objects[i] & 128!=0 { return std.num.min(budget,(i-x)/3) }
+    if p.dot==0 { return 0 }
+    if p.dot<=257 {
+        // A previous read has already resolved all earlier pixels. Only
+        // a nontransparent sprite-zero pixel ahead of the beam can hit.
+        let objects=p.objects[0..256]
+        let x=p.dot.to_u64()-1
+        let bits=std.simd.u8x16.splat(0)
+        for i in x/16..16 { bits=bits | std.simd.u8x16.load(objects,i*16) }
+        if std.simd.boolx16.any(bits>=std.simd.u8x16.splat(128)) {
+            for i in x..255 {
+                if objects[i] & 128!=0 { return std.num.min(budget,(i-x)/3) }
+            }
         }
     }
     // Initial evaluation can use an unaligned OAM address, or sprites

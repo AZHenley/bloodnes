@@ -1106,3 +1106,55 @@ test "MMC3 row counter batches match individual edges across reloads and zero" {
         }
     }
 }
+
+test "forced blank writes refresh the PPU bus even when a subsequent status read keeps pixels queued" {
+    let b=cartridge(board_fixture(4)) ?? return assert false
+    let start=power(move b)
+    let code:[u8;20]=[0x8d,7,32,0xad,2,32,0x8d,6,32,0x8d,6,32,0x8d,7,32,0xad,2,32,0xea,2]
+    start.bus.board.prg.copy_from_slice(start.bus.board.code[0],code[0..],0,code.len())
+    start.bus.video.line=26
+    start.bus.video.ticks=4000000
+    start.bus.video.mask=1
+    start.bus.video.control=4
+    start.bus.video.flags=0
+    start.bus.video.colors[0]=23
+    start.bus.video.colors[1]=46
+    start.cpu.a=0xfd
+    start.cpu.pc=0x8000
+    for d in [1u16,178,246,284,331] {
+        start.bus.video.dot=d
+        for v in [0x1020u16,0x3edf,0x3ee1,0x3f01,0x7f00] {
+            start.bus.video.v=v
+            for clocks in [5u64,8,9,12,19,24,25,28,41] { check_span_stop(start,clocks) }
+        }
+    }
+}
+
+test "merged partial lines preserve forced blank colors and the first MMC3 edge" {
+    let board=cartridge(board_fixture(4)) ?? return assert false
+    let start=power(move board)
+    start.bus.video.line=5
+    start.bus.video.dot=1
+    start.bus.video.ticks=2500
+    start.bus.video.v=0x3f02
+    start.bus.video.colors[0]=38
+    start.bus.video.colors[2]=57
+    start.bus.board.latch=29
+    for mask in [0u8,1,8,30,32] {
+        start.bus.video.mask=mask
+        for ctrl in [0u8,8,16,24,32,48] {
+            start.bus.video.control=ctrl
+            for clocks in [1u64,2,41,83] {
+                let fast=start.clone()
+                fast.bus.board.high=clocks & 1!=0
+                let slow=fast.clone()
+                cross_lines(mut fast.bus,clocks)
+                cross_lines(mut fast.bus,483-clocks)
+                sync_video(mut fast.bus)
+                slow.bus.cycles+=483
+                for _ in 0..1449 { dot(mut slow.bus.video,mut slow.bus.board) }
+                assert freeze(fast)==freeze(slow)
+            }
+        }
+    }
+}

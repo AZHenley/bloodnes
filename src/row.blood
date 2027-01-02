@@ -212,7 +212,7 @@ fn paint_row(mut p: Video,mut b: Board) {
 @overflow(wrap)
 fn decode_background(mut p: Video,mut b: Board,latched: bool) {
     let v=p.v
-    let page=nametable(b,v) & ~1023u64
+    let page=standard_page(b.mirror,v)
     let fine=(v>>12) & 7
     let bank=(p.control.to_u16() & 16)<<8
     let shift=((v>>4) & 4).to_u8()
@@ -233,7 +233,7 @@ fn decode_background(mut p: Video,mut b: Board,latched: bool) {
         std.bytes.store_u64_le_slice(mut layer,16+i*8,packed)
         if v & 31==31 {
             v ^= 0x41f
-            page=nametable(b,v) & ~1023u64
+            page=standard_page(b.mirror,v)
         } else { v+=1 }
     }
     fetch_next(mut p,mut b,mut page,mut v,attr,shift,bank | fine,latched)

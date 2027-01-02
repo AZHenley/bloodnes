@@ -603,10 +603,7 @@ fn sync_status(mut b: Bus) {
                     if b.video.objects[i] & 128!=0 { ready=false; break }
                 }
             }
-            if ready {
-                if b.video.ticks+b.queued.to_u64()-b.video.refreshed>3000000 { b.video.io=0 }
-                return
-            }
+            if ready { return }
         }
         let tail=(end-1) & 7
         if b.board.id==5 || tail==0 || tail>b.queued {
@@ -632,9 +629,6 @@ fn sync_status(mut b: Bus) {
             }
         }
     }
-    // Blanking spans cannot raise either sprite flag. Account for all
-    // elapsed dots when testing the open-bus decay deadline.
-    if b.video.ticks+b.queued.to_u64()-b.video.refreshed>3000000 { b.video.io=0 }
 }
 
 fn read_port(mut b: Bus, a: u16) -> u8 {
@@ -642,7 +636,10 @@ fn read_port(mut b: Bus, a: u16) -> u8 {
     if a>=8192 && a<16384 {
         if a & 7 == 2 && b.queued!=0 { sync_status(mut b) }
         else { sync_video(mut b) }
-        b.latch=video_read(mut b.video,a & 7)
+        // A status read can keep pixels queued. Its open-bus decay
+        // clock includes them, even if a write refreshed the latch
+        // more recently than the last pixel we actually rendered.
+        b.latch=video_read_at(mut b.video,a & 7,b.video.ticks+b.queued.to_u64())
         if a & 7 == 2 && b.video.line==241 && b.video.dot<=3 { b.video.nmi=false; b.edge=false }
     } else if a == 0x4016 || a == 0x4017 {
         // NES-001 clocks a pad once per contiguous run of reads. /OE stays
