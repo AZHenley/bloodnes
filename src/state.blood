@@ -233,6 +233,7 @@ fn restore_payload(mut c: Console, payload: [u8], tint: [u8], mask: u8, paddle: 
     copy.bus.video.bands=[]
     copy.bus.video.rows=[]
     copy.bus.video.row_objects=[]
+    copy.bus.video.layers=[]
     copy.bus.video.tint=tint.to_vec()
     copy.bus.synth.pcm.clear()
     c=move copy

@@ -6,14 +6,16 @@ struct Video {
     // Derived scanline cache. Cleared on restore, never serialized.
     picture_revision: u64 = 1
     pattern_revision: u64 = 1
+    palette_revision: u64 = 1
     name_changes: [u64;32] = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
     oam_revision: u64 = 1
     sprite_changes: [u64;16] = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
-    bands: Vec<SpriteBand> = []
+    bands: Vec<u64> = []
     band_revision: u64 = 0
     band_height: u8 = 0
     rows: Vec<CachedRow> = []
     row_objects: Vec<u8> = []
+    layers: Vec<u8> = []
     last_line: u16 = 261
     line: u16 = 0
     dot: u16 = 21
@@ -512,7 +514,7 @@ fn video_write(mut p: Video, mut b: Board, reg: u16, v: u8) {
                 // through to the nametable behind the palette either.
                 if !rendering(p) {
                     let k=color_slot(a)
-                    if p.colors[k]!=v & 63 { p.picture_revision+=1; p.pattern_revision=p.picture_revision }
+                    if p.colors[k]!=v & 63 { p.picture_revision+=1; p.palette_revision=p.picture_revision }
                     p.colors[k]=v & 63
                 }
             }
@@ -727,7 +729,31 @@ fn load_object(mut p: Video, slot: u8, style: u8, start: u64, high: u8) {
     sprite_pixels(mut p,p.obj_low,high,start,meta,false)
 }
 
+// Multiplication copies each bit nine places apart. The top bit of
+// each byte now holds one pixel, in left-to-right screen order.
+@inline(always)
+@overflow(wrap)
+fn plane(bits: u8) -> u64 {
+    ((bits.to_u64()*0x8040201008040201)>>7) & 0x0101010101010101
+}
+
+@overflow(wrap)
 fn sprite_pixels(mut p: Video, low: u8, high: u8, start: u64, meta: u8, short: bool) {
+    if low | high == 0 { return }
+    if !short && start<=248 {
+        let lo=low
+        let hi=high
+        if meta & 64!=0 { lo=lo.reverse_bits(); hi=hi.reverse_bits() }
+        let ink=plane(lo) | (plane(hi)<<1)
+        let opaque=(ink | (ink>>1)) & 0x0101010101010101
+        let sprite=ink | (opaque*(meta & 191).to_u64())
+        let old=std.bytes.load_u64_le(p.objects,start)
+        // Keep the first nontransparent sprite, independently per byte.
+        let top=0x8080808080808080u64
+        let used=(((old & ~top)+ ~top) | old) & top
+        p.objects.put_u64_le(start,old | (sprite & ~((used>>7)*255)))
+        return
+    }
     for j in 0u64..8 {
         let dest=if short && j==0 { 0 } else { start+j }
         if dest>=256 { break }
@@ -947,7 +973,7 @@ fn draw_span(mut p: Video, mut b: Board, length: u16) {
     if length==256 && !p.frozen && (b.id==9 || b.id==10) && band_slots(mut p) {
         // Fetch every tile in order, including both latch triggers.
         // Only the palette lookup and sprite blending are parallel.
-        paint_latched(mut p,mut b)
+        paint_row(mut p,mut b)
         down(mut p)
         p.ticks+=256
         return
