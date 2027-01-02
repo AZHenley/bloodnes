@@ -46,13 +46,14 @@ fn mmc5_banks(mut b: Board) {
 }
 
 // Commercial ExROM boards use bit 2 as chip select. A missing
-// second chip floats the bus. ETROM has two separate 8 KiB chips.
+// second chip floats the bus. ETROM has two separate 8 KiB chips,
+// one with a battery. Any other 16 KiB is one chip with two pages.
 // Keep linear addressing for the larger 64 and 128 KiB layouts.
 fn mmc5_ram(b: Board, a: u16) -> Option<u64> {
     let page=b.m5.pages[(a.to_u64()>>13)-3] & 15
     let size=b.m5.ram_bytes
     if size==0 { return .None }
-    if size==16384 { page=(page>>2) & 1 }
+    if b.split_save { page=(page>>2) & 1 }
     else if size<=32768 && page & 4 != 0 { return .None }
     .Some((page.to_u64()*8192+(a & 8191).to_u64())%size)
 }

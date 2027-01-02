@@ -177,7 +177,9 @@ puts the battery on the second chip, selected while CHR bit 3 is set, so
 saves hold that chip and combined saves load from their second half.
 Earlier 8 KiB SOROM saves hold the volatile chip. Full snapshots still
 preserve both chips.
-Legacy MMC5 headers use a 64 KiB superset because they omit chip sizes.
+An MMC5 header with 16 KiB in one piece describes one chip with two
+pages. Legacy headers use a 64 KiB superset because they omit chip
+sizes.
 
 Mappers 3, 4, 11, 19, 24, 26, 66 and 78 use the NES 2.0 volatile CHR RAM size
 for banked pattern memory up to 128 KiB. Mapper 4 images over 512 KiB
