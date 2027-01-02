@@ -1917,3 +1917,42 @@ test "paired sprite planes preserve priority, flips and the last low byte at eve
         }
     }
 }
+
+test "paired tile blending matches individual dots for every scroll, mask and sprite priority" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    for i in 0u64..8192 { b.chr[i]=(i*13+i/117).to_u8() }
+    let p=display()
+    for i in 0u64..4096 { p.names[i]=(i*43+i/101).to_u8() }
+    for i in 0u64..32 { p.colors[i]=((i*13+7) & 63).to_u8() }
+    for i in 0u64..256 { p.objects[i]=if i%3==0 { 0 } else { (i*37).to_u8() } }
+    for fine in 0u8..8 {
+        for mask in 8u8..32 {
+            p.fine=fine
+            p.mask=mask
+            p.control=if fine & 1==0 { 16 } else { 0 }
+            p.v=0x7380+mask.to_u16()
+            p.pixels=0x02c130df45b02eca
+            p.line=14
+            p.dot=1
+            p.flags=0
+            let slow=p.clone()
+            paint_row(mut p,b)
+            for _ in 0..256 { dot(mut slow,mut b) }
+            assert p.frame==slow.frame && p.flags & 64==slow.flags & 64
+            assert p.pixels==slow.pixels && p.tile==slow.tile && p.quad==slow.quad && p.low==slow.low
+            down(mut p)
+            assert p.v==slow.v
+        }
+    }
+    for x in [254u64,255] {
+        p.dot=1
+        p.mask=30
+        p.flags=0
+        p.fine=0
+        p.objects=zeros(256)
+        p.objects[x]=145
+        for i in 0u64..8192 { b.chr[i]=255 }
+        paint_row(mut p,b)
+        assert (p.flags & 64!=0)==(x==254)
+    }
+}

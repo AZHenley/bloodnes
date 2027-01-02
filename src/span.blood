@@ -966,9 +966,9 @@ fn status_clocks(p: Video, budget: u64) -> u64 {
     if p.flags & 64!=0 || p.mask & 24!=24 { return budget }
     if p.dot==0 || p.dot>257 { return 0 }
     let objects=p.objects[0..256]
-    for i in 0u64..256 {
-        if objects[i] & 128!=0 { return 0 }
-    }
+    let bits=std.simd.u8x16.splat(0)
+    for i in 0u64..16 { bits=bits | std.simd.u8x16.load(objects,i*16) }
+    if std.simd.boolx16.any(bits>=std.simd.u8x16.splat(128)) { return 0 }
     // Initial evaluation can use an unaligned OAM address, or sprites
     // already latched before rendering was interrupted. After the next
     // fetch the primary pointer is reset and the first candidate is OAM 0.

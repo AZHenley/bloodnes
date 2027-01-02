@@ -972,12 +972,6 @@ fn draw_span(mut p: Video, mut b: Board, length: u16) {
 
 @overflow(wrap)
 fn draw_tiles(mut p: Video, mut b: Board, count: u16) {
-    tile_run(mut p,mut b,count,true)
-}
-
-@inline(always)
-@overflow(wrap)
-fn tile_run(mut p: Video, mut b: Board, count: u16, evaluate_sprites: bool) {
     // MMC5 has its own fetch sequence. MMC2/4 reads can change CHR banks.
     if count<3 || b.id==5 || b.id==9 || b.id==10 {
         for _ in 0u16..count { draw_tile(mut p,mut b) }
@@ -993,18 +987,24 @@ fn tile_run(mut p: Video, mut b: Board, count: u16, evaluate_sprites: bool) {
     let attr=(attribute_address(v) & 0x3f8).to_u64()
     for _ in 0u16..count {
         paint_tile(mut p)
-        p.tile=p.names[page | (v & 1023).to_u64()]
-        p.quad=(p.names[page | attr | ((v>>2) & 7).to_u64()]>>(shift | (v & 2).to_u8())) & 3
-        let addr=pattern(b,bank | (p.tile.to_u16()<<4) | fine)
-        p.low=b.chr[addr]
-        p.pixels=(p.pixels<<32) | tile_bits(p.low,b.chr[addr+8],p.quad)
-        if v & 31==31 {
-            v ^= 0x41f
-            page=nametable(b,v) & ~1023u64
-        } else { v+=1 }
-        if evaluate_sprites { evaluate_tile(mut p) } else { p.dot+=8 }
+        fetch_next(mut p,b,mut page,mut v,attr,shift,bank | fine)
+        evaluate_tile(mut p)
     }
     p.v=v
+}
+
+@inline(always)
+@overflow(wrap)
+fn fetch_next(mut p: Video,b: Board,mut page: u64,mut v: u16,attr: u64,shift: u8,base: u16) {
+    p.tile=p.names[page | (v & 1023).to_u64()]
+    p.quad=(p.names[page | attr | ((v>>2) & 7).to_u64()]>>(shift | (v & 2).to_u8())) & 3
+    let addr=pattern(b,base | (p.tile.to_u16()<<4))
+    p.low=b.chr[addr]
+    p.pixels=(p.pixels<<32) | tile_bits(p.low,b.chr[addr+8],p.quad)
+    if v & 31==31 {
+        v ^= 0x41f
+        page=nametable(b,v) & ~1023u64
+    } else { v+=1 }
 }
 
 @inline(always)

@@ -163,11 +163,21 @@ fn mix_span(mut a: Synth, first: u64, n: u16, clock: u32) {
         let hiss=if shift & 1 == 0 { vol3 } else { 0 }
         let mix=channel_mix(pulses,tri,hiss,dac)
         let until=std.num.min(std.num.min(next0,next1),std.num.min(next2,std.num.min(next3,next4)))
+        let previous=a.dc
         emit_sample(mut a,mix)
         point+=clock
-        while point<=until && point<=stop {
-            emit_sample(mut a,mix)
-            point+=clock
+        let last=std.num.min(until,stop)
+        if point<=last {
+            // When the DC filter has reached a fixed point, the rest
+            // of this constant-level interval gives the identical PCM.
+            if previous==a.dc {
+                let value=((mix-a.dc)*30000.0).to_i16()
+                let count=1+(last-point)/clock
+                for _ in 0u32..count { a.pcm.push(value) }
+                point+=clock*count
+            } else {
+                while point<=last { emit_sample(mut a,mix); point+=clock }
+            }
         }
     }
     // Commit the hardware state once, including muted oscillators.

@@ -172,3 +172,17 @@ test "batched channels match each sample and divider through active DMC bytes" {
         }
     }
 }
+
+test "constant mixer output preserves every filtered sample at convergence" {
+    for pal in [true,false] {
+        let a=Synth { pcm:[], audible:true, pal:pal }
+        a.dc=mix_level(a)
+        for i in 0u64..6 {
+            let slow=a.clone()
+            let first=i*1000+1
+            render_audio_span(mut a,first,1000)
+            for j in first..first+1000 { audio_tick(mut slow,j) }
+            assert a.pcm==slow.pcm && audio_bytes(a)==audio_bytes(slow)
+        }
+    }
+}
