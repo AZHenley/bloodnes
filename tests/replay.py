@@ -31,11 +31,11 @@ def status():
         assert result==2 and shown==text+'\n',f'{len(shown)-1} of {len(text)} characters'
         # Wait some frames, then ask for reset until the last boot, counted in $10.
         # The old request stays in place while the program waits after a reset.
-        for boots,wait in [(2,20),(3,1)]:
+        for boots,wait in [(2,20),(3,1),(2,70),(2,85)]:
             code=bytes.fromhex(f'a2 {wait:02x} 2c 02 20 10 fb ca d0 f8 a9 de 8d 01 60 a9 b0 8d 02 60 a9 61 8d 03 60 '
                                f'a9 80 8d 00 60 e6 10 a5 10 c9 {boots:02x} b0 07 a9 81 8d 00 60 30 fe '
                                'a9 00 8d 00 60 f0 fe')
-            result,_=test(code,'200')
+            result,_=test(code,'350')
             assert result==0,f'result {result} after {boots-1} reset requests'
     print('PASS long status text and repeated reset requests')
 
