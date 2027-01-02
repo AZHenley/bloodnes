@@ -1,9 +1,11 @@
 """A minimal input diagnostic assembled directly from 6502 instructions."""
 import base64
 from pathlib import Path
+import io
 import os
 import sys
 import tempfile
+import zipfile
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 from agent import Bloodnes
@@ -25,6 +27,21 @@ def probe(mapper=0):
     if mapper in (37,47):
         return b'NES\x1a'+bytes([16,32,(mapper&15)<<4,32])+bytes(8)+page*32+bytes(262144)
     return b'NES\x1a'+bytes([2,int(mapper in (77,119)),(mapper&15)<<4,mapper&240])+bytes(8)+page*4+bytes(8192 if mapper in (77,119) else 0)
+
+
+def streamed_zip(cart,comment=b''):
+    # zipfile leaves the local sizes at zero when its output cannot seek.
+    parts=[]
+    class Pipe(io.RawIOBase):
+        def write(self,data):
+            parts.append(bytes(data))
+            return len(data)
+    with zipfile.ZipFile(Pipe(),'w',zipfile.ZIP_DEFLATED) as archive:
+        for name,data in [('Game/',b''),('Game/readme.txt',b'Press Start'),
+                          ('__MACOSX/Game/._Game.nes',bytes(120)),('Game/Game.NES',cart)]:
+            archive.writestr(name,data)
+        archive.comment=comment
+    return b''.join(parts)
 
 
 def four_score(rom):
@@ -244,6 +261,18 @@ if __name__=='__main__':
             short=nes.request('dmc_trace',steps=10,limit=2)
             assert short['truncated'] and not short['jammed'] and short['events']==trace['events'][:2]
             assert before==nes.export_state()
+        # A ZIP with other files around the cartridge starts the same machine.
+        rom.write_bytes(probe())
+        with Bloodnes(rom) as nes:
+            loose=nes.export_state()
+        rom.write_bytes(streamed_zip(probe()))
+        with Bloodnes(rom) as nes:
+            assert loose==nes.export_state()
+        # The signature in a valid comment is not the archive footer.
+        for comment in (b'PK\x05\x06'+bytes(18),b'PK\x05\x06'+bytes(32)):
+            rom.write_bytes(streamed_zip(probe(),comment))
+            with Bloodnes(rom) as nes:
+                assert loose==nes.export_state()
         for mapper in BOARDS:
             rom.write_bytes(probe(mapper))
             with Bloodnes(rom) as nes:

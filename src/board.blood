@@ -813,19 +813,71 @@ fn switch_bank(mut b: Board, a: u16, data: u8, cycle: u64) {
 fn le16(b: [u8], i: u64) -> u64 { b[i].to_u64() | (b[i+1].to_u64() << 8) }
 fn le32(b: [u8], i: u64) -> u64 { le16(b,i) | (le16(b,i+2) << 16) }
 
-// One local ZIP entry, no filesystem extraction. Reject descriptors and encryption.
+// Match .nes and .fds in any case, inside folders too. macOS can store
+// metadata for a file under the same name with a ._ prefix.
+fn game_name(name: [u8]) -> bool {
+    let n=name.len()
+    let base:u64=0
+    for i in 0u64..n { if name[i]==47 { base=i+1 } }
+    if n<base+4 || le16(name,base)==0x5f2e { return false }
+    let extension=le32(name,n-4) | 0x20202000
+    extension==0x73656e2e || extension==0x7364662e
+}
+
+// A ZIP comment can contain the end signature, even another complete ZIP.
+// Check where the directory ends before committing to a match. Allow block
+// padding after the comment and a ZIP64 trailer with classic-size entries.
+fn zip_footer(input: [u8], tail: u64) -> bool {
+    if le32(input,tail)!=0x06054B50 || tail+22+le16(input,tail+20)>input.len() ||
+        le16(input,tail+10)==0 { return false }
+    let at=le32(input,tail+16)
+    let end=at+le32(input,tail+12)
+    if at+46>end || end>tail || le32(input,at)!=0x02014B50 { return false }
+    end==tail || (end+76<=tail && le32(input,end)==0x06064B50 && le32(input,tail-20)==0x07064B50)
+}
+
+// Return the central directory record of the first .nes or .fds member.
+// Without one, use the first member. Every ZIP ends with this directory.
+fn zip_member(input: [u8]) -> Option<u64> {
+    let tail=input.len()-22
+    let floor=if tail>65535 { tail-65535 } else { 0 }
+    while !zip_footer(input,tail) {
+        if tail==floor { return .None }
+        tail-=1
+    }
+    let first:Option<u64>=.None
+    let at=le32(input,tail+16)
+    for _ in 0u64..le16(input,tail+10) {
+        if at+46>tail || le32(input,at) != 0x02014B50 { return .None }
+        let name=at+46
+        let rest=name+le16(input,at+28)
+        let next=rest+le16(input,at+30)+le16(input,at+32)
+        if next>tail { return .None }
+        if game_name(input[name..rest]) { return .Some(at) }
+        if first is .None { first=.Some(at) }
+        at=next
+    }
+    first
+}
+
+// One ZIP member, no filesystem extraction. Streaming writers such as
+// macOS Finder leave the checksum and sizes out of the local header, so
+// read them from the central directory. Reject encryption.
 fn unpack(move input: Vec<u8>) -> Option<Vec<u8>> {
     if input.len() < 30 || le32(input,0) != 0x04034B50 { return .Some(input) }
-    let size = le32(input,22)
-    let at = 30 + le16(input,26) + le16(input,28)
-    let end = at + le32(input,18)
-    if end > input.len() || size > 8388608 || (input[6] & 9) != 0 { return .None }
-    let data = match le16(input,8) {
+    let entry = zip_member(input) ?? return .None
+    let size = le32(input,entry+24)
+    let local = le32(input,entry+42)
+    if local+30 > input.len() || le32(input,local) != 0x04034B50 { return .None }
+    let at = local + 30 + le16(input,local+26) + le16(input,local+28)
+    let end = at + le32(input,entry+20)
+    if end > input.len() || size > 8388608 || (input[entry+8] & 1) != 0 { return .None }
+    let data = match le16(input,entry+10) {
         0 => input[at..end].to_vec(),
         8 => std.compress.deflate.inflate_raw(input[at..end],size) ?? return .None,
         _ => return .None,
     }
-    if data.len() != size || std.hash.crc32(data).to_u64() != le32(input,14) { return .None }
+    if data.len() != size || std.hash.crc32(data).to_u64() != le32(input,entry+16) { return .None }
     .Some(data)
 }
 
