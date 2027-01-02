@@ -179,8 +179,7 @@ fn band_slots(mut p: Video) -> bool {
         p.band_height=height
     }
     let active=p.bands[p.line.to_u64()]
-    let count=active.popcount()
-    if count>=8 { return false }
+    let count=std.num.min(active.popcount(),8u64)
     p.count=count.to_u8()
     p.zero=active & 1 != 0
     for i in 0u64..count {
@@ -190,6 +189,23 @@ fn band_slots(mut p: Video) -> bool {
     p.kept.clear()
     p.skip=0
     p.scan=256+(32-3*count)*4
+    if count==8 {
+        // After the eighth sprite the comparator walks diagonally
+        // through primary OAM. A tile, attribute or X byte can set
+        // overflow even if no ninth sprite is visible on this row.
+        let first=(p.slots[7].to_u64()>>2)+1
+        for i in first..64 {
+            let y=p.oam[4*i+((i-first)&3)].to_u16()
+            if y<=p.line && p.line<y+height.to_u16() {
+                p.flags |= 32
+                // A match consumes three extra byte reads. By dot 256
+                // the primary address has wrapped and realigned, even
+                // when the match was the very last comparison.
+                p.scan-=12
+                break
+            }
+        }
+    }
     true
 }
 

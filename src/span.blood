@@ -934,19 +934,37 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
             pc+=if indirect { 2 } else { 3 }
             continue
         }
-        if store && start>=8192 && mode=='a' {
-            latch=match op & 3 { 0=>r.y, 1=>r.a, 2=>r.x, _=>r.a & r.x }
-            if page>=0x8000 && start>=0x8000 &&
-                ((c.bus.board.id==1 && serial_prg_only(c.bus.board,start,latch)) ||
-                (c.bus.board.id==4 && start<0xa000 && prg_only(mut c.bus.board,start,latch))) {
-                // Keep the MMC1 consecutive-write inhibit on the real CPU clock.
-                if c.bus.board.id==1 { switch_bank(mut c.bus.board,start,latch,end_cycle-left+4) }
-                // The very next opcode can be in a newly selected bank.
+        if store && page>=0x8000 && start>=0x8000 && addr>=0x8000 {
+            // The dummy read of an indexed store also stays in PRG.
+            // Keep bus conflicts and the serial write clock in the
+            // regular mapper. MMC3 can update just its PRG windows.
+            let data=match op & 3 { 0=>r.y, 1=>r.a, 2=>r.x, _=>r.a & r.x }
+            let id=c.bus.board.id
+            if id==2 || (id==1 && serial_prg_only(c.bus.board,addr,data)) ||
+                (id==4 && addr<0xa000 && prg_only(mut c.bus.board,addr,data)) {
+                if id!=4 { switch_bank(mut c.bus.board,addr,data,end_cycle-left+cost) }
+                latch=data
                 previous=0
-                left-=4
-                pc+=3
+                left-=cost
+                pc+=if indirect { 2 } else { 3 }
+                // The very next opcode can be in a newly selected bank.
                 base=c.bus.board.code[((page>>12) & 7).to_u64()]
                 code=c.bus.board.prg[base..base+4096]
+                continue
+            }
+        }
+        if store && start>=8192 && mode=='a' {
+            latch=match op & 3 { 0=>r.y, 1=>r.a, 2=>r.x, _=>r.a & r.x }
+            if start==0x4016 && !ex && left>=6 && i<=4091 && c.bus.accessory==0 &&
+                !c.bus.recording && c.bus.movie.len()==0 && c.bus.polling==c.bus.strobe &&
+                pad_follow(mut r,code[i+3],code[i+4],mut pc) {
+                let high=latch & 1!=0
+                if c.bus.polling && !high { c.bus.serial=c.bus.pads }
+                c.bus.polling=high
+                c.bus.strobe=high
+                latch=code[i+4]
+                previous=0
+                left-=6
                 continue
             }
             if blank_store(c.bus.video,c.bus.board,start,latch) {
@@ -982,8 +1000,24 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
             c.bus.pad_port=addr
             c.bus.pad_cycle=end_cycle-left
             latch=64 | bit
-            read_op(mut r,op,latch)
             previous=0
+            // LDA followed by STA zp / LSR A / ORA zp / LSR A.
+            // The standard pad drives D0, D1 reads zero. The shifts
+            // merge the two bits into carry and leave the next opcode
+            // on the bus. Only the store can change memory.
+            if !ex && (op==0xad || op==0xbd || op==0xb9) && i<=4086 && left>=10 &&
+                code[i+3]==0x85 && code[i+5]==0x4a && code[i+6]==0x05 &&
+                code[i+4]==code[i+7] && code[i+8]==0x4a {
+                ram[code[i+4].to_u64()]=latch
+                r.a=(latch | (latch>>1))>>1
+                r.p=(r.p & 254) | bit
+                nz(mut r,r.a)
+                latch=code[i+9]
+                left-=10
+                pc+=6
+                continue
+            }
+            read_op(mut r,op,latch)
             continue
         }
         if start==0x2002 && mode=='a' && !store && !modify &&
@@ -1640,4 +1674,18 @@ fn many_edges(mut b: Board,n: u64) {
     } else {
         for _ in 0u64..n { clock_counter(mut b) }
     }
+}
+
+// A standard pad samples OUT0 on the next even CPU cycle. A following
+// two-clock register instruction guarantees that edge before we return
+// to the bus. No DMA, movie input or expansion device may intervene.
+@inline(always)
+@overflow(wrap)
+fn pad_follow(mut r: Registers,op: u8,next: u8,mut pc: u16) -> bool {
+    match op {
+        0xa9|0xa2|0xa0 => { read_op(mut r,op,next); pc+=5 }
+        0xca|0x88|0x4a|0xe8|0xc8|0x8a => { register_op(mut r,op); pc+=4 }
+        _ => return false
+    }
+    true
 }

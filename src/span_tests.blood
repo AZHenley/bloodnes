@@ -1215,3 +1215,70 @@ test "indirect and forward branches respect pointer wrap, dummy reads and page f
         }
     }
 }
+
+test "standard pad strobes and bit folding keep the exact read cycle and button order" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.cpu.pc=0x8000
+    c.bus.video.line=40
+    c.bus.video.ticks=13640
+    c.bus.serial=[3,2]
+    // STA $4016 / LDA #0 / STA $4016 / LDY #8, then collect the
+    // standard pad with STA / LSR / ORA / LSR / ROR / DEY / BNE.
+    let code:[u8;25]=[0x8d,22,64,0xa9,0,0x8d,22,64,0xa0,8,
+        0xad,22,64,0x85,70,0x4a,0x05,70,0x4a,0x66,71,0x88,0xd0,242,2]
+    c.bus.board.prg.copy_from_slice(0,code[0..],0,code.len())
+    c.cpu.a=1
+    for phase in 0u64..2 {
+        c.bus.cycles+=phase
+        for port in [22u8,23] {
+            c.bus.board.prg[11]=port
+            c.bus.pads=[0x55,0xaa]
+            for clocks in 5u64..55 { check_span_stop(c,clocks) }
+            for pad in 0u16..256 {
+                c.bus.pads=[pad.to_u8(),255-pad.to_u8()]
+                check_span_stop(c,224)
+            }
+        }
+    }
+    // A different ORA operand must keep the ordinary RAM load.
+    c.bus.board.prg[17]=72
+    c.bus.memory[72]=255
+    check_span_stop(c,224)
+    // STX $4016 / DEX / STX $4016 / LDY #8 takes one less byte.
+    c.cpu.x=1
+    let x:[u8;9]=[0x8e,22,64,0xca,0x8e,22,64,0xa0,8]
+    c.bus.board.prg.copy_from_slice(1,x[0..],0,x.len())
+    c.cpu.pc+=1
+    for clocks in 5u64..32 { check_span_stop(c,clocks) }
+}
+
+test "UxROM indexed stores read the old bank for bus conflicts and remap the next fetch" {
+    let b=cartridge(board_fixture(2)) ?? return assert false
+    let c=power(move b)
+    c.cpu.pc=0x8000
+    c.bus.video.line=40
+    c.cpu.a=3
+    c.cpu.y=2
+    // STA $80ff,Y / LDX #bank. The indexed dummy read and the write
+    // are on different pages. Submapper 2 maps bank 3 AND 1.
+    c.bus.board.prg[0]=0x99
+    c.bus.board.prg[1]=255
+    c.bus.board.prg[2]=128
+    c.bus.board.prg[257]=1
+    for i in 0u64..4 {
+        c.bus.board.prg[16384*i+3]=0xa2
+        c.bus.board.prg[16384*i+4]=i.to_u8()
+        c.bus.board.prg[16384*i+5]=2
+    }
+    for sub in [1u8,2] {
+        c.bus.board.sub=sub
+        for clocks in 5u64..16 { check_span_stop(c,clocks) }
+        let fast=c.clone()
+        fast.bus.batch=true
+        plan_audio(mut fast.bus)
+        let end=fast.bus.cycles+12
+        let _=cpu_span(mut fast,end)
+        assert fast.cpu.x==if sub==2 { 1u8 } else { 3u8 }
+    }
+}

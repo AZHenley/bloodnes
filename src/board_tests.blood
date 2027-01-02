@@ -1209,3 +1209,18 @@ test "streamed ZIPs load the first game after folders and notes" {
         let _=unpack(move bad)
     }
 }
+
+test "UxROM window updates agree with layout on odd and even 8 KiB counts" {
+    for pages in [3u64,4,5,7,8] {
+        let b=cartridge(board_fixture(2)) ?? return assert false
+        b.prg=b.prg[0..pages*8192].to_vec()
+        b.sub=1
+        layout(mut b)
+        for value in 0u16..256 {
+            switch_bank(mut b,0x8123,value.to_u8(),1)
+            let fast=b.code
+            layout(mut b)
+            assert b.code==fast
+        }
+    }
+}
