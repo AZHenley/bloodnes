@@ -370,6 +370,12 @@ skip a dot. If scanline 239 ends with the picture off, those copies
 fetches empty slots. Rendering switched on or off inside a line's sprite
 clear, evaluation or fetch is still approximate.
 
+On the NTSC PPU, [disabling rendering during sprite evaluation](https://forums.nesdev.org/viewtopic.php?t=18414)
+leaves OAMADDR one byte past the current primary OAM address. A later
+sprite DMA can start there if the game omits a write to $2003, as in
+T&C Surf Designs. Bloodnes models the address visible after blanking.
+The precise electrical timing of the increment is still uncertain.
+
 A PPUCTRL write changes the nametable and NMI bits at once. The pattern
 table and sprite size bits pass a second latch and reach the fetches four
 dots after the write cycle begins. The timing follows the `bkg_pat_out`,

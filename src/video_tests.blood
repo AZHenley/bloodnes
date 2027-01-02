@@ -248,6 +248,31 @@ test "successive PPUMASK writes apply both transitions in order" {
     assert c.bus.video.mask==0 && c.bus.video.pending_mask==0
 }
 
+test "blanking during sprite evaluation leaves OAMDATA at the next byte" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let base=power(move b)
+    base.bus.video.line=12
+    base.bus.video.dot=1
+    base.bus.video.mask=30
+    // The first sprites match this line. Each match consumes four byte
+    // reads. A miss takes one read and skips the rest of the sprite.
+    for matches in [0u64,1,4] {
+        for i in 0u64..64 { base.bus.video.oam[i*4]=if i<matches { 12 } else { 248 } }
+        for stop in 65u16..259 {
+            let c=base.clone()
+            while c.bus.video.dot<stop-5 { dot(mut c.bus.video,mut c.bus.board) }
+            wr(mut c.bus,0x2001,0)
+            clock_bus(mut c.bus)
+            let pairs=(stop.to_u64()-65)/2
+            let bytes=if pairs<4*matches { pairs } else { 4*matches }
+            let addr=if stop==65 || stop==258 { 0u64 } else { (bytes+4*(pairs-bytes)+1) & 255 }
+            assert c.bus.video.pointer.to_u64()==addr
+            wr(mut c.bus,0x2004,0xe1)
+            assert c.bus.video.oam[addr]==0xe1
+        }
+    }
+}
+
 test "sprite output resumes with only the clipped tail in either direction" {
     let p=display()
     for data in [0x90ff00c0u32,0xd0ff0003u32] {

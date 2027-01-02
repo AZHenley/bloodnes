@@ -692,6 +692,14 @@ fn sprite_pixels(mut p: Video, low: u8, high: u8, start: u64, meta: u8, short: b
 // registers pause. Keep only the unconsumed bits when output stops.
 fn pause_objects(mut p: Video) {
     if p.line>=240 || p.dot==0 || p.dot>264 { return }
+    // On the 2C02, disabling rendering during evaluation (dots 65–256)
+    // leaves OAMADDR one byte past the live primary address. Here dot
+    // names the next cycle. Before the first comparison, scan still
+    // belongs to the previous row. During a copy it runs ahead by skip.
+    if p.last_line==261 && p.dot>=66 && p.dot<=257 {
+        let address=if p.dot==66 { p.pointer.to_u64() } else { p.scan-p.skip.to_u64() }
+        p.pointer=((address+1) & 255).to_u8()
+    }
     let x=if p.dot>=257 { 256u32 } else { p.dot.to_u32()-1 }
     if x==256 { p.halted=true }
     for i in 0u64..8 {
