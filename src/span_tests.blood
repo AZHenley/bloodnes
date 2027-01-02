@@ -140,7 +140,9 @@ test "stack wrap, subroutine return, RAM updates and status polls respect the sp
         let polled=cpu_span(mut fast,end)
         assert fast.bus.cycles<=end
         // The call and return take 34 clocks in total. BIT takes four.
-        assert polled==(fast.bus.cycles==start.bus.cycles+38)
+        let elapsed=fast.bus.cycles-start.bus.cycles
+        assert polled==(elapsed>=38)
+        if polled { assert (elapsed-38)%7==0 }
         if budget>=39 { assert polled }
         while slow.bus.cycles<fast.bus.cycles { advance(mut slow) }
         sync_video(mut fast.bus)
@@ -277,6 +279,83 @@ test "armed MMC3 spans end before the IRQ and match every dot through the next r
                 sync_audio(mut fast.bus)
                 assert freeze(fast)==freeze(slow)
             }
+        }
+    }
+}
+
+test "sprite polling preserves flags, open bus, carry and the clock before a possible hit" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let start=power(move b)
+    start.cpu.pc=0x8000
+    start.cpu.p=37
+    start.cpu.a=64
+    start.bus.video.line=41
+    start.bus.video.dot=1
+    start.bus.video.ticks=2999900
+    start.bus.video.io=31
+    start.bus.video.mask=30
+    start.bus.video.second=true
+    start.bus.board.prg[1]=2
+    start.bus.board.prg[2]=32
+    for mode in 0u8..4 {
+        for hit in [true,false] {
+            let rom=start.bus.board.prg.items.slice_mut(0,7)
+            rom[0]=if mode<2 { 0x2c } else { 0xad }
+            if mode==0 { rom[3]=if hit { 0x70 } else { 0x50 }; rom[4]=0xfb }
+            if mode==1 { rom[3]=if hit { 0xd0 } else { 0xf0 }; rom[4]=0xfb }
+            if mode==2 {
+                rom[3]=0x29; rom[4]=64
+                rom[5]=if hit { 0xd0 } else { 0xf0 }; rom[6]=0xf9
+            }
+            if mode==3 { rom[3]=0x0a; rom[4]=if hit { 0x30 } else { 0x10 }; rom[5]=0xfa }
+            for y in [0u8,41,45,100] {
+                for clocks in [24u64,25,66,113,115,580,1285] {
+                    let fast=start.clone()
+                    fast.bus.video.flags=if hit { 64 } else { 0 }
+                    fast.bus.video.oam[0]=y
+                    let slow=fast.clone()
+                    fast.bus.batch=true
+                    plan_audio(mut fast.bus)
+                    fast.bus.stable_until=fast.bus.cycles+80
+                    let end=fast.bus.cycles+clocks
+                    let before=fast.bus.cycles
+                    assert cpu_span(mut fast,end)
+                    assert fast.bus.cycles<=end
+                    if !hit && y==41 { assert fast.bus.cycles<=before+113 }
+                    if y==100 && clocks>=580 { assert fast.bus.cycles>end-10 }
+                    while slow.bus.cycles<fast.bus.cycles { advance(mut slow) }
+                    sync_video(mut fast.bus)
+                    sync_audio(mut fast.bus)
+                    assert freeze(fast)==freeze(slow)
+                }
+            }
+        }
+    }
+}
+
+test "absolute stores deliver their last clock to the device" {
+    let b=cartridge(board_fixture(4)) ?? return assert false
+    let start=power(move b)
+    start.cpu.pc=0x8000
+    start.cpu.a=0x85
+    start.cpu.x=31
+    start.cpu.y=3
+    start.bus.video.mask=30
+    for op in [0x8cu8,0x8d,0x8e,0x8f] {
+        for port in [0x2000u16,0x2001,0x2005,0x2007,0x4010,0x4014,0x4015,0x4016,0x4017,0x8000,0xc001,0xe001] {
+            let fast=start.clone()
+            fast.bus.board.prg[0]=op
+            fast.bus.board.prg[1]=port.to_u8()
+            fast.bus.board.prg[2]=(port>>8).to_u8()
+            let slow=fast.clone()
+            fast.bus.batch=true
+            plan_audio(mut fast.bus)
+            fast.bus.stable_until=fast.bus.cycles+50
+            assert cpu_span(mut fast,fast.bus.stable_until)
+            advance(mut slow)
+            sync_video(mut fast.bus)
+            sync_audio(mut fast.bus)
+            assert freeze(fast)==freeze(slow)
         }
     }
 }

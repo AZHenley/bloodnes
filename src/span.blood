@@ -1,8 +1,8 @@
 namespace bloodnes
 
 // Fetch instructions from a single 4 KiB page. Direct accesses, including
-// dummy reads, must stay in ROM or internal RAM. A final PPUSTATUS read
-// uses the actual port. Return true after that read to resume dispatch.
+// dummy reads, stay in ROM or internal RAM until a final status read
+// or absolute store. Use the real port and resume dispatch after I/O.
 // plan_clocks bounds the run before any device or interrupt can change.
 // Check the entire instruction cost before changing state.
 @inline(never)
@@ -16,6 +16,7 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
     let ram=c.bus.memory.items.slice_mut(0,2048)
     let left=end_cycle-c.bus.cycles
     let limit=left
+    let output=0u16
     let poll=0u8
     let latch=c.bus.latch
     let previous=0u16
@@ -35,8 +36,6 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
             } else {
                 let dest=next+arg.to_i8().to_i16().to_u16()
                 if (dest ^ next) & 0xff00 != 0 { break }
-                // Let wait_loop take short load/branch waits across events.
-                if arg==0xfc { break }
                 r.pc=dest
                 left-=3
                 latch=code[i+2]
@@ -135,7 +134,8 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
             if op==0x6c { break }
             if op==0x4c {
                 let dst=word(arg,code[i+2])
-                if dst==r.pc { break }
+                // A jump to itself only repeats the same three ROM reads.
+                if dst==r.pc { left%=3; latch=code[i+2]; break }
                 r.pc=dst
                 latch=code[i+2]
                 left-=3
@@ -154,6 +154,13 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
             if mode=='b' || mode=='c' || mode=='j' {
                 addr+=if mode=='b' { r.x.to_u16() } else { r.y.to_u16() }
                 if store || modify || (start ^ addr) & 0xff00 != 0 { cost+=1 }
+            }
+            if store && start>=8192 && mode=='a' {
+                output=start
+                latch=match op & 3 { 0=>r.y, 1=>r.a, 2=>r.x, _=>r.a & r.x }
+                left-=3
+                r.pc+=3
+                break
             }
             if start==0x2002 && mode=='a' && !store && !modify && c.bus.video.line<240 {
                 poll=op
@@ -194,14 +201,38 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
         }
     }
     run_clocks(mut c.bus,limit-left)
+    if output!=0 {
+        // The operand fetch left the high byte on the bus. The store
+        // itself can reschedule audio, change banks or initiate DMA.
+        c.bus.latch=(output>>8).to_u8()
+        wr(mut c.bus,output,latch)
+        c.bus.irq=r.p & 4==0 && c.bus.sampled
+        c.cpu=r
+        return true
+    }
     if poll!=0 {
         // Flush through the actual read clock. On a visible line $2002
         // observes sprite flags and clears the write toggle, but cannot
-        // suppress vblank or change the deadline. Never skip a poll.
+        // suppress vblank or change the deadline. Repeated reads can share a deadline.
         let end=c.bus.stable_until
         latch=read_port(mut c.bus,0x2002)
         c.bus.stable_until=end
         read_op(mut r,poll,latch)
+        if left>=21 && r.pc & 0xf000==page && (r.pc & 255)>=3 && (r.pc & 255)<=251 {
+            let step=status_loop(code[(r.pc-page).to_u64()..(r.pc-page).to_u64()+4],poll,r)
+            if step!=0 {
+                let clocks=status_clocks(c.bus.video,left)
+                if clocks>=step {
+                    // ASL shifted out the previous status bit 7 (clear).
+                    if step==9 && code[(r.pc-page).to_u64()]==0x0a { r.p &= 254 }
+                    run_clocks(mut c.bus,(clocks/step)*step)
+                    let deadline=c.bus.stable_until
+                    latch=read_port(mut c.bus,0x2002)
+                    c.bus.stable_until=deadline
+                    read_op(mut r,poll,latch)
+                }
+            }
+        }
     }
     c.bus.latch=latch
     c.cpu=r
@@ -340,4 +371,39 @@ fn row_edges(mut b: Bus, t: u64) {
         address_line(mut b.board,4096,t+324)
         address_line(mut b.board,0,t+336)
     }
+}
+
+// A same-page loop that observes only the sprite-zero hit. End each
+// lap at the next status read. BIT replaces N/V/Z, LDA replaces A/N/Z,
+// and ASL additionally writes carry. No other registers change.
+fn status_loop(code: [u8], op: u8, r: Registers) -> u64 {
+    if op==0x2c && code[1]==0xfb && branch_taken(r.p,code[0]) {
+        if code[0]==0x50 || code[0]==0x70 { return 7 }
+        if r.a==64 && (code[0]==0xf0 || code[0]==0xd0) { return 7 }
+    }
+    if op==0xad && code[0]==0x0a && code[2]==0xfa && r.a & 128==0 &&
+        ((code[1]==0x10 && r.a & 64==0) || (code[1]==0x30 && r.a & 64!=0)) { return 9 }
+    if op==0xad && code[0]==0x29 && code[1]==64 && code[3]==0xf9 &&
+        ((code[2]==0xf0 && r.a & 64==0) || (code[2]==0xd0 && r.a & 64!=0)) { return 9 }
+    0
+}
+
+fn status_clocks(p: Video, budget: u64) -> u64 {
+    if p.flags & 64!=0 || p.mask & 24!=24 { return budget }
+    if p.dot==0 || p.dot>257 { return 0 }
+    let objects=p.objects[0..256]
+    for i in 0u64..256 {
+        if objects[i] & 128!=0 { return 0 }
+    }
+    // Initial evaluation can use an unaligned OAM address, or sprites
+    // already latched before rendering was interrupted. After the next
+    // fetch the primary pointer is reset and the first candidate is OAM 0.
+    let next=p.line+1
+    if p.pointer==0 && !p.zero && !p.frozen && p.kept.len()==0 && p.oam_row==0 {
+        let y=p.oam[0].to_u16()
+        if p.line>=y+(if p.control & 32==0 { 8u16 } else { 16u16 }) { return budget }
+        if p.line<y { next=y+1 }
+    }
+    let safe=((next-p.line).to_u64()*341+1-p.dot.to_u64())/3
+    if budget<safe { budget } else { safe }
 }
