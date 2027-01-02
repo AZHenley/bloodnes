@@ -905,3 +905,27 @@ test "executing cartridge RAM stops before a self-modifying store" {
     assert !cpu_span(mut start,end)
     assert start.cpu.pc==0x7104
 }
+
+test "status laps include the first possible sprite hit without passing the read that sees it" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let c=power(move b)
+    c.cpu.pc=0x8000
+    c.bus.video.flags=0
+    c.bus.video.mask=30
+    c.bus.video.line=42
+    c.bus.video.ticks=2999900
+    c.bus.video.io=31
+    c.bus.video.pixels=0x1111111111111111
+    for i in 0u64..8 { c.bus.board.chr[i]=255 }
+    for slot in 0u64..64 { c.bus.video.oam[4*slot]=42 }
+    let code:[u8;6]=[0x2c,2,32,0x50,251,2]
+    c.bus.board.prg.copy_from_slice(0,code[0..],0,6)
+    for d in [0u16,1,7,114,238,253,258,319,329] {
+        c.bus.video.dot=d
+        for x in [0u64,13,32,99,130,199,230,254,255] {
+            c.bus.video.objects[x]=145
+            for clocks in [25u64,61,113,156,313] { check_span_stop(c,clocks) }
+            c.bus.video.objects[x]=0
+        }
+    }
+}

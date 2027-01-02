@@ -585,6 +585,29 @@ fn transfer(mut b: Bus, held: u16) -> bool {
 fn sync_status(mut b: Bus) {
     let end=b.video.dot
     if b.video.line<240 && end<=257 {
+        // No overflow is possible until eight sprites have been selected
+        // and a ninth Y has been compared, starting at dot 66.
+        let first=end-b.queued
+        if b.board.id!=5 && ((first==1 && end<=130) || b.video.flags & 32!=0 || b.video.mask & 24==0) {
+            let ready=true
+            if b.video.flags & 64==0 && b.video.mask & 24==24 {
+                let left=(first-1).to_u64()
+                let right=(end-1).to_u64()
+                let bits=std.simd.u8x16.splat(0)
+                while left+16<=right {
+                    bits=bits | std.simd.u8x16.load(b.video.objects,left)
+                    left+=16
+                }
+                ready = !std.simd.boolx16.any(bits>=std.simd.u8x16.splat(128))
+                for i in left..right {
+                    if b.video.objects[i] & 128!=0 { ready=false; break }
+                }
+            }
+            if ready {
+                if b.video.ticks+b.queued.to_u64()-b.video.refreshed>3000000 { b.video.io=0 }
+                return
+            }
+        }
         let tail=(end-1) & 7
         if b.board.id==5 || tail==0 || tail>b.queued {
             sync_video(mut b)
