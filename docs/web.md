@@ -104,19 +104,19 @@ with native Bloodnes, does not establish full-game or physical-console accuracy.
 
 ## Speed
 
-We tested the same [50 games](speed.md) as the native benchmark in
-headless Chrome 159 on an Apple M5 Max connected to AC power. Each FPS
-figure is the geometric mean of 50 per-game medians.
+We ran the [50 games](speed.md) in headless Chrome 159 on an Apple M5 Max
+connected to AC power. Each FPS figure is the geometric mean of the
+50 per-game medians.
 
 | Emulator | Chrome FPS | Games with higher FPS |
 | --- | ---: | ---: |
-| Bloodnes WebAssembly | **21,215** | **50/50** |
-| JSNES 3.1.0 | 4,865 | 0/50 |
+| Bloodnes WebAssembly | **28,812** | **50/50** |
+| JSNES 3.1.0 | 4,758 | 0/50 |
 
-Bloodnes delivered **4.36× the FPS of JSNES** overall. Its largest
-relative lead came on *Castlevania III: Dracula's Curse* (3,576 vs. 193 FPS).
-Compared with the [previous published build](speed.md#before-and-after),
-Bloodnes improved from 13,281 to 21,215 FPS across the same games.
+Bloodnes delivered **6.06× the FPS of JSNES** overall. Its largest
+relative lead came on *Castlevania III: Dracula's Curse* (3,678 vs. 194 FPS).
+Compared with the [earlier build](speed.md#before-and-after),
+Bloodnes improved from 13,281 to 28,812 FPS across the same games.
 
 The [Chrome benchmark](../tests/browser_bench.py) uses a new page per game,
 two warmups and four timed runs of 1,500 frames per core. It alternates

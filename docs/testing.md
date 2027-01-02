@@ -270,36 +270,66 @@ runs, hardware diagnostics and licensed NTSC cartridge checks.
 The [native table](../README.md#speed-and-compatibility) and
 [Chrome comparison](web.md#speed) use the same [50 NES games](../tests/speed_games.csv)
 and [controller inputs](../tests/gameplay.py). The selection spans eight
-cartridge mapper IDs. We ran the suites separately on an Apple M5 Max
-plugged into AC power, with the standard Bloodnes builds from `1fb0938`
-(Blood 0.0.25). The speed sample covers selected games only. See the
-[licensed catalog](compatibility.md) for broader replay coverage.
+mapper IDs. We used the standard release builds from
+[`f60cf1a`](https://github.com/AZHenley/bloodnes/tree/f60cf1a) with
+Blood 0.0.25 on an Apple M5 Max connected to AC power. We ran the
+five-engine comparison, the two-engine check and Chrome one at a time.
 
-For each game, every native emulator ran a 120-frame warmup and four
-timed trials of 1,500 frames. We rotated the starting order so each
-emulator ran in every position once. The [800 timed trials](head-to-head.csv)
-include process startup and teardown, 256×240 video and audio generation.
-The harness checks for repeatable output and verifies that scripted input
-changes the sampled video compared with an idle run. Audio settings and
-game progress can differ between cores. We take each game's median FPS,
-then the geometric mean of those 50 medians so every game has equal weight.
+Each native engine gets a 120-frame warmup per game. The
+[2,500 timed trials](head-to-head.csv) each start a fresh process and
+include startup, 1,500 frames of 256×240 video and audio, and teardown.
+We rotate launch order, then reverse the rotation. Each engine runs twice
+in each position. The [two-engine check](lemurs-rates.csv) uses eight
+trials per game. We count a speed win by comparing each game's median
+FPS. The geometric mean gives each game equal weight in the overall rate.
 
-Set `GAMES` to the directory containing your cartridges. Both runners
-ignore filenames and match the SHA-256 of the uncompressed `.nes` file,
+To verify the published FPS and win counts without any ROMs, run the
+[report reader](../tests/speed_report.py). It checks every trial against
+the recorded median and the 50-game manifest. A tie awards no win.
+
+```sh
+python3 tests/speed_report.py
+python3 tests/speed_report.py docs/lemurs-rates.csv
+```
+
+The harness checks that each engine repeats its video checksum and audio
+sample count. It also checks that the same game with idle controllers
+produces a different video checksum. Engines can use different audio rates,
+palettes and power-on state, and reach different scenes on the same inputs.
+See [game coverage](compatibility.md) for the separate catalog tests.
+
+Set `GAMES` to the directory containing your cartridges. The native and
+Chrome runners match the SHA-256 of each uncompressed `.nes` file,
 including its header. They accept individual files and single-game ZIPs
 and stop if any revision is missing. See the [host setup](#headless-performance-comparison)
-for the core paths and header directory.
+for the Libretro core paths and header directory.
+
+Use a clean [Lemurs](speed.md#lemurs) checkout at
+`051f0105085eb445321cb342c2a954993594a7bf` for `LEMURS`.
+The optional [build script](../tests/build_lemurs.py) uses `rustc` and
+`cc` to compile the native accelerator and its checked-in generated
+kernels. It leaves the checkout unchanged.
 
 ```sh
 ./dev build
-mkdir -p .cache
-set -- --include "$HEADERS" --core "$MESEN2" --core "$NESTOPIA" --core "$FCEUMM"
-python3 tests/speed_suite.py "$GAMES" "$@" --revision "$(git rev-parse --short HEAD)" \
-  --output .cache/head-to-head.csv
+python3 tests/build_lemurs.py "$LEMURS"
+set -- --include "$HEADERS" --core "$MESEN2" --core "$NESTOPIA" --core "$FCEUMM" \
+  --lemurs .cache/lemurs-host
+python3 tests/speed_suite.py "$GAMES" "$@" --rounds 2 \
+  --revision "$(git rev-parse --short HEAD)" --output .cache/head-to-head.csv
+python3 tests/speed_suite.py "$GAMES" --lemurs .cache/lemurs-host --rounds 4 \
+  --revision "$(git rev-parse --short HEAD)" --output .cache/lemurs-rates.csv
 ```
 
-The hardware scores come from a separate diagnostic run. To repeat it
-with the same core paths, run the following in the same shell.
+The three [diagnostic runs](head-to-head-diagnostics.txt) check
+[hardware behavior](#accuracy-checks),
+[cartridge detection and memory](../RESUME.md#holy-mapperel) and
+[Konami VRC2/VRC4 wiring and interrupts](../RESUME.md#vrc2-and-vrc4).
+The log includes the hashes of the comparison binaries. Set
+`HOLY_MAPPEREL` and `VRC_TESTS` to the directories with the
+[pinned memory tests](../tests/mapperel.sha256) and
+[pinned Konami tests](../tests/vrctest.sha256). Run the following in the
+same shell to reuse the core paths.
 
 ```sh
 python3 tests/coin_compare.py "$@"
@@ -307,11 +337,10 @@ python3 tests/mapperel.py --dir "$HOLY_MAPPEREL" "$@"
 python3 tests/vrc.py --dir "$VRC_TESTS" "$@"
 ```
 
-The three suites check [hardware behavior](#accuracy-checks),
-[cartridge detection and memory](../RESUME.md#holy-mapperel) and
-[Konami VRC2/VRC4 wiring and interrupts](../RESUME.md#vrc2-and-vrc4).
 FCEUmm's AccuracyCoin run still had 66 unresolved checks after 16,200
 frames, with 75 passes and six failures. We mark that run incomplete.
+The table counts passes. A perfect diagnostic score alone cannot establish
+correctness throughout an entire game.
 
 For the separate Node and command-line examples, set `ZELDA`, `MEGAMAN`,
 `SMB3` and `MEGAMAN3` to the paths of The Legend of Zelda, Mega Man,

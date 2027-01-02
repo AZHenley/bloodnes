@@ -1,0 +1,59 @@
+Bloodnes SCORE 147/147
+mesen2_libretro.dylib 8553e4fe678d4b15313fbca65cb9c857e1eb9d6bb45576a878952ddd8d7ea1d0
+core Mesen2 2.0.0 5400 143/147 failed $0491, $0492, $0493, $0497
+nestopia_libretro.dylib f8fddaa498df010c2220255d1cb0aad9188e2e7122c63e85922f5fbab93e5cef
+core Nestopia 2.0.0 f7f5868 5400 147/147
+fceumm_libretro.dylib 11b97c93b521b24bf014238ded87247c4e532108514b8be8dab648290404a0a3
+core FCEUmm (SVN) dac51b8 5400 INCOMPLETE (75 passed, 6 failed, 66 unresolved)
+core FCEUmm (SVN) dac51b8 16200 INCOMPLETE (75 passed, 6 failed, 66 unresolved)
+lemurs-host 48a850a7d1e8353bc2d376c4e6c420121778ce28eb1b9f438f1be35e8208fa0f
+core Lemurs 051f010 5400 147/147
+mesen2_libretro.dylib 8553e4fe678d4b15313fbca65cb9c857e1eb9d6bb45576a878952ddd8d7ea1d0
+nestopia_libretro.dylib f8fddaa498df010c2220255d1cb0aad9188e2e7122c63e85922f5fbab93e5cef
+fceumm_libretro.dylib 11b97c93b521b24bf014238ded87247c4e532108514b8be8dab648290404a0a3
+lemurs-host 48a850a7d1e8353bc2d376c4e6c420121778ce28eb1b9f438f1be35e8208fa0f
+Bloodnes 35/35 board reports, screens and state replays matched
+mesen2_libretro.dylib 35/35 board reports matched
+FAIL nestopia_libretro.dylib M0_P32K_CR32K_V.nes expected (0, 32, 0, 8, False), got (0, 32, 8, 8, False), raw 000b0700000000ff00000000
+FAIL nestopia_libretro.dylib M0_P32K_CR8K_V.nes expected (0, 32, 0, 8, False), got (0, 32, 8, 8, False), raw 000b0700000000ff00000000
+FAIL nestopia_libretro.dylib M11_P64K_CR32K_V.nes expected (11, 64, 0, 32, False), got (34, 64, 0, 8, False), raw 220b0f000000000000000000
+FAIL nestopia_libretro.dylib M4_P128K_CR32K.nes expected (4, 128, 0, 32, False), got (4, 128, 8, 32, False), raw 040b1f00030000ff00000000
+FAIL nestopia_libretro.dylib M4_P1M_CR32K.nes expected (4, 1024, 0, 32, False), got (4, 512, 0, 8, False), raw 04007f000000000000000000
+FAIL nestopia_libretro.dylib M4_P256K_CR32K.nes expected (4, 256, 0, 32, False), got (4, 256, 8, 32, False), raw 040b3f00030000ff00000000
+FAIL nestopia_libretro.dylib M69_P128K_C64K_S8K.nes expected (69, 128, 8, 64, True), got (69, 128, 8, 64, True), raw 450b1fff070000ff00001000
+FAIL nestopia_libretro.dylib M69_P128K_C64K_W8K.nes expected (69, 128, 8, 64, True), got (69, 128, 8, 64, True), raw 450b1fff070000ff00001000
+FAIL nestopia_libretro.dylib M78.3_P128K_CR32K.nes expected (78, 128, 0, 32, False), got (78, 128, 0, 8, False), raw 4e0b1f000000000000000000
+nestopia_libretro.dylib 26/35 board reports matched
+FAIL fceumm_libretro.dylib M0_P32K_C8K_V.nes expected (0, 32, 0, 8, True), got (0, 32, 8, 8, True), raw 000b07ff000000ff00000000
+FAIL fceumm_libretro.dylib M0_P32K_CR32K_V.nes expected (0, 32, 0, 8, False), got (0, 32, 8, 8, False), raw 000b0700000000ff00000000
+FAIL fceumm_libretro.dylib M0_P32K_CR8K_V.nes expected (0, 32, 0, 8, False), got (0, 32, 8, 8, False), raw 000b0700000000ff00000000
+FAIL fceumm_libretro.dylib M118_P128K_C64K.nes expected (118, 128, 0, 64, True), got (118, 128, 8, 64, True), raw 760b1fff070000ff00002000
+FAIL fceumm_libretro.dylib M2_P128K_CR8K_V.nes expected (2, 128, 0, 8, False), got (2, 128, 8, 8, False), raw 020b1f00000000ff00000000
+FAIL fceumm_libretro.dylib M34_P128K_CR8K_H.nes expected (34, 128, 0, 8, False), got (34, 128, 8, 8, False), raw 220b1f00000000ff00ff0000
+FAIL fceumm_libretro.dylib M3_P32K_C32K_H.nes expected (3, 32, 0, 32, True), got (3, 32, 8, 32, True), raw 030b07ff030000ff00000000
+FAIL fceumm_libretro.dylib M4_P128K_CR32K.nes expected (4, 128, 0, 32, False), got (4, 128, 8, 32, False), raw 040b1f00030000ff00002000
+FAIL fceumm_libretro.dylib M4_P128K_CR8K.nes expected (4, 128, 0, 8, False), got (4, 128, 8, 8, False), raw 040b1f00000000ff00002000
+FAIL fceumm_libretro.dylib M4_P1M_CR32K.nes expected (4, 1024, 0, 32, False), got (4, 1024, 8, 32, False), raw 040bff00030000ff00002000
+FAIL fceumm_libretro.dylib M4_P256K_C256K.nes expected (4, 256, 0, 256, True), got (4, 256, 8, 256, True), raw 040b3fff1f0000ff00002000
+FAIL fceumm_libretro.dylib M4_P256K_CR32K.nes expected (4, 256, 0, 32, False), got (4, 256, 8, 32, False), raw 040b3f00030000ff00002000
+FAIL fceumm_libretro.dylib M78.3_P128K_C64K.nes expected (78, 128, 0, 64, True), got (0, 4, 0, 8, False), raw 000000000000000000000000
+FAIL fceumm_libretro.dylib M78.3_P128K_CR32K.nes expected (78, 128, 0, 32, False), got (0, 4, 0, 8, False), raw 000000000000000000000000
+fceumm_libretro.dylib 21/35 board reports matched
+Lemurs 35/35 board reports matched
+mesen2_libretro.dylib 8553e4fe678d4b15313fbca65cb9c857e1eb9d6bb45576a878952ddd8d7ea1d0
+nestopia_libretro.dylib f8fddaa498df010c2220255d1cb0aad9188e2e7122c63e85922f5fbab93e5cef
+fceumm_libretro.dylib 11b97c93b521b24bf014238ded87247c4e532108514b8be8dab648290404a0a3
+lemurs-host 48a850a7d1e8353bc2d376c4e6c420121778ce28eb1b9f438f1be35e8208fa0f
+nestopia_libretro.dylib 21s1 04020109010105050a expected 04020109010101010a
+nestopia_libretro.dylib 21s2 80400109010105050b expected 80400109010101010b
+nestopia_libretro.dylib 23s1 02010109010105050d expected 02010109010101010d
+nestopia_libretro.dylib 23s2 02010109010105050d expected 08040109010101010e
+nestopia_libretro.dylib 23s3 02010109010105050d expected 02010108000000000f
+nestopia_libretro.dylib 25s1 010201090101050510 expected 010201090101010110
+nestopia_libretro.dylib 25s2 040801090101050511 expected 040801090101010111
+nestopia_libretro.dylib 25s3 010201090101050510 expected 010201080000000012
+Bloodnes 9/9 exact board reports
+mesen2_libretro.dylib 9/9 exact board reports
+nestopia_libretro.dylib 1/9 exact board reports
+fceumm_libretro.dylib 9/9 exact board reports
+Lemurs 9/9 exact board reports

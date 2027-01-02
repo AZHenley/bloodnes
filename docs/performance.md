@@ -87,14 +87,17 @@ at different points in a frame.
 - During NTSC blanking, [sprite DMA](../src/bus.blood) moves pairs of
   reads and writes from internal RAM together. A pending audio fetch,
   a register conflict or a scanline boundary can split the transfer.
-- [Sprite evaluation](../src/row.blood) records the sprites covering each
-  row until sprite memory or sprite height changes. A nonzero OAM address
-  or eight candidates sends the row through hardware-style evaluation so
-  the overflow bug still occurs. Save states omit the derived lists.
-- The [native display and capture code](../host/desktop.c) compares the
-  indexed pixels and emphasis values with the last converted image. It
-  converts only changed rows, and refreshes the entire image if the
-  palette changes. The SDL display, video packets and native speed test
+- [Sprite evaluation](../src/row.blood) tracks each sprite's first and
+  last row in a 64-bit mask. After eight matches the NES can mistake a tile
+  number, attribute or X coordinate for another sprite's Y position.
+  Bloodnes follows that diagonal scan starting immediately after the eighth
+  match. A nonzero starting OAM address still requires byte-by-byte
+  evaluation. Save states omit the derived masks.
+- The [native renderer](../host/raster.h) accepts a mask of identical
+  rows from the PPU. For other rows it compares the indexed pixels and
+  emphasis values with the last converted image. On Arm, it converts
+  16 ordinary pixels at a time with NEON table lookups. A palette change
+  invalidates the whole image. The SDL display, video packets and native speed test
   all use the same conversion. External frontends that accept indexed
   pixels and do their own conversion bypass this optimization.
 
@@ -118,8 +121,10 @@ at different points in a frame.
   comparison of the sprite pixels. Sprite evaluation for the next row
   has its own checks. CPU accesses, interrupt polls and audio still run.
   A partial row breaks reuse, and loading a state discards the cache.
-  This costs a 60 KiB sprite buffer plus 240 small records per active
-  console. Scenes with frequent changes have fewer opportunities for reuse.
+  A separate decoded background lets fine scrolling, palette edits and
+  moving sprites reuse tile fetches. This costs a 60 KiB sprite buffer,
+  63.75 KiB of background indices and 240 records per active console.
+  Scenes with frequent changes have fewer opportunities for reuse.
 - **Separate audio output from CPU events.** The [mixer](../src/audio_span.blood)
   emits each internal sample at its original clock inside a longer run of
   cycles. Interrupts, sample DMA and expansion audio retain their deadlines.
@@ -142,6 +147,37 @@ passed all 147 AccuracyCoin checks and 25,088 generated timing programs.
 All 738 cartridge reports from 240-frame startup runs matched the
 `e05c276` baseline. These are regression tests against selected
 workloads. They do not establish full-game accuracy.
+
+## Cartridge writes and controller reads
+
+A typical MMC1 bank switch takes five writes. Only the fifth bit can
+commit new graphics banks or mirroring. The [CPU](../src/span.blood)
+can stay in its instruction loop for the earlier bits and for a final
+program-only switch. It passes each write's exact clock to the
+[mapper](../src/board.blood), so a write on the immediately following
+cycle can still be ignored. On UxROM, the data on the old ROM bank can
+affect the bank selected. The next instruction fetch sees the new bank.
+
+The controller port samples its strobe on an even CPU clock. A store and
+a following two-clock register instruction can run together if both fit
+before the next event. That guarantees the edge has arrived before the
+next input read. The CPU still steps through a short budget, a pending
+transfer or a movie latch on the bus.
+
+For [`f60cf1a`](https://github.com/AZHenley/bloodnes/tree/f60cf1a) we
+compared the release against [`2ef82f1`](https://github.com/AZHenley/bloodnes/tree/2ef82f1)
+on the 50 speed scripts. Native frame and audio streams matched over
+75,000 frames. WebAssembly matched every pixel and all 59,898,106 audio
+samples, plus 250 intermediate states. We also compared the fast scheduler
+with single-dot execution on those games, first for 3,000 frames and then
+for 10,000 with a different power-on phase. All 650,000 frame checks
+passed. The scripts release the buttons by frame 1,550. These tests check
+for timing regressions and share the underlying emulation code.
+
+```sh
+python3 tests/game_timing.py "$GAMES" --frames 3000
+python3 tests/game_timing.py "$GAMES" --frames 10000 --odd --dot 165
+```
 
 ## Earlier 12-game study
 

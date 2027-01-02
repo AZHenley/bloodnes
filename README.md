@@ -24,25 +24,25 @@ player to SDL3. The optional [Mac game library](host/mac/) uses SwiftUI.
 
 ## Speed and compatibility
 
-Bloodnes averaged **34,389 FPS** across [50 NES games](docs/speed.md),
-**1.78×** its [previous result](docs/speed.md#before-and-after) of 19,283 FPS.
-It led on **47 of 50 games**, averaged **88.8% more FPS than FCEUmm**,
-and passed **all 191 hardware and cartridge checks**.
+Bloodnes was fastest on **31 of 50 games** and averaged **63,238 FPS**.
+That's **18.9% more FPS than Lemurs** and **3.44× the FPS of FCEUmm**.
+Bloodnes and Lemurs both passed **all 191 hardware and cartridge checks**.
 
-| Emulator | Headless FPS | [AccuracyCoin](docs/testing.md#accuracy-checks) | [Cartridge memory](RESUME.md#holy-mapperel) | [Konami chips](RESUME.md#vrc2-and-vrc4) |
-| --- | ---: | ---: | ---: | ---: |
-| **Bloodnes** | **34,389** | **147/147** | **35/35** | **9/9** |
-| FCEUmm | 18,219 | 75/147 | 21/35 | **9/9** |
-| Nestopia | 4,396 | **147/147** | 26/35 | 1/9 |
-| Mesen 2 | 918 | 143/147 | **35/35** | **9/9** |
+| Emulator | Headless FPS | [Speed wins](docs/speed.md) | [AccuracyCoin](docs/testing.md#accuracy-checks) | [Cartridge memory](RESUME.md#holy-mapperel) | [Konami chips](RESUME.md#vrc2-and-vrc4) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| **Bloodnes** | **63,238** | **31/50** | **147/147** | **35/35** | **9/9** |
+| [Lemurs](docs/speed.md#lemurs) | 53,179 | 19/50 | **147/147** | **35/35** | **9/9** |
+| FCEUmm | 18,388 | 0/50 | 75/147 | 21/35 | **9/9** |
+| Nestopia | 4,448 | 0/50 | **147/147** | 26/35 | 1/9 |
+| Mesen 2 | 920 | 0/50 | 143/147 | **35/35** | **9/9** |
 
 In [headless Chrome](docs/web.md#speed), Bloodnes WebAssembly averaged
-**21,215 FPS** against JSNES at **4,865 FPS** (4.36×), winning **50 of 50 games**.
+**28,812 FPS** against JSNES at **4,758 FPS** (6.06×), winning **50 of 50 games**.
 
-On [18 shared games from the same suite](docs/speed.md#lemurs), the Lemurs accelerator averaged **63,168 FPS** and Bloodnes **43,376 FPS**.
-
-All runs used an Apple M5 Max with video and audio enabled. FPS is the geometric
-mean of the per-game medians from four 1,500-frame trials.
+We tested on an Apple M5 Max with video and audio enabled. Each speed win
+goes to the highest median FPS for that game. We report the geometric mean
+of those medians across [50 games](docs/speed.md), with ten native trials
+and four browser trials of 1,500 frames per game.
 
 **All 649 US retail games we tested** loaded and passed save-state replay
 on desktop and WebAssembly. That covers [649 of 675 titles in our catalog](docs/cartridge-search.md).
