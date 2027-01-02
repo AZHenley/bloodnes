@@ -238,32 +238,20 @@ fn dmc_level(dac: u8, bits: u8) -> u8 {
     dac
 }
 
-fn sample_audio(mut a: Synth) { mix_audio(mut a,0.0,1.0) }
+// The mixer weighs triangle, noise and DMC by 1/8227, 1/12241 and 1/22638.
+// Exact integer weights over the common denominator.
+const TRIANGLE_DAC:u64=277111758
+const NOISE_DAC:u64=186242826
+const DELTA_DAC:u64=100706707
+const DAC_UNIT:f64=2279798433066.0
 
+// The pulses and the weighed rest, both summed over `clock` units.
 @inline(always)
-fn mix_level(a: Synth) -> f64 {
-    let pulses:u8=0
-    for i in 0u64..2 {
-        let v=a.voices[i]
-        if (DUTY[(v.config>>6).to_u64()]>>v.phase) & 1 != 0 { pulses+=pulse_gain(v,i==0) }
-    }
-    let pos=a.voices[2].phase
-    let tri=if pos>=16 { pos-16 } else { 15-pos }
-    let noise=if a.lfsr & 1 == 0 { gain(a.voices[3]) } else { 0 }
-    channel_mix(pulses,tri,noise,a.dac)
-}
-
-@inline(always)
-fn channel_mix(pulses: u8, tri: u8, noise: u8, dac: u8) -> f64 {
+fn channel_mix(pulses: u64, rest: u64, clock: u32) -> f64 {
+    let n=clock.to_f64()
     let p=pulses.to_f64()
-    let t=tri.to_f64()/8227.0+noise.to_f64()/12241.0+dac.to_f64()/22638.0
-    95.88*p/(8128.0+100.0*p)+159.79*t/(1.0+100.0*t)
-}
-
-fn mix_audio(mut a: Synth, expansion: f64, scale: f64) {
-    // Allow headroom for the cartridge DAC. Analog gain is approximate.
-    let level=(mix_level(a)+expansion)*scale
-    emit_sample(mut a,level)
+    let t=rest.to_f64()
+    95.88*p/(8128.0*n+100.0*p)+159.79*t/(DAC_UNIT*n+100.0*t)
 }
 
 @inline(always)
@@ -341,7 +329,7 @@ fn mixed_tick(mut a: Synth, cycle: u64, expansion: f64, scale: f64) {
         a.phase+=48000
         if a.phase>=sample_clock(a) {
             a.phase-=sample_clock(a)
-            mix_audio(mut a,expansion,scale)
+            mix_span(mut a,cycle+1,0,expansion,scale)
         }
     }
 }

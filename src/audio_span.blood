@@ -80,8 +80,6 @@ fn audio_span(mut a: Synth, first: u64, n: u16) {
         let count=1+after/period
         left=period-1-after%period
         clocks=0
-        // For taps 1 and 6 the first eight feedback bits are all
-        // functions of the old 15-bit register.
         // At tap 1 advancing fifteen clocks XORs the old sequence with
         // its one-clock successor. Squaring that identity three times
         // gives a 120-clock step with just an eight-clock successor.
@@ -91,18 +89,18 @@ fn audio_span(mut a: Synth, first: u64, n: u16) {
                 count-=120
             }
         }
-        while count>=8 {
-            shift=(shift>>8) | (((shift ^ (shift>>tap)) & 255)<<7)
-            count-=8
-        }
-        if count!=0 {
-            let n=count.to_u8()
-            let next=(shift ^ (shift>>tap)) & ((1u16<<n)-1)
-            shift=(shift>>n) | (next<<(15-n))
-        }
-        a.lfsr=shift
+        while count>=8 { shift=noise_shift(shift,tap,8); count-=8 }
+        a.lfsr=noise_shift(shift,tap,count)
     }
     a.voices[3].divider=left-clocks
+}
+
+// Up to eight clocks at once. For taps 1 and 6 the first eight feedback
+// bits are all functions of the old 15-bit register.
+@inline(always)
+@overflow(wrap)
+fn noise_shift(shift: u16, tap: u16, count: u16) -> u16 {
+    (shift>>count) | (((shift ^ (shift>>tap)) & ((1u16<<count)-1))<<(15-count))
 }
 
 fn plan_audio(mut b: Bus) {
@@ -114,11 +112,15 @@ fn plan_audio(mut b: Bus) {
 
 // Track the five outputs locally between register writes and frame
 // sequencer events. The sample clock advances by 48000 units per CPU
-// cycle. Each "next" is the end of the last cycle BEFORE a transition,
-// so a sample exactly there still sees the old output.
+// cycle. Each "next" is the end of the last cycle BEFORE a transition.
+// A sample is the mean of each output over the 1/48000 s that follows it.
+// One reading would fold all noise and harmonics above 24 kHz into the
+// audible range. The present state already decides those transitions.
+// With n at zero, mix only the sample that is due now.
 @overflow(wrap)
-fn mix_span(mut a: Synth, first: u64, n: u16, clock: u32) {
+fn mix_span(mut a: Synth, first: u64, n: u16, expansion: f64, scale: f64) {
     let step=48000u32
+    let clock=sample_clock(a)
     let stop=n.to_u32()*step
     let point=clock-a.phase
     let p=a.voices[0]
@@ -127,7 +129,7 @@ fn mix_span(mut a: Synth, first: u64, n: u16, clock: u32) {
     let noise=a.voices[3]
     let vol0=pulse_gain(p,true)
     let vol1=pulse_gain(q,false)
-    let vol3=gain(noise)
+    let vol3=gain(noise).to_u64()*NOISE_DAC
     let mask0=DUTY[(p.config>>6).to_u64()]
     let mask1=DUTY[(q.config>>6).to_u64()]
     let pos0=p.phase
@@ -137,62 +139,98 @@ fn mix_span(mut a: Synth, first: u64, n: u16, clock: u32) {
     let bits=a.shift
     let dac=a.dac
     let odd=(first & 1).to_u32()
-    let never=stop+1
+    let never=0xffffffffu32
     // Pulses tick on even cycles. Triangle, noise and DMC tick every cycle.
-    let next0=if vol0!=0 && p.divider<n { (p.divider.to_u32()*2+odd)*step } else { never }
-    let next1=if vol1!=0 && q.divider<n { (q.divider.to_u32()*2+odd)*step } else { never }
+    // No span reaches 32768 clocks, which only a crafted state can hold.
+    let next0=if vol0!=0 && p.divider<32768 { (p.divider.to_u32()*2+odd)*step } else { never }
+    let next1=if vol1!=0 && q.divider<32768 { (q.divider.to_u32()*2+odd)*step } else { never }
     let next2=if a.linear!=0 && t.length!=0 && t.period>1 { t.divider.to_u32()*step } else { never }
     let next3=if vol3!=0 { noise.divider.to_u32()*step } else { never }
     let next4=if !a.quiet { (a.countdown.to_u32()-1)*step } else { never }
     let span0=(p.period.to_u32()+1)*2*step
     let span1=(q.period.to_u32()+1)*2*step
     let span2=(t.period.to_u32()+1)*step
-    let span3=noise_period(a,noise.period).to_u32()*step
+    let span3=(noise_period(a,noise.period).to_u32()*step).to_u64()
     let tap=if noise.period & 128 != 0 { 6u16 } else { 1u16 }
     let span4=dmc_period(a).to_u32()*step
-    while point<=stop {
-        while next0<point { next0+=span0; pos0=(pos0+1)&7 }
-        while next1<point { next1+=span1; pos1=(pos1+1)&7 }
-        if next2<point {
-            let count=1+(point-1-next2)/span2
-            next2+=span2*count
-            pos2=(pos2+count.to_u8())&31
+    let out0=square(vol0,mask0,pos0)
+    let out1=square(vol1,mask1,pos1)
+    let out2=triangle(pos2)
+    let out4=dac.to_u64()*DELTA_DAC
+    let high=out0+out1
+    let low=out2+out4+(if shift & 1==0 { vol3 } else { 0 })
+    let until=std.num.min(std.num.min(next0,next1),std.num.min(next2,next4))
+    let heard=n==0
+    while true {
+        let steady=until>=point && next3>=point
+        let pulses=high*clock.to_u64()
+        let rest=low*clock.to_u64()
+        while until<point {
+            // A new level counts for the part of the interval it leaves.
+            let left=(point-until).to_u64()
+            if next2==until { next2+=span2; pos2=(pos2+1)&31; change(mut out2,triangle(pos2),left,mut low,mut rest) }
+            else if next0==until { next0+=span0; pos0=(pos0+1)&7; change(mut out0,square(vol0,mask0,pos0),left,mut high,mut pulses) }
+            else if next1==until { next1+=span1; pos1=(pos1+1)&7; change(mut out1,square(vol1,mask1,pos1),left,mut high,mut pulses) }
+            else { next4+=span4; dac=dmc_level(dac,bits); bits>>=1; change(mut out4,dac.to_u64()*DELTA_DAC,left,mut low,mut rest) }
+            until=std.num.min(std.num.min(next0,next1),std.num.min(next2,next4))
         }
+        // Noise takes up to ten random steps per sample. The next bits of the
+        // register are its next outputs. Count up to eight without branches.
         while next3<point {
-            next3+=span3
-            shift=(shift>>1) | (((shift ^ (shift>>tap)) & 1)<<14)
+            let on=(~shift).to_u64()
+            let left=(point-next3).to_u64()
+            let steps=std.num.min((left+span3-1)/span3,8)
+            let last=(on>>steps) & 1
+            let time=std.u64.popcount((on>>1) & ((1u64<<steps)-1))*span3+last*(left-steps*span3)
+            rest+=(time-(on & 1)*left)*vol3
+            low+=(last-(on & 1))*vol3
+            // Pass over the steps that repeat the last bit.
+            steps+=std.u64.trailing_zeros((on>>steps) ^ (on>>(steps+1)) | (256u64>>steps))
+            shift=noise_shift(shift,tap,steps.to_u16())
+            next3+=(steps*span3).to_u32()
         }
-        // Even the fastest DMC setting is slower than the sample rate.
-        if next4<point {
-            next4+=span4
-            dac=dmc_level(dac,bits)
-            bits>>=1
-        }
-        let pulses=vol0*((mask0>>pos0)&1)+vol1*((mask1>>pos1)&1)
-        let tri=if pos2>=16 { pos2-16 } else { 15-pos2 }
-        let hiss=if shift & 1 == 0 { vol3 } else { 0 }
-        let mix=channel_mix(pulses,tri,hiss,dac)
-        let until=std.num.min(std.num.min(next0,next1),std.num.min(next2,std.num.min(next3,next4)))
-        let previous=a.dc
-        emit_sample(mut a,mix)
-        point+=clock
-        let last=std.num.min(until,stop)
-        if point<=last {
-            // When the DC filter has reached a fixed point, the rest
-            // of this constant-level interval gives the identical PCM.
-            if previous==a.dc {
-                let value=((mix-a.dc)*30000.0).to_i16()
-                let count=1+(last-point)/clock
-                for _ in 0u32..count { a.pcm.push(value) }
+        // The first interval belongs to a sample before this span.
+        if heard {
+            // Allow headroom for the cartridge DAC. Analog gain is approximate.
+            let mix=(channel_mix(pulses,rest,clock)+expansion)*scale
+            let previous=a.dc
+            emit_sample(mut a,mix)
+            let hold=std.num.min(until,next3)
+            if steady && point<=stop && hold-point>=clock {
+                let count=std.num.min(1+(stop-point)/clock,(hold-point)/clock)
+                if previous==a.dc {
+                    // When the DC filter has reached a fixed point, the rest
+                    // of this constant-level interval gives the identical PCM.
+                    let value=((mix-a.dc)*30000.0).to_i16()
+                    for _ in 0u32..count { a.pcm.push(value) }
+                } else {
+                    for _ in 0u32..count { emit_sample(mut a,mix) }
+                }
                 point+=clock*count
-            } else {
-                while point<=last { emit_sample(mut a,mix); point+=clock }
             }
         }
+        if point>stop { break }
+        heard=true
+        point+=clock
     }
+    if n==0 { return }
     // Commit the hardware state once, including muted oscillators.
     audio_span(mut a,first,n)
     a.phase=stop+clock-point
+}
+
+@inline(always)
+@overflow(wrap)
+fn square(vol: u8, mask: u8, pos: u8) -> u64 { (vol*((mask>>pos)&1)).to_u64() }
+@inline(always)
+fn triangle(pos: u8) -> u64 { (if pos>=16 { pos-16 } else { 15-pos }).to_u64()*TRIANGLE_DAC }
+
+@inline(always)
+@overflow(wrap)
+fn change(mut out: u64, to: u64, left: u64, mut level: u64, mut sum: u64) {
+    level+=to-out
+    sum+=(to-out)*left
+    out=to
 }
 
 // An internal PCM sample cannot change anything the CPU can observe.
@@ -202,16 +240,8 @@ fn mix_span(mut a: Synth, first: u64, n: u16, clock: u32) {
 @overflow(wrap)
 fn render_audio_span(mut a: Synth, start: u64, length: u16) {
     if !a.audible { audio_span(mut a,start,length); return }
-    let clock=sample_clock(a)
-    let end=a.phase+48000*length.to_u32()
-    if end>=2*clock { mix_span(mut a,start,length,clock); return }
-    if end<clock { audio_span(mut a,start,length); return }
-    // A short interval with one sample needs no transition schedule.
-    let step=((clock+47999-a.phase)/48000).to_u16()
-    audio_span(mut a,start,step)
-    a.phase-=clock
-    sample_audio(mut a)
-    if length>step { audio_span(mut a,start+step.to_u64(),length-step) }
+    if a.phase+48000*length.to_u32()<sample_clock(a) { audio_span(mut a,start,length) }
+    else { mix_span(mut a,start,length,0.0,1.0) }
 }
 
 // Flush an incomplete interval before interacting with the APU or
