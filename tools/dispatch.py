@@ -66,6 +66,18 @@ def generate(cpu):
             continue
         else:
             continue
+        # Try the multi-instruction forms only at their first opcode.
+        # The same scalar case handles short budgets and page boundaries.
+        if op in (0x18,0x29,0x36,0x66,0x76):
+            block = {0x18:'carry_from_zero',0x29:'masked_xor',0x66:'rotate_word'}.get(op,'rotate_indexed')
+            args = 'mut r,code,i,mut pc,mut left,mut latch'
+            if op!=0x18:
+                args += ',mut ram,mut previous'
+            yield f'            {key} => {{'
+            yield f'                if !ex && {block}({args}) {{ continue }}'
+            yield f'                {body}; continue'
+            yield '            }'
+            continue
         yield f'            {key} => {{ {body}; continue }}'
     yield '            _ => ()'
     yield '        }'

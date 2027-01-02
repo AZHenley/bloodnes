@@ -929,3 +929,89 @@ test "status laps include the first possible sprite hit without passing the read
         }
     }
 }
+
+test "rotate blocks preserve carry, page boundaries, wrap and partial budgets" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let start=power(move b)
+    start.bus.video.line=40
+    start.bus.video.dot=1
+    for k in 0u64..256 { start.bus.memory[k]=(k*29+51).to_u8() }
+    for carry in [0u8,1] {
+        start.cpu.p=228 | carry
+        for base in [0u8,7,248,249] {
+            start.cpu.pc=0x8ff0
+            for i in 0u64..8 {
+                start.bus.board.prg[4080+i*2]=0x66
+                start.bus.board.prg[4081+i*2]=(base.to_u64()+i).to_u8()
+            }
+            for clocks in [5u64,9,19,34,39,40,41,44] { check_span_stop(start,clocks) }
+            start.bus.board.prg[4095]=11
+            check_span_stop(start,40)
+        }
+        let indexed:[u8;7]=[0x76,13,0xe8,0x88,0xd0,250,2]
+        start.cpu.x=241
+        for op in [0x36u8,0x76] {
+            for offset in [249u64,250] {
+                start.cpu.pc=0x8000+offset.to_u16()
+                start.bus.board.prg.copy_from_slice(offset,indexed[0..],0,7)
+                start.bus.board.prg[offset]=op
+                for y in [0u8,1,5] {
+                    start.cpu.y=y
+                    for clocks in [6u64,11,12,13,25,26,27,63,64,65,3327] { check_span_stop(start,clocks) }
+                }
+            }
+        }
+    }
+    check_counted([0x99,240,7,0x88,0x88,0xd0,249])
+    check_counted([0x9d,240,7,0xca,0xca,0xca,0xca,0xd0,247])
+}
+
+test "masked zero page operations include aliasing and both carry paths" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let start=power(move b)
+    start.bus.video.line=40
+    start.bus.video.dot=1
+    start.cpu.a=0xff
+    start.bus.memory[10]=9
+    start.bus.memory[11]=254
+    let mix:[u8;15]=[0x29,9,0x85,8,0xa5,10,0x29,15,0x45,8,0x18,0xf0,1,0x38,2]
+    for offset in [241u64,242] {
+        start.cpu.pc=0x8000+offset.to_u16()
+        start.bus.board.prg.copy_from_slice(offset,mix[0..],0,15)
+        for other in [8u8,10,11] {
+            start.bus.board.prg[offset+5]=other
+            for clocks in 5u64..22 { check_span_stop(start,clocks) }
+        }
+    }
+    let loop_code:[u8;14]=[0xe6,11,0x18,0xa5,11,0x65,10,0x45,12,0x85,11,0x4c,0,128]
+    start.cpu.pc=0x800b
+    start.bus.board.prg.copy_from_slice(0,loop_code[0..],0,14)
+    for mask in [0u8,1,128,255] {
+        start.bus.memory[12]=mask
+        for clocks in [5u64,24,25,26,47,48,52,5678] { check_span_stop(start,clocks) }
+    }
+    start.bus.board.prg[8]=11
+    check_span_stop(start,551)
+}
+
+test "vblank polls clear bit seven once and take both branch exits on time" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let start=power(move b)
+    start.cpu.a=64
+    start.bus.video.second=true
+    start.bus.video.io=31
+    start.bus.video.ticks=2999900
+    start.bus.video.dot=13
+    for code in [[0x2cu8,2,32,0x30,2,0x50,249],[0x2c,2,32,0x70,251,2,2],
+                 [0xad,2,32,0x0a,0x10,250,2],[0xad,2,32,0x29,64,0xd0,249]] {
+        for offset in [0u64,253] {
+            start.cpu.pc=0x8000+offset.to_u16()
+            start.bus.board.prg.copy_from_slice(offset,code[0..],0,7)
+            for flags in [0u8,64,128,192] {
+                start.bus.video.flags=flags
+                start.bus.video.line=245
+                for clocks in [6u64,24,25,31,42,128,725] { check_span_stop(start,clocks) }
+            }
+        }
+    }
+}
