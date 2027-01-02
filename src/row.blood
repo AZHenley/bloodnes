@@ -80,7 +80,7 @@ fn cached_line(mut p: Video, mut b: Board) {
         p.rows[k].mirror=b.mirror
         p.rows[k].tiles=b.tiles
         p.row_objects.copy_from_slice(k*256,p.objects,0,256)
-        for _ in 0..32 { draw_tile(mut p,mut b) }
+        draw_tiles(mut p,mut b,32)
         down(mut p)
         p.rows[k].after_pixels=p.pixels
         p.rows[k].after_v=p.v

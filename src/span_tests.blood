@@ -1,0 +1,72 @@
+namespace bloodnes
+
+test "each opcode retires like a bus step or leaves the span untouched" {
+    let b=cartridge(board_fixture(0)) ?? return assert false
+    let start=power(move b)
+    start.cpu.pc=0x8000
+    start.cpu.a=0x57
+    start.cpu.x=0x81
+    start.cpu.y=3
+    start.bus.latch=0xc3
+    // Indexed reads can cross a page, a RAM mirror, the I/O boundary,
+    // or the end of PRG. The indirect pointer wraps through zero.
+    for high in [0u8,7,31,32,128,255] {
+        let ran=0u16
+        for op in 0u16..256 {
+            let c=start.clone()
+            c.cpu.p=if high & 1==0 { 36 } else { 239 }
+            c.bus.board.prg[0]=op.to_u8()
+            c.bus.board.prg[1]=255
+            c.bus.board.prg[2]=high
+            c.bus.memory[255]=255
+            c.bus.memory[0]=high
+            c.bus.memory[128]=255
+            c.bus.memory[129]=high
+            c.bus.memory[2]=0xa7
+            let reference=c.clone()
+            // Six clocks admit any single supported instruction. Even a
+            // two-clock opcode leaves too little budget to enter a second.
+            c.bus.batch=true
+            plan_audio(mut c.bus)
+            c.bus.stable_until=c.bus.cycles+6
+            cpu_span(mut c)
+            if c.bus.cycles!=reference.bus.cycles {
+                advance(mut reference)
+                ran+=1
+            }
+            sync_video(mut c.bus)
+            sync_audio(mut c.bus)
+            assert c.bus.cycles==reference.bus.cycles
+            assert c.bus.latch==reference.bus.latch
+            assert freeze(c)==freeze(reference)
+        }
+        assert ran>80
+    }
+}
+
+test "a repeated read-only loop can skip laps but a store invalidates the match" {
+    for writing in [false,true] {
+        let raw=board_fixture(0)
+        // LDA $20, CMP $21, BEQ back to LDA.
+        raw[16]=0xa5; raw[17]=32; raw[18]=0xc5; raw[19]=33
+        raw[20]=0xf0; raw[21]=250
+        if writing {
+            // Each lap increments RAM but restores A and flags before BEQ.
+            raw[18]=0x18; raw[19]=0x69; raw[20]=1
+            raw[21]=0x85; raw[22]=32; raw[23]=0xa9; raw[24]=0
+            raw[25]=0xf0; raw[26]=245
+        }
+        for phase in 0u16..18 {
+            let b=cartridge(raw) ?? return assert false
+            let c=power(move b)
+            c.cpu.pc=0x8000
+            c.bus.video.line=238
+            c.bus.video.dot=1+phase
+            c.bus.video.mask=30
+            c.bus.synth.audible=true
+            c.bus.synth.left=1
+            c.bus.synth.request_at=c.bus.cycles+45+phase.to_u64()
+            check_wait_frame(mut c)
+        }
+    }
+}

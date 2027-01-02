@@ -1,0 +1,134 @@
+namespace bloodnes
+
+// Run complete instructions from a single 4 KiB code page. All bus
+// accesses, including dummy reads, must be to PRG ROM or internal RAM.
+// plan_clocks bounds the run before any device or interrupt can change.
+// Five clocks cover indexed absolute stores. Indirect modes check for six.
+@inline(never)
+@overflow(wrap)
+fn cpu_span(mut c: Console) {
+    let r=c.cpu
+    let page=r.pc & 0xf000
+    let base=c.bus.board.code[((r.pc>>12) & 7).to_u64()]
+    if base+4096>c.bus.board.prg.len() { return }
+    let code=c.bus.board.prg[base..base+4096]
+    let ram=c.bus.memory.items.slice_mut(0,2048)
+    let left=c.bus.stable_until-c.bus.cycles
+    let limit=left
+    let latch=c.bus.latch
+    let previous=0u16
+    let saved=r
+    let when=left
+    while left>=5 {
+        let i=(r.pc-page).to_u64()
+        if i>4093 { break }
+        let op=code[i]
+        let arg=code[i+1]
+        if op & 31 == 16 {
+            let next=r.pc+2
+            if !branch_taken(r.p,op) {
+                r.pc=next
+                left-=2
+                latch=arg
+            } else {
+                let dest=next+arg.to_i8().to_i16().to_u16()
+                if (dest ^ next) & 0xff00 != 0 { break }
+                // Let wait_loop take short load/branch waits across events.
+                if arg==0xfc { break }
+                r.pc=dest
+                left-=3
+                latch=code[i+2]
+                if arg>=128 {
+                    // Returning to identical state with no intervening write
+                    // proves the whole lap repeats. Retire only complete laps.
+                    if dest==previous && r.a==saved.a && r.x==saved.x && r.y==saved.y &&
+                        r.p==saved.p && r.s==saved.s {
+                        left%=when-left
+                    }
+                    saved=r
+                    previous=dest
+                    when=left
+                }
+            }
+            continue
+        }
+        let mode=mode_for(op)
+        if mode=='I' || mode=='A' {
+            // No stack accesses, jumps, changes to the IRQ mask or jams.
+            match op {
+                0xe8|0xc8|0xca|0x88|0x18|0x38|0x8a|0x98|0xaa|0xa8|
+                0x0a|0x2a|0x4a|0x6a|0xea|0xba|0xd8|0xf8|0xb8 => register_op(mut r,op),
+                _ => break
+            }
+            latch=arg
+            left-=2
+            r.pc+=1
+            continue
+        }
+        if mode=='#' {
+            read_op(mut r,op,arg)
+            latch=arg
+            left-=2
+            r.pc+=2
+            continue
+        }
+        // Leave read-modify-write and unstable store instructions to the bus.
+        let kind=op>>5
+        let store=kind==4
+        if op & 2 != 0 && kind!=5 && !store { break }
+        if store && (op==0x93 || (op>=0x9b && op!=0x9d)) { break }
+        let addr=arg.to_u16()
+        if mode=='z' || mode=='x' || mode=='y' {
+            if mode!='z' {
+                addr=(arg+if mode=='x' { r.x } else { r.y }).to_u16()
+                left-=1
+            }
+            left-=3
+            r.pc+=2
+        } else {
+            if op==0x4c || op==0x6c { break }
+            let indirect=mode=='i' || mode=='j'
+            let start=word(arg,code[i+2])
+            let cost=4u64
+            if indirect {
+                if left<6 { break }
+                let z=if mode=='i' { arg+r.x } else { arg }
+                start=word(ram[z.to_u64()],ram[(z+1).to_u64()])
+                cost=if mode=='i' { 6 } else { 5 }
+            }
+            addr=start
+            if mode=='b' || mode=='c' || mode=='j' {
+                addr+=if mode=='b' { r.x.to_u16() } else { r.y.to_u16() }
+                if store || (start ^ addr) & 0xff00 != 0 { cost+=1 }
+            }
+            // Check both pages. The indexed dummy read uses the original high byte.
+            if start>=8192 && (store || start<32768) { break }
+            if addr>=8192 && addr<32768 { break }
+            left-=cost
+            r.pc+=if indirect { 2 } else { 3 }
+            if addr>=32768 {
+                latch=program(c.bus.board,addr)
+                read_op(mut r,op,latch)
+                continue
+            }
+            addr &= 2047
+        }
+        if store {
+            latch=match op & 3 { 0=>r.y, 1=>r.a, 2=>r.x, _=>r.a & r.x }
+            ram[addr.to_u64()]=latch
+            previous=0
+        } else {
+            latch=ram[addr.to_u64()]
+            read_op(mut r,op,latch)
+        }
+    }
+    // Equivalent to one stable_clock per bus cycle. Restore the last
+    // physical bus value for the next open-bus read.
+    let clocks=limit-left
+    let dots=clocks.to_u16()*3
+    c.bus.cycles+=clocks
+    c.bus.queued+=dots
+    c.bus.video.dot+=dots
+    c.bus.latch=latch
+    c.cpu=r
+}

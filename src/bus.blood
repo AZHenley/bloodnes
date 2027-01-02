@@ -726,7 +726,15 @@ fn frame(mut c: Console) {
     let id=c.bus.board.id
     c.bus.batch=id!=68 && id!=19 && id!=93 && id!=96 && id!=185 && !vrc6(id) && (id!=5 || !c.bus.board.pal)
     plan_audio(mut c.bus)
+    // MMC5 observes vector reads and can map PRG RAM. FDS uses disk RAM.
+    let direct=id!=5 && id!=20
     while at==c.bus.video.frames {
+        // Amortize entry over several instructions. Always step the first
+        // instruction that needs a device, a poll, or a new clock plan.
+        if direct && c.bus.stable_until>=c.bus.cycles+10 && c.cpu.pc>=0x8000 &&
+            !c.bus.edge && !c.bus.irq && !c.cpu.halt && (!c.bus.sampled || c.cpu.p & 4 != 0) {
+            cpu_span(mut c)
+        }
         let pc=c.cpu.pc
         advance(mut c)
         if wait_target(pc,c.cpu.pc) && c.bus.batch && id!=5 && at==c.bus.video.frames {
