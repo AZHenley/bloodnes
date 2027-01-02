@@ -213,12 +213,24 @@ fn cpu_span(mut c: Console, end_cycle: u64) -> bool {
 @inline(always)
 fn cpu_deadline(b: Bus) -> u64 {
     if b.video.line>=239 || b.board.pal { return b.stable_until }
-    if b.board.id>3 && b.board.id!=7 {
-        // Count address edges without leaving the CPU loop only while
-        // they cannot raise a new IRQ.
-        if b.board.id!=4 || mc_acc(b.board) || (b.board.armed && !b.board.irq) { return b.stable_until }
-    }
     let end=b.audio_due-1
+    if b.board.id>3 && b.board.id!=7 {
+        if b.board.id!=4 || mc_acc(b.board) { return b.stable_until }
+        if b.board.armed && !b.board.irq && b.video.mask & 24 != 0 {
+            // A prior register access can qualify the first rise. Each
+            // 341 dots then contributes at most one clock with fixed
+            // tables (the low across dot zero is only nine dots). With
+            // tall sprites budget all eight slots and both background
+            // runs. Reserve one count so no skipped clock can raise IRQ.
+            let count=if b.board.reload || b.board.counter==0 { b.board.latch } else { b.board.counter }
+            if count<3 { return b.stable_until }
+            let lines=(count-2).to_u64()
+            if b.video.control & 32 != 0 { lines/=10 }
+            if lines==0 { return b.stable_until }
+            let edge=b.cycles+(341*lines)/3
+            if edge<end { end=edge }
+        }
+    }
     if b.synth.request_at<end { end=b.synth.request_at }
     let visible=b.cycles+((240-b.video.line).to_u64()*341-b.video.dot.to_u64())/3
     if visible<end { visible } else { end }
@@ -238,7 +250,10 @@ fn cross_lines(mut b: Bus, clocks: u64) {
     b.cycles+=clocks
     while dots>0 {
         let d=b.video.dot
-        if d==257 || d==340 || d==0 {
+        if d==1 && dots>=341 {
+            full_row(mut b)
+            dots-=341
+        } else if d==257 || d==340 || d==0 {
             sync_video(mut b)
             dot(mut b.video,mut b.board)
             dots-=1
@@ -279,5 +294,50 @@ fn run_edges(mut b: Bus, d: u16, end: u16) {
         let age=(end-2) & 7
         b.board.high=age>=4
         b.board.low_since=start+(end-1-age-d).to_u64()
+    }
+}
+
+// Complete visible scanline, starting at dot 1. The deadline excludes
+// line 240 and any interrupt. Dots 340 and 0 only advance the clock.
+fn full_row(mut b: Bus) {
+    b.stable_until=0
+    b.video.dot=257
+    draw_span(mut b.video,mut b.board,256)
+    if b.video.mask & 24 != 0 {
+        b.video.v=(b.video.v & ~0x41f) | (b.video.t & 0x41f)
+        b.video.pointer=0
+        if b.board.mmc3 { row_edges(mut b,b.video.ticks-256) }
+    }
+    b.video.dot=340
+    draw_hblank(mut b.video,mut b.board,82)
+    b.video.ticks+=3
+    b.video.line+=1
+    b.video.dot=1
+}
+
+// Standard MMC3 needs twelve low dots before a rising edge clocks the
+// counter. A run of high-table tiles has only four low dots between
+// patterns. Keep the first rise and the final fall of each run.
+fn row_edges(mut b: Bus, t: u64) {
+    let ctrl=b.video.control
+    address_line(mut b.board,0,t)
+    if ctrl & 16 != 0 {
+        address_line(mut b.board,4096,t+4)
+        address_line(mut b.board,0,t+256)
+    }
+    if ctrl & 32 != 0 {
+        for slot in 0u64..8 {
+            if fetch_byte(b.video,slot*4+1) & 1 != 0 {
+                address_line(mut b.board,4096,t+260+slot*8)
+                address_line(mut b.board,0,t+264+slot*8)
+            }
+        }
+    } else if ctrl & 8 != 0 {
+        address_line(mut b.board,4096,t+260)
+        address_line(mut b.board,0,t+320)
+    }
+    if ctrl & 16 != 0 {
+        address_line(mut b.board,4096,t+324)
+        address_line(mut b.board,0,t+336)
     }
 }

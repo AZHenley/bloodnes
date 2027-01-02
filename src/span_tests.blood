@@ -232,3 +232,51 @@ test "CPU runs across scanlines stop on every side of a tile or line boundary" {
         }
     }
 }
+
+test "armed MMC3 spans end before the IRQ and match every dot through the next rise" {
+    let b=cartridge(board_fixture(4)) ?? return assert false
+    let start=power(move b)
+    start.bus.video.line=70
+    start.bus.video.dot=1
+    start.bus.video.ticks=24000
+    start.bus.video.mask=30
+    start.bus.board.armed=true
+    for i in 0u64..64 {
+        start.bus.video.oam[i*4]=69
+        start.bus.video.oam[i*4+1]=(i & 1).to_u8()
+    }
+    for control in [0u8,8,16,24,32,48] {
+        for reload in [false,true] {
+            for offset in [0u64,78,86,103,108,111] {
+                let fast=start.clone()
+                fast.bus.video.control=control
+                fast.bus.board.counter=200
+                for _ in 0u64..offset { clock_bus(mut fast.bus) }
+                let count=if control<32 { 6u8 } else { 32u8 }
+                fast.bus.board.counter=if reload { 1 } else { count }
+                fast.bus.board.reload=reload
+                fast.bus.board.latch=count
+                let slow=fast.clone()
+                fast.bus.batch=true
+                plan_audio(mut fast.bus)
+                while fast.bus.stable_until<=fast.bus.cycles {
+                    clock_bus(mut fast.bus)
+                    clock_bus(mut slow.bus)
+                }
+                let end=cpu_deadline(fast.bus)
+                assert end>=fast.bus.cycles+226
+                run_clocks(mut fast.bus,end-fast.bus.cycles)
+                while slow.bus.cycles<end { clock_bus(mut slow.bus) }
+                assert !slow.bus.board.irq && !fast.bus.board.irq
+                for _ in 0..455 {
+                    clock_bus(mut fast.bus)
+                    clock_bus(mut slow.bus)
+                    assert fast.bus.sampled==slow.bus.sampled && fast.bus.board.irq==slow.bus.board.irq
+                }
+                sync_video(mut fast.bus)
+                sync_audio(mut fast.bus)
+                assert freeze(fast)==freeze(slow)
+            }
+        }
+    }
+}
