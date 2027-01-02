@@ -1186,6 +1186,7 @@ fn repeat_rows(mut b: Bus, prior: u16, run: u16, end: u16) {
     // runs may start and end at different lines.
     while k<end.to_u64() && b.video.rows[k].run==prior && b.video.rows[k].next==b.video.frames &&
         same_tiles(b.video,b.video.rows[k]) && sprites_unchanged(b.video,b.video.rows[k],k) {
+        b.video.reused[k>>6] |= 1u64<<(k & 63).to_u8()
         b.video.rows[k].next=b.video.frames+1
         b.video.rows[k].run=run
         b.video.flags |= b.video.rows[k].overflow | b.video.rows[k].hit

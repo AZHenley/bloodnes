@@ -4,6 +4,7 @@ namespace bloodnes
 // picture is available when the vertical blank flag rises.
 struct Video {
     // Derived scanline cache. Cleared on restore, never serialized.
+    reused: [u64;4] = [0,0,0,0]
     picture_revision: u64 = 1
     pattern_revision: u64 = 1
     palette_revision: u64 = 1

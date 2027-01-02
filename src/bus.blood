@@ -862,6 +862,7 @@ fn quiet_bus(b: Bus) -> bool {
 }
 
 fn frame(mut c: Console) {
+    c.bus.video.reused=[0,0,0,0]
     let at=c.bus.video.frames
     // VRC6 and N163 can source nametables from CHR. Keep these,
     // PAL MMC5 read timeouts and instruction stepping on individual dots.
