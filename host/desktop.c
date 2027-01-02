@@ -132,6 +132,9 @@ int bn_open(int race_mode,int pal_mode,uint32_t board) {
     SDL_SetTextureScaleMode(texture,smooth ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
     SDL_SetRenderLogicalPresentation(renderer,view_width(),view_height(),presentation());
     SDL_AudioSpec spec={.format=SDL_AUDIO_S16,.channels=1,.freq=48000};
+    // By default SDL takes 1,024 samples (21 ms) at a time. A smaller block
+    // needs less sound in the queue.
+    SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES,"256");
     if (SDL_InitSubSystem(SDL_INIT_AUDIO))
         speaker=SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,&spec,NULL,NULL);
     if (speaker) { set_audio(); SDL_ResumeAudioStreamDevice(speaker); }
@@ -254,6 +257,26 @@ uint32_t bn_accessory(void) {
 
 void bn_flush(void) {
     if (speaker) SDL_ClearAudioStream(speaker);
+}
+
+// The device takes a block of sound at a time, and a frame can come late. After
+// any break, pad with silence so that one block and 20 ms wait when the next
+// frame is due. Read the block back, since a sound server can choose its own.
+// Count wall time, since the speed setting changes how fast the samples drain.
+static void queue_audio(const int16_t *pcm,size_t samples,uint64_t now) {
+    static int16_t quiet[9600];
+    const int ms=96*speeds[rate]/100,bytes=(int)(samples*sizeof(*pcm));
+    const int queued=SDL_GetAudioStreamQueued(speaker);
+    // SDL's resampler holds on to a few samples of a drained queue.
+    if (queued<ms) {
+        SDL_AudioSpec spec={.freq=48000};
+        int block=1024;
+        SDL_GetAudioDeviceFormat(SDL_GetAudioStreamDevice(speaker),&spec,&block);
+        const double wait=20+1000.0*block/spec.freq+(int64_t)(deadline-now)/1e6;
+        const int pad=((int)(wait*ms)-queued-bytes)&~1;
+        if (pad>0) SDL_PutAudioStreamData(speaker,quiet,SDL_min(pad,(int)sizeof quiet));
+    }
+    if (queued<100*ms) SDL_PutAudioStreamData(speaker,pcm,bytes);
 }
 
 #include "raster.h"
@@ -432,12 +455,11 @@ void bn_show(const uint8_t *pixels,const uint8_t *tint,size_t n,const uint32_t *
         fprintf(stderr,"bloodnes-timing %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 " %u %u %d %d\n",
                 sampled,submit,done,deadline,period,pads,fast,presented);
     }
-    if (speaker && !fast && !muted && volume && samples && SDL_GetAudioStreamQueued(speaker)<9600)
-        SDL_PutAudioStreamData(speaker,pcm,(int)(samples*sizeof(*pcm)));
     // Pacing changes wall time only. Keep original periods for the HUD,
     // race traces, audio generation and the emulated hardware.
     deadline+=mode==PLAY && speeds[rate] ? (uint64_t)period*100/speeds[rate] : period;
     Uint64 now=SDL_GetTicksNS();
     if (fast || now>deadline+50000000) deadline=now;
-    else if (deadline>now) SDL_DelayPrecise(deadline-now);
+    if (speaker && !fast && !muted && volume && samples) queue_audio(pcm,samples,now);
+    if (deadline>now) SDL_DelayPrecise(deadline-now);
 }

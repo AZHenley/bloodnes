@@ -35,13 +35,17 @@ swiftc -parse-as-library -D LIBRARY_TEST host/mac/*.swift tests/library_checks.s
 .cache/test-library
 python3 tests/slots.py
 python3 tests/settings.py
+python3 tests/audio_queue.py
 python3 tests/desktop.py
 python3 tests/recording.py
 python3 tests/app_bundle.py
 ```
 
 The checks exercise slot compatibility and previews, resume failures,
-remapping, filtering, volume, speed and race pacing. The virtual pads
+remapping, filtering, volume, speed and race pacing. The audio check
+runs the player against virtual 48 kHz devices that take 256 or 1,024
+samples at a time. It fails on any gap in the sound, or on more than
+31 ms of delay with the 256 that the player asks for. The virtual pads
 send all 256 masks and change inputs during playback to verify isolation.
 The export test checks NTSC and PAL frame counts, codecs and stream
 durations, then forces an encoder failure and a full disk and retries from

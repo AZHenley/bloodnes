@@ -6,7 +6,8 @@
 #define BN_SDL_FUNCTIONS(X) \
  X(ClearAudioStream) X(CloseGamepad) X(CreateTexture) X(CreateWindowAndRenderer) \
  X(DelayPrecise) X(DestroyAudioStream) X(DestroyRenderer) X(DestroyTexture) \
- X(DestroyWindow) X(GetAudioStreamQueued) X(GetDisplayForWindow) \
+ X(DestroyWindow) X(GetAudioDeviceFormat) X(GetAudioStreamDevice) \
+ X(GetAudioStreamQueued) X(GetDisplayForWindow) \
  X(GetDisplayUsableBounds) X(GetError) X(GetGamepadButton) X(GetGamepadID) \
  X(GetKeyboardState) X(GetMouseFocus) X(GetMouseState) X(GetTicks) X(GetTicksNS) \
  X(GetWindowFlags) X(GetWindowPosition) X(GetWindowSize) X(Init) X(InitSubSystem) \
@@ -14,7 +15,7 @@
  X(PutAudioStreamData) X(Quit) X(RenderClear) X(RenderCoordinatesFromWindow) \
  X(RenderDebugText) X(RenderFillRect) X(RenderPresent) X(RenderTexture) \
  X(ResumeAudioStreamDevice) X(SetAppMetadata) X(SetAudioStreamFrequencyRatio) \
- X(SetAudioStreamGain) X(SetRenderDrawColor) X(SetRenderLogicalPresentation) \
+ X(SetAudioStreamGain) X(SetHint) X(SetRenderDrawColor) X(SetRenderLogicalPresentation) \
  X(SetTextureScaleMode) X(SetWindowFullscreen) X(SetWindowPosition) X(SetWindowSize) \
  X(SetWindowTitle) X(UpdateTexture) X(WaitEventTimeout) X(snprintf) X(strlcpy) X(strtol) \
  X(strtoul)
@@ -55,6 +56,8 @@ static bool load_sdl(void) {
 #define SDL_DestroyRenderer sdl.fn_DestroyRenderer
 #define SDL_DestroyTexture sdl.fn_DestroyTexture
 #define SDL_DestroyWindow sdl.fn_DestroyWindow
+#define SDL_GetAudioDeviceFormat sdl.fn_GetAudioDeviceFormat
+#define SDL_GetAudioStreamDevice sdl.fn_GetAudioStreamDevice
 #define SDL_GetAudioStreamQueued sdl.fn_GetAudioStreamQueued
 #define SDL_GetDisplayForWindow sdl.fn_GetDisplayForWindow
 #define SDL_GetDisplayUsableBounds sdl.fn_GetDisplayUsableBounds
@@ -87,6 +90,7 @@ static bool load_sdl(void) {
 #define SDL_SetAppMetadata sdl.fn_SetAppMetadata
 #define SDL_SetAudioStreamFrequencyRatio sdl.fn_SetAudioStreamFrequencyRatio
 #define SDL_SetAudioStreamGain sdl.fn_SetAudioStreamGain
+#define SDL_SetHint sdl.fn_SetHint
 #define SDL_SetRenderDrawColor sdl.fn_SetRenderDrawColor
 #define SDL_SetRenderLogicalPresentation sdl.fn_SetRenderLogicalPresentation
 #define SDL_SetTextureScaleMode sdl.fn_SetTextureScaleMode
