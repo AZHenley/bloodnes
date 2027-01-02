@@ -221,7 +221,8 @@ fn gain(v: Voice) -> u8 {
 
 fn sample_audio(mut a: Synth) { mix_audio(mut a,0.0,1.0) }
 
-fn mix_audio(mut a: Synth, expansion: f64, scale: f64) {
+@inline(always)
+fn mix_level(a: Synth) -> f64 {
     let pulses:u8=0
     for i in 0u64..2 {
         let v=a.voices[i]
@@ -233,9 +234,17 @@ fn mix_audio(mut a: Synth, expansion: f64, scale: f64) {
     let noise=if a.lfsr & 1 == 0 { gain(a.voices[3]) } else { 0 }
     let p=pulses.to_f64()
     let t=tri.to_f64()/8227.0+noise.to_f64()/12241.0+a.dac.to_f64()/22638.0
-    let mix=95.88*p/(8128.0+100.0*p)+159.79*t/(1.0+100.0*t)
+    95.88*p/(8128.0+100.0*p)+159.79*t/(1.0+100.0*t)
+}
+
+fn mix_audio(mut a: Synth, expansion: f64, scale: f64) {
     // Allow headroom for the cartridge DAC. Analog gain is approximate.
-    mix=(mix+expansion)*scale
+    let level=(mix_level(a)+expansion)*scale
+    emit_sample(mut a,level)
+}
+
+@inline(always)
+fn emit_sample(mut a: Synth, mix: f64) {
     a.dc += 0.012*(mix-a.dc)
     a.pcm.push(((mix-a.dc)*30000.0).to_i16())
 }

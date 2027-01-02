@@ -12,7 +12,9 @@ fn audio_distance(a: Synth, expansion: bool) -> u16 {
     let next=if seq<q1 { q1 } else if seq<half { half } else if seq<q3 { q3 }
         else if a.five { five_end(a) } else { four_irq(a) }
     let until=if seq<next { next-seq } else { 1u16 }
-    if a.countdown<until { until=a.countdown }
+    // Only an empty, idle DMC can cross a timer tick without affecting
+    // its DAC, consuming a byte or requesting a CPU stall.
+    if a.countdown<until && (!a.quiet || a.buffered || a.left!=0 || a.request_at!=NO_DMA) { until=a.countdown }
     if a.audible && expansion {
         let sample=((sample_clock(a)+47999-a.phase)/48000).to_u16()
         if sample<until { until=sample }
@@ -25,7 +27,24 @@ fn audio_distance(a: Synth, expansion: bool) -> u16 {
 @overflow(wrap)
 fn audio_span(mut a: Synth, first: u64, n: u16) {
     a.seq+=n
-    a.countdown-=n
+    if n<a.countdown { a.countdown-=n }
+    else {
+        // A silent DMC without samples still clocks the divider and
+        // reloads its shift register at each eight-bit boundary.
+        let i=(a.rate & 15).to_u64()
+        let period=if a.pal { PAL_DELTA[i] } else { DELTA[i] }
+        let after=n-a.countdown
+        let ticks=1+after/period
+        a.countdown=period-after%period
+        if ticks>=a.bits.to_u16() {
+            let tail=((ticks-a.bits.to_u16()) & 7).to_u8()
+            a.bits=8-tail
+            a.shift=a.byte>>tail
+        } else {
+            a.bits-=ticks.to_u8()
+            a.shift>>=ticks.to_u8()
+        }
+    }
     if a.audible { a.phase+=48000*n.to_u32() }
     let pulses=(n+1-(first & 1).to_u16())>>1
     for i in 0u64..3 {
@@ -50,9 +69,18 @@ fn audio_span(mut a: Synth, first: u64, n: u16) {
         let period=noise_period(a,setting)
         let tap:u16=if setting & 128 != 0 { 6 } else { 1 }
         let shift=a.lfsr
-        while clocks>left {
-            clocks-=left+1
-            left=period-1
+        let after=clocks-left-1
+        let count=1+after/period
+        left=period-1-after%period
+        clocks=0
+        // For taps 1 and 6 the first eight feedback bits are all
+        // functions of the old 15-bit register.
+        while count>=8 {
+            shift=(shift>>8) | (((shift ^ (shift>>tap)) & 255)<<7)
+            count-=8
+        }
+        while count>0 {
+            count-=1
             shift=(shift>>1) | (((shift ^ (shift>>tap)) & 1)<<14)
         }
         a.lfsr=shift
@@ -67,6 +95,20 @@ fn plan_audio(mut b: Bus) {
     b.audio_due=b.cycles+audio_distance(b.synth,vrc6(b.board.id) || b.board.id==19 || b.board.id==20 || b.board.s5b.used).to_u64()
 }
 
+// Number of clocks before the next audible channel can change.
+@inline(always)
+@overflow(wrap)
+fn steady_level_clocks(a: Synth, first: u64, length: u16) -> u16 {
+    let n=length
+    for i in 0u64..2 {
+        let d=a.voices[i].divider*2+(first & 1).to_u16()
+        if d<n && a.voices[i].period>=8 && gain(a.voices[i])!=0 { n=d }
+    }
+    if a.voices[2].divider<n && a.linear!=0 && a.voices[2].length!=0 && a.voices[2].period>1 { n=a.voices[2].divider }
+    if a.voices[3].divider<n && gain(a.voices[3])!=0 { n=a.voices[3].divider }
+    n
+}
+
 // An internal PCM sample cannot change anything the CPU can observe.
 // Split only the audio work at sample boundaries, keeping the CPU and
 // video deadline intact. Expansion audio still schedules individual
@@ -79,9 +121,18 @@ fn render_audio_span(mut a: Synth, start: u64, length: u16) {
         let clock=sample_clock(a)
         while a.phase+48000*n.to_u32()>=clock {
             let step=((clock+47999-a.phase)/48000).to_u16()
+            // The first sample may cross a transition. Extend past
+            // it only when the entire interval has the same mix.
+            if n>step+38 {
+                let hold=steady_level_clocks(a,first,n)
+                if hold>step { step=hold }
+            }
             audio_span(mut a,first,step)
-            a.phase-=clock
-            mix_audio(mut a,0.0,1.0)
+            let mix=mix_level(a)
+            while a.phase>=clock {
+                a.phase-=clock
+                emit_sample(mut a,mix)
+            }
             first+=step.to_u64()
             n-=step
         }

@@ -699,7 +699,7 @@ fn wr(mut b: Bus, a: u16, value: u8) {
     }
     // The DMC divider samples the new period on the write clock.
     // IRQ acknowledgement still takes place after interrupt polling.
-    if a==0x4010 { b.synth.rate=value }
+    if a==0x4010 { sync_audio(mut b); b.synth.rate=value }
     clock_bus(mut b)
     b.latch = value
     if a>=8192 { b.stable_until=0 }

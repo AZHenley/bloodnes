@@ -84,11 +84,57 @@ fn check_sampled_spans(pal: bool) {
             fast.voices[2].period=n%35
             fast.voices[3].period=n & 15
             let slow=fast.clone()
-            assert audio_distance(fast,false)==428
+            assert audio_distance(fast,false)==(if pal { 8313 } else { 7457 })
             assert audio_distance(fast,true)<=38
             render_audio_span(mut fast,first,n)
             for i in 0u64..n.to_u64() { audio_tick(mut slow,first+i) }
             assert fast.pcm==slow.pcm && audio_bytes(fast)==audio_bytes(slow)
         }
     }
+}
+
+test "long silent DMC intervals preserve timer, waveform and each filtered sample" {
+    for pal in [false,true] {
+        for first in [1u64,2u64] {
+            for rate in 0u8..16 {
+                let a=Synth {pcm:[], pal, audible:true, rate, five:true, seq:if pal { 24939 } else { 22371 },
+                    countdown:1+rate.to_u16(), shift:0xea, byte:0x93, bits:1+(rate & 7), lfsr:0x4173}
+                a.voices[0]=Voice {period:213, divider:37, config:0xdf, length:9}
+                a.voices[1]=Voice {period:71, divider:70, config:0x52, length:2}
+                a.voices[3]=Voice {period:(rate.to_u16() & 1)<<7, divider:5}
+                let n=audio_distance(a,false)-1
+                assert n>10000
+                let slow=a.clone()
+                render_audio_span(mut a,first,n)
+                for i in 0u64..n.to_u64() { audio_tick(mut slow,first+i) }
+                assert a.pcm==slow.pcm && audio_bytes(a)==audio_bytes(slow)
+            }
+        }
+    }
+}
+
+test "DMC playback, buffered bytes and outstanding reads bound audio spans" {
+    let a=Synth {pcm:[], countdown:3}
+    for i in 0u8..4 {
+        a.quiet=i!=0
+        a.buffered=i==1
+        a.left=if i==2 { 1 } else { 0 }
+        a.request_at=if i==3 { 30 } else { NO_DMA }
+        assert audio_distance(a,false)==3
+    }
+}
+
+test "writing the rate on a silent DMC tick only changes future reloads" {
+    let board=cartridge(board_fixture(0)) ?? return assert false
+    let fast=power(move board)
+    let slow=fast.clone()
+    plan_audio(mut fast.bus)
+    for i in 0u64..5000 {
+        if i==1283 || i==2412 {
+            wr(mut fast.bus,0x4010,15)
+            wr(mut slow.bus,0x4010,15)
+        } else { clock_bus(mut fast.bus); clock_bus(mut slow.bus) }
+    }
+    sync_audio(mut fast.bus)
+    assert audio_bytes(fast.bus.synth)==audio_bytes(slow.bus.synth)
 }
